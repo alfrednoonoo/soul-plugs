@@ -165,7 +165,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 LimitProcessor::LimitProcessor()
-    : FancyProcessor ("Fancy Limit", "FancyLimit",
+    : FancyProcessor ("Soul Limit", "FancyLimit",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),

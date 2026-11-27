@@ -1,5 +1,5 @@
-Fancy Plugs for Windows 10 and 11 (64-bit), VST3
-=================================================
+Soul Plugs for Windows 10 and 11 (64-bit), VST3
+================================================
 
 Install
 -------
@@ -20,6 +20,10 @@ Uninstall
 ---------
 
 Delete the "Fancy ... .vst3" folders from C:\Program Files\Common Files\VST3.
+
+Your DAW lists the plugins as Soul Comp, Soul EQ and so on, but their files keep
+their first names (Fancy Comp.vst3 ...), so projects saved with an earlier version
+still find them.
 
 More
 ----

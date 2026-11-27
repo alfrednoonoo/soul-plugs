@@ -414,18 +414,18 @@ struct LatencySetting
 };
 
 const LatencySetting latencySettings[] {
-    { "Fancy Exciter", "Oversampling", 0.0f, 0.5f },
-    { "Fancy Comp", "Oversampling", 0.0f, 0.5f },
-    { "Fancy EQ", "Phase", 0.0f, 1.0f },
-    { "Fancy MultiComp", "Crossover", 0.0f, 2.0f / 3.0f }, // Linear phase, of four since Wave 2's Dynamic phase
-    { "Fancy FIR", "Low latency", 0.0f, 1.0f },
-    { "Fancy Gate", "Lookahead", 0.0f, 1.0f },
-    { "Fancy Limit", "Oversampling", 0.0f, 0.34f },
-    { "Fancy DS", "Lookahead", 0.0f, 0.67f },
-    { "Fancy DS-Mini", "Lookahead", 0.0f, 1.0f },
-    { "Fancy Sature", "Oversampling", 0.0f, 0.67f },
-    { "Fancy TS", "Lookahead", 0.0f, 1.0f },
-    { "Fancy Verb", "Latency mode", 0.0f, 1.0f },
+    { "Soul Exciter", "Oversampling", 0.0f, 0.5f },
+    { "Soul Comp", "Oversampling", 0.0f, 0.5f },
+    { "Soul EQ", "Phase", 0.0f, 1.0f },
+    { "Soul MultiComp", "Crossover", 0.0f, 2.0f / 3.0f }, // Linear phase, of four since Wave 2's Dynamic phase
+    { "Soul FIR", "Low latency", 0.0f, 1.0f },
+    { "Soul Gate", "Lookahead", 0.0f, 1.0f },
+    { "Soul Limit", "Oversampling", 0.0f, 0.34f },
+    { "Soul DS", "Lookahead", 0.0f, 0.67f },
+    { "Soul DS-Mini", "Lookahead", 0.0f, 1.0f },
+    { "Soul Sature", "Oversampling", 0.0f, 0.67f },
+    { "Soul TS", "Lookahead", 0.0f, 1.0f },
+    { "Soul Verb", "Latency mode", 0.0f, 1.0f },
 };
 
 void latencyNotices (const Loaded& plugin)
@@ -489,7 +489,7 @@ void latencyNotices (const Loaded& plugin)
 // sound followed by that much silence must hold the whole tail, down to -90 dB.
 void tailRender (const Loaded& plugin)
 {
-    if (plugin.description.name != "Fancy Room")
+    if (plugin.description.name != "Soul Room")
         return;
 
     for (const auto* decayText : { "0.5", "1.8", "8" })

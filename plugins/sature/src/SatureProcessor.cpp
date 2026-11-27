@@ -195,7 +195,7 @@ float SatureProcessor::parseCharacter (const juce::String& text)
 }
 
 SatureProcessor::SatureProcessor()
-    : FancyProcessor ("Fancy Sature", "FancySature",
+    : FancyProcessor ("Soul Sature", "FancySature",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),

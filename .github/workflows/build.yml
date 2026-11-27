@@ -218,17 +218,17 @@ jobs:
       - name: Make the Windows release zip
         shell: pwsh
         run: |
-          Remove-Item -Recurse -Force release-win, zipcheck-win, FancyPlugs-win64.zip -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force release-win, zipcheck-win, SoulPlugs-win64.zip -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path release-win/VST3 | Out-Null
           $bundles = @(Get-ChildItem -Path dist -Directory -Filter '*.vst3')
           if ($bundles.Count -eq 0) { throw 'No .vst3 bundles in dist' }
           foreach ($bundle in $bundles) { Copy-Item -Path $bundle.FullName -Destination release-win/VST3 -Recurse }
           Copy-Item -Path scripts/release/windows-how-to-install.txt -Destination 'release-win/How to install.txt'
           Push-Location release-win
-          7z a -tzip -mx=9 ../FancyPlugs-win64.zip VST3 'How to install.txt' | Out-Null
+          7z a -tzip -mx=9 ../SoulPlugs-win64.zip VST3 'How to install.txt' | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7z exited with $LASTEXITCODE" }
           Pop-Location
-          7z x -y -ozipcheck-win FancyPlugs-win64.zip | Out-Null
+          7z x -y -ozipcheck-win SoulPlugs-win64.zip | Out-Null
           $top = @(Get-ChildItem -Path zipcheck-win | ForEach-Object Name | Sort-Object) -join ', '
           if ($top -ne 'How to install.txt, VST3') { throw "Unexpected top level in the zip: $top" }
           $zipped = @(Get-ChildItem -Path zipcheck-win/VST3 -Directory -Filter '*.vst3')
@@ -236,14 +236,14 @@ jobs:
           foreach ($bundle in $zipped) {
             if (-not (Get-ChildItem -Path $bundle.FullName -Recurse -File -Filter '*.vst3')) { throw "No binary in $($bundle.Name)" }
           }
-          "FancyPlugs-win64.zip: $($zipped.Count) bundles, $([math]::Round((Get-Item FancyPlugs-win64.zip).Length / 1MB, 1)) MB"
+          "SoulPlugs-win64.zip: $($zipped.Count) bundles, $([math]::Round((Get-Item SoulPlugs-win64.zip).Length / 1MB, 1)) MB"
 
       - name: Upload the Windows release zip
         uses: actions/upload-artifact@v7
         with:
           # Not FancyPlugs-VST3-*: get-latest.ps1 downloads every artifact matching that.
           name: release-zip-win64-${{ env.SHORT_SHA }}
-          path: FancyPlugs-win64.zip
+          path: SoulPlugs-win64.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -596,26 +596,26 @@ jobs:
           retention-days: 14
 
       # The zip users download (docs/mac.md, section 6.1): VST3 and Components folders, install.sh
-      # as "Install Fancy Plugs.command" for a double-click, and the instructions; no developer
+      # as "Install Soul Plugs.command" for a double-click, and the instructions; no developer
       # tools. The artifact above loses the executable bit (upload-artifact doesn't keep
       # permissions), so this zip is made with ditto, which keeps permissions and signatures.
       - name: Make the Mac release zip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          root="release-mac/FancyPlugs-macos"
-          rm -rf release-mac zipcheck FancyPlugs-macos.zip
+          root="release-mac/SoulPlugs-macos"
+          rm -rf release-mac zipcheck SoulPlugs-macos.zip
           mkdir -p "$root/VST3" "$root/Components"
           cp -R dist/*.vst3 "$root/VST3/"
           cp -R dist/*.component "$root/Components/"
-          cp scripts/install.sh "$root/Install Fancy Plugs.command"
-          chmod +x "$root/Install Fancy Plugs.command"
+          cp scripts/install.sh "$root/Install Soul Plugs.command"
+          chmod +x "$root/Install Soul Plugs.command"
           cp scripts/release/macos-how-to-install.txt "$root/How to install.txt"
-          ditto -c -k --sequesterRsrc --keepParent "$root" FancyPlugs-macos.zip
-          mkdir zipcheck && ditto -x -k FancyPlugs-macos.zip zipcheck
-          top=$(ls zipcheck/FancyPlugs-macos | sort | tr '\n' ',')
-          test "$top" = "Components,How to install.txt,Install Fancy Plugs.command,VST3," || { echo "unexpected top level: $top"; exit 1; }
-          check="zipcheck/FancyPlugs-macos"
-          test -x "$check/Install Fancy Plugs.command"
+          ditto -c -k --sequesterRsrc --keepParent "$root" SoulPlugs-macos.zip
+          mkdir zipcheck && ditto -x -k SoulPlugs-macos.zip zipcheck
+          top=$(ls zipcheck/SoulPlugs-macos | sort | tr '\n' ',')
+          test "$top" = "Components,How to install.txt,Install Soul Plugs.command,VST3," || { echo "unexpected top level: $top"; exit 1; }
+          check="zipcheck/SoulPlugs-macos"
+          test -x "$check/Install Soul Plugs.command"
           test "$(ls -d "$check"/VST3/*.vst3 | wc -l)" -eq "$(ls -d dist/*.vst3 | wc -l)"
           test "$(ls -d "$check"/Components/*.component | wc -l)" -eq "$(ls -d dist/*.component | wc -l)"
           for bin in "$check"/*/*/Contents/MacOS/*; do
@@ -627,7 +627,7 @@ jobs:
           # Install from the unzipped copy as a user's double-click would, with the downloads'
           # quarantine flag set first, and check that every bundle arrives without it.
           xattr -w com.apple.quarantine "0081;00000000;Safari;" "$check"/VST3/*.vst3 "$check"/Components/*.component
-          "$check/Install Fancy Plugs.command" < /dev/null
+          "$check/Install Soul Plugs.command" < /dev/null
           for bundle in "$check"/VST3/*.vst3; do
             installed="$HOME/Library/Audio/Plug-Ins/VST3/$(basename "$bundle")"
             test -d "$installed" || { echo "not installed: $installed"; exit 1; }
@@ -638,7 +638,7 @@ jobs:
             test -d "$installed" || { echo "not installed: $installed"; exit 1; }
             if xattr "$installed" | grep -q com.apple.quarantine; then echo "still quarantined: $installed"; exit 1; fi
           done
-          ls -la FancyPlugs-macos.zip
+          ls -la SoulPlugs-macos.zip
 
       - name: Upload the Mac release zip
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -646,7 +646,7 @@ jobs:
         with:
           # Not FancyPlugs-*: get-latest.sh downloads every artifact matching FancyPlugs-macos-*.
           name: release-zip-macos-${{ env.SHORT_SHA }}
-          path: FancyPlugs-macos.zip
+          path: SoulPlugs-macos.zip
           retention-days: 14
 
       - name: Upload screenshots

@@ -105,7 +105,7 @@ DsMiniProcessor::DsSettings DsMiniProcessor::mapProfile (int profileIndex, float
 }
 
 DsMiniProcessor::DsMiniProcessor()
-    : FancyProcessor ("Fancy DS-Mini", "FancyDSMini",
+    : FancyProcessor ("Soul DS-Mini", "FancyDSMini",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
@@ -349,10 +349,11 @@ juce::ValueTree DsMiniProcessor::createDsPresetState() const
 
 juce::File DsMiniProcessor::getDsPresetFile (const juce::String& presetName) const
 {
-    // Fancy DS's preset folder sits beside this plugin's: <root>/Fancy DS/Presets.
-    const auto root = getPresets().getUserDirectory().getParentDirectory().getParentDirectory();
+    // Soul DS's preset folder sits beside this plugin's: <root>/Soul DS/Presets. Its old Fancy DS
+    // folder is copied there first, or writing here would stop Soul DS from ever taking it.
+    fancy::PresetManager::migrateLegacyFolder ("Soul DS");
 
-    return root.getChildFile ("Fancy DS").getChildFile ("Presets").getChildFile (dsPresetFolder)
+    return fancy::PresetManager::getUserRoot().getChildFile ("Soul DS").getChildFile ("Presets").getChildFile (dsPresetFolder)
         .getChildFile (juce::File::createLegalFileName (presetName.trim()) + ".fancypreset");
 }
 

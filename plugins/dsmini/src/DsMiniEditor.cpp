@@ -135,7 +135,7 @@ DsMiniEditor::DsMiniEditor (DsMiniProcessor& processor)
       modeSegments (parameter ("mode"), miniBlue, colours::bgWell),
       lookaheadDropdown (parameter ("lookahead")),
       linkCheckbox (parameter ("link"), "Link channels", miniBlue),
-      saveAsDsButton (juce::String::fromUTF8 ("Save as Fancy DS preset\xe2\x80\xa6"))
+      saveAsDsButton (juce::String::fromUTF8 ("Save as Soul DS preset\xe2\x80\xa6"))
 {
     auto& body = getBody();
 
@@ -201,7 +201,7 @@ DsMiniEditor::DsMiniEditor (DsMiniProcessor& processor)
 
     saveAsDsButton.setBounds (20, 190, 236, 24);
     saveAsDsButton.onClick = [this] { showSaveAsDsPreset(); };
-    setUpLabel (saveAsDsNote, "Opens in Fancy DS with every setting this profile and Amount use.",
+    setUpLabel (saveAsDsNote, "Opens in Soul DS with every setting this profile and Amount use.",
                 juce::Justification::topLeft, 12.0f, colours::textSecondary);
     saveAsDsNote.setBounds (20, 222, 236, 34);
 
@@ -255,7 +255,7 @@ void DsMiniEditor::onTick (float seconds)
 void DsMiniEditor::showSaveAsDsPreset()
 {
     DialogSpec spec;
-    spec.title = "Save as Fancy DS preset";
+    spec.title = "Save as Soul DS preset";
     spec.action = "Save";
     spec.fields.push_back ({ "Name", miniProcessor().getPresets().getCurrentName() });
     spec.validate = [] (const juce::StringArray& values)
@@ -264,7 +264,7 @@ void DsMiniEditor::showSaveAsDsPreset()
     };
     spec.note = [] (const juce::StringArray&)
     {
-        return juce::String ("In Fancy DS's preset browser, under \"") + DsMiniProcessor::dsPresetFolder + "\".";
+        return juce::String ("In Soul DS's preset browser, under \"") + DsMiniProcessor::dsPresetFolder + "\".";
     };
 
     showDialog (getPopupParent(), std::move (spec), [safeThis = juce::Component::SafePointer<DsMiniEditor> (this)] (bool accepted, const juce::StringArray& values)
@@ -276,7 +276,7 @@ void DsMiniEditor::showSaveAsDsPreset()
         {
             DialogSpec failed;
             failed.title = "Couldn't save the preset";
-            failed.body = "Fancy DS's preset folder couldn't be written.";
+            failed.body = "Soul DS's preset folder couldn't be written.";
             failed.showCancel = false;
             showDialog (safeThis->getPopupParent(), std::move (failed));
         }

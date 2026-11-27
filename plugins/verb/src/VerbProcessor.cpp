@@ -264,7 +264,7 @@ juce::ValueTree factoryChain (const juce::String& key)
 } // namespace
 
 VerbProcessor::VerbProcessor()
-    : FancyProcessor ("Fancy Verb", "FANCY_VERB",
+    : FancyProcessor ("Soul Verb", "FANCY_VERB",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

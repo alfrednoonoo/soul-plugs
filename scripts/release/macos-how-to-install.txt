@@ -1,15 +1,15 @@
-Fancy Plugs for macOS 11 or later (Intel and Apple silicon), VST3 and Audio Unit
-================================================================================
+Soul Plugs for macOS 11 or later (Intel and Apple silicon), VST3 and Audio Unit
+===============================================================================
 
 Install
 -------
 
 1. Close your DAW.
-2. Double-click "Install Fancy Plugs.command".
-3. The first time, macOS stops it with "Apple could not verify ..." because Fancy Plugs isn't
+2. Double-click "Install Soul Plugs.command".
+3. The first time, macOS stops it with "Apple could not verify ..." because Soul Plugs isn't
    signed with an Apple Developer ID. Click Done, then:
    open System Settings > Privacy & Security, scroll down to
-   "Install Fancy Plugs.command was blocked", click Open Anyway and confirm with your password.
+   "Install Soul Plugs.command was blocked", click Open Anyway and confirm with your password.
    (On macOS 14 or earlier you can instead right-click the file and choose Open.)
 4. A Terminal window opens, installs the plugins and says how many it installed.
    Press Enter to close it.
@@ -35,6 +35,10 @@ Uninstall
 ---------
 
 Delete the "Fancy ..." plugins from those two folders.
+
+Your DAW lists the plugins as Soul Comp, Soul EQ and so on, but their files keep their
+first names (Fancy Comp.vst3, Fancy Comp.component ...), so projects saved with an earlier
+version still find them.
 
 More
 ----

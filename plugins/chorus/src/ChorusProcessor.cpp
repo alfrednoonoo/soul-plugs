@@ -153,7 +153,7 @@ double ChorusProcessor::noteBeats (int noteIndex)
 }
 
 ChorusProcessor::ChorusProcessor()
-    : FancyProcessor ("Fancy Chorus", "FancyChorus",
+    : FancyProcessor ("Soul Chorus", "FancyChorus",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),

@@ -333,7 +333,7 @@ MultiCompProcessor::MultiCompProcessor()
 }
 
 MultiCompProcessor::MultiCompProcessor (SharedFlag logScaleFlag)
-    : FancyProcessor ("Fancy MultiComp", "FancyMultiComp",
+    : FancyProcessor ("Soul MultiComp", "FancyMultiComp",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

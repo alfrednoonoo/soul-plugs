@@ -88,7 +88,7 @@ void TsEditor::Panels::paint (juce::Graphics& g)
 TsEditor::History::History (TsDsp& dsp)
     : tsDsp (dsp)
 {
-    setTooltip ("The input (grey), the output (orange) and the gain Fancy TS applies (white, 0 dB dashed) over the last 3 s. "
+    setTooltip ("The input (grey), the output (orange) and the gain Soul TS applies (white, 0 dB dashed) over the last 3 s. "
                 "Each detected hit is marked with a dot.");
 }
 
@@ -319,7 +319,7 @@ TsEditor::TsEditor (TsProcessor& processor)
     clipCheckbox.setTooltip ("A soft clipper on the output, so a raised attack can't clip harshly. With Oversampling on it adds "
                              "latency while it's ticked.");
     linkCheckbox.setTooltip ("Both channels shaped together, from the louder one. Off shapes each channel on its own.");
-    listenCheckbox.setTooltip ("Plays only what Fancy TS changes. Turns off when you close this window, and is never saved.");
+    listenCheckbox.setTooltip ("Plays only what Soul TS changes. Turns off when you close this window, and is never saved.");
 
     // Right column, as Sature's.
     outMeter.setBounds (rightColumnX - 6, 10, 46, 350);

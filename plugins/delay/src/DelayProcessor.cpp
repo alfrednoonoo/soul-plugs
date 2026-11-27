@@ -295,7 +295,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 DelayProcessor::DelayProcessor()
-    : FancyProcessor ("Fancy Delay", "FancyDelay",
+    : FancyProcessor ("Soul Delay", "FancyDelay",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),

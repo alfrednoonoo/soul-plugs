@@ -41,9 +41,15 @@ function(fancy_add_plugin target)
         set(au_main_type kAudioUnitType_Effect)
     endif()
 
+    # The suite shows as Soul Plugs (user, 27 November 2026): hosts see "Soul Comp", while
+    # PRODUCT_NAME, the bundle's file name, stays "Fancy Comp", so saved projects, which record
+    # the file name, still find it. Codes, IDs and file names stay Fancy (AGENTS.md, "Names").
+    string(REGEX REPLACE "^Fancy " "Soul " plugin_name "${ARG_PRODUCT_NAME}")
+
     juce_add_plugin(${target}
         PRODUCT_NAME "${ARG_PRODUCT_NAME}"
-        COMPANY_NAME "Fancy Plugs"
+        PLUGIN_NAME "${plugin_name}"
+        COMPANY_NAME "Soul Plugs"
         BUNDLE_ID "${ARG_BUNDLE_ID}"
         PLUGIN_MANUFACTURER_CODE Fncy
         PLUGIN_CODE ${ARG_PLUGIN_CODE}

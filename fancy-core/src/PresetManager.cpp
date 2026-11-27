@@ -19,7 +19,7 @@ const juce::String factoryKeyPrefix ("factory:"), userKeyPrefix ("user:");
 // Smaller than any change a control can make, larger than float rounding through the host.
 constexpr float changeTolerance = 1.0e-5f;
 
-juce::File testRoot;
+juce::File testRoot, testLegacyRoot;
 
 // Lower-case words, split at anything that isn't a letter or digit.
 juce::StringArray wordsOf (const juce::String& text)
@@ -83,13 +83,45 @@ void PresetManager::setUserRootForTests (const juce::File& root)
     testRoot = root;
 }
 
+void PresetManager::setLegacyRootForTests (const juce::File& root)
+{
+    testLegacyRoot = root;
+}
+
+juce::File PresetManager::getUserRoot()
+{
+    return testRoot != juce::File()
+               ? testRoot
+               : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Soul Plugs");
+}
+
+void PresetManager::migrateLegacyFolder (const juce::String& pluginName)
+{
+    const auto legacyRoot = testRoot != juce::File()
+                                ? testLegacyRoot
+                                : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Fancy Plugs");
+
+    if (legacyRoot == juce::File() || ! pluginName.startsWith ("Soul "))
+        return;
+
+    const auto destination = getUserRoot().getChildFile (pluginName);
+    const auto source = legacyRoot.getChildFile ("Fancy " + pluginName.fromFirstOccurrenceOf ("Soul ", false, false));
+
+    if (destination.exists() || ! source.isDirectory())
+        return;
+
+    source.copyDirectoryTo (destination);
+}
+
 juce::File PresetManager::getUserDirectory() const
 {
-    const auto root = testRoot != juce::File()
-                          ? testRoot
-                          : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Fancy Plugs");
+    if (! legacyChecked)
+    {
+        legacyChecked = true;
+        migrateLegacyFolder (owner.getName());
+    }
 
-    return root.getChildFile (owner.getName()).getChildFile ("Presets");
+    return getUserRoot().getChildFile (owner.getName()).getChildFile ("Presets");
 }
 
 juce::File PresetManager::getFavouritesFile() const

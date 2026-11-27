@@ -217,7 +217,7 @@ juce::String RoomProcessor::noteName (int noteIndex)
 }
 
 RoomProcessor::RoomProcessor()
-    : FancyProcessor ("Fancy Room", "FancyRoom",
+    : FancyProcessor ("Soul Room", "FancyRoom",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

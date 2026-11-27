@@ -231,7 +231,7 @@ EqProcessor::EqProcessor()
 }
 
 EqProcessor::EqProcessor (SharedFlag logScaleFlag)
-    : FancyProcessor ("Fancy EQ", "FancyEq",
+    : FancyProcessor ("Soul EQ", "FancyEq",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

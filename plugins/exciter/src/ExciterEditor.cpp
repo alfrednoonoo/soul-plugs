@@ -30,7 +30,7 @@ void setUpCaption (juce::Label& label, const juce::String& text, float height)
 
 ExciterEditor::ExciterEditor (ExciterProcessor& processor)
     : ShellEditor (processor, baseWidth, baseHeight, HeaderStyle::compact),
-      panels ("Fancy Exciter", leftPanelWidth, 341),
+      panels ("Soul Exciter", leftPanelWidth, 341),
       freqKnob (parameter ("freq"), "Freq", colours::uiRed, Knob::mediumStyle),
       clipBoostKnob (parameter ("clipBoost"), "Clip Boost", colours::uiRed, Knob::mediumStyle),
       harmonicsKnob (parameter ("harmonics"), "Harmonics", colours::uiRed, Knob::mediumStyle),

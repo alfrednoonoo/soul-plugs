@@ -312,6 +312,55 @@ TEST_CASE ("Presets: a user preset with a category round-trips bit-identical", "
     });
 }
 
+// The Soul Plugs rename (user, 27 November 2026): each plugin's old Fancy Plugs folder is copied
+// to its new one the first time the folder is asked for, and the old folder is left as it was.
+TEST_CASE ("Presets: the old Fancy Plugs folder is copied to Soul Plugs once, and kept", "[presets]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+    const TempPresetRoot legacy;
+    const TempPresetRoot temp;
+    PresetManager::setLegacyRootForTests (legacy.root);
+
+    forEachProcessor ([&] (fancy::FancyProcessor& processor)
+    {
+        INFO (processor.getName());
+        REQUIRE (processor.getName().startsWith ("Soul "));
+        const auto oldName = "Fancy " + processor.getName().fromFirstOccurrenceOf ("Soul ", false, false);
+        const auto oldFolder = legacy.root.getChildFile (oldName);
+        const auto oldPreset = oldFolder.getChildFile ("Presets/Vocals/Kept.fancypreset");
+
+        // A preset saved by the old version: this plugin's own file, under the old folder.
+        PresetManager::setUserRootForTests (legacy.root);
+        {
+            auto& presets = processor.getPresets();
+            REQUIRE (presets.saveUser ("Kept", "Vocals"));
+            REQUIRE (presets.getUserDirectory().getParentDirectory().moveFileTo (oldFolder));
+        }
+        REQUIRE (oldPreset.existsAsFile());
+        REQUIRE (oldFolder.getChildFile ("favourites.xml").create());
+        PresetManager::setUserRootForTests (temp.root);
+    });
+
+    forEachProcessor ([&] (fancy::FancyProcessor& processor)
+    {
+        INFO (processor.getName());
+        const auto oldName = "Fancy " + processor.getName().fromFirstOccurrenceOf ("Soul ", false, false);
+        const auto newFolder = temp.root.getChildFile (processor.getName());
+
+        CHECK (processor.getPresets().getUserNames().contains ("Kept"));
+        CHECK (newFolder.getChildFile ("Presets/Vocals/Kept.fancypreset").existsAsFile());
+        CHECK (newFolder.getChildFile ("favourites.xml").existsAsFile());
+        CHECK (legacy.root.getChildFile (oldName).getChildFile ("Presets/Vocals/Kept.fancypreset").existsAsFile());
+
+        // Once the new folder exists, the old one is never copied again.
+        newFolder.getChildFile ("Presets/Vocals/Kept.fancypreset").deleteFile();
+        PresetManager::migrateLegacyFolder (processor.getName());
+        CHECK (! newFolder.getChildFile ("Presets/Vocals/Kept.fancypreset").exists());
+    });
+
+    PresetManager::setLegacyRootForTests ({});
+}
+
 TEST_CASE ("Presets: damaged and foreign files are left out and never applied", "[presets]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

@@ -278,7 +278,7 @@ juce::String GateProcessor::noteName (int note)
 }
 
 GateProcessor::GateProcessor()
-    : FancyProcessor ("Fancy Gate", "FancyGate",
+    : FancyProcessor ("Soul Gate", "FancyGate",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

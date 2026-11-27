@@ -148,7 +148,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 KickerProcessor::KickerProcessor()
-    : FancyProcessor ("Fancy Kicker", "FancyKicker",
+    : FancyProcessor ("Soul Kicker", "FancyKicker",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

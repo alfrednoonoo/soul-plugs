@@ -230,7 +230,7 @@ std::vector<CurvePoint> pointsFromText (const juce::String& text, int curve)
 } // namespace
 
 FirProcessor::FirProcessor()
-    : FancyProcessor ("Fancy FIR", "FancyFir",
+    : FancyProcessor ("Soul FIR", "FancyFir",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

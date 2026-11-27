@@ -113,7 +113,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 ExciterProcessor::ExciterProcessor()
-    : FancyProcessor ("Fancy Exciter", "FancyExciter",
+    : FancyProcessor ("Soul Exciter", "FancyExciter",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),

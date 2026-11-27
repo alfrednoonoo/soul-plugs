@@ -127,6 +127,19 @@ public:
     // Tests keep their presets out of the real folder.
     static void setUserRootForTests (const juce::File& root);
 
+    // The suite's user folder: <application data>/Soul Plugs, holding one folder per plugin.
+    static juce::File getUserRoot();
+
+    // The suite was Fancy Plugs until v1.7.2 (user, 27 November 2026), with each plugin's presets,
+    // favourites and settings in <application data>/Fancy Plugs/Fancy <name>. The first time a
+    // plugin's folder is asked for and doesn't exist yet, the old one is copied there; the old one
+    // is left as it was, so an older version still finds its presets. pluginName is the new name
+    // ("Soul Comp"). Message thread only.
+    static void migrateLegacyFolder (const juce::String& pluginName);
+
+    // Tests point the old Fancy Plugs folder somewhere else; with no test root set, tests have none.
+    static void setLegacyRootForTests (const juce::File& root);
+
     // Called by FancyProcessor around saving and restoring a project.
     void addToState (juce::ValueTree& state) const;
     void stateRestored();
@@ -159,6 +172,7 @@ private:
     bool modifiedWhenSaved = false;
 
     mutable std::optional<juce::StringArray> favourites;
+    mutable bool legacyChecked = false;
 };
 
 } // namespace fancy

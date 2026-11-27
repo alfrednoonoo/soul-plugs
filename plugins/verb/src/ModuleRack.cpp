@@ -1173,7 +1173,7 @@ ModuleRack::~ModuleRack()
 void ModuleRack::exportIr()
 {
     const auto folder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    exportChooser = std::make_unique<juce::FileChooser> ("Export IR", folder.getChildFile ("Fancy Verb IR.wav"), "*.wav");
+    exportChooser = std::make_unique<juce::FileChooser> ("Export IR", folder.getChildFile ("Soul Verb IR.wav"), "*.wav");
 
     exportChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                     | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -1247,7 +1247,7 @@ void ModuleRack::filesDropped (const juce::StringArray& files, int x, int y)
         // A refusal stays up for a few seconds.
         dropCaption = processor.getChain().getNumChildren() >= verb::maxModules && card == nullptr
                         ? "The chain is full."
-                        : "Not an audio file Fancy Verb can read: " + file.getFileName();
+                        : "Not an audio file Soul Verb can read: " + file.getFileName();
         dropPoint = { x, y };
         startTimer (3000);
     }

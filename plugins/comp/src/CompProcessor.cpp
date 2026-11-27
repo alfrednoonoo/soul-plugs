@@ -269,7 +269,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 CompProcessor::CompProcessor()
-    : FancyProcessor ("Fancy Comp", "FancyComp",
+    : FancyProcessor ("Soul Comp", "FancyComp",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)

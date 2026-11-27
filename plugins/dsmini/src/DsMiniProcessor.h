@@ -27,7 +27,7 @@ public:
     // Profile changes crossfade between two engines over this long.
     static constexpr double fadeMs = 50.0;
 
-    // The folder in Fancy DS's user presets that "Save as Fancy DS preset" writes to.
+    // The folder in Soul DS's user presets that "Save as Soul DS preset" writes to.
     static constexpr const char* dsPresetFolder = "From DS-Mini";
 
     // Fancy DS's settings for a profile and Amount, as the values Fancy DS's parameters would

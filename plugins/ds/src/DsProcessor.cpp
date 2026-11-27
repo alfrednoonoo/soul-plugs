@@ -119,7 +119,7 @@ std::vector<fancy::FactoryPreset> createPresets()
 } // namespace
 
 DsProcessor::DsProcessor()
-    : FancyProcessor ("Fancy DS", "FancyDS",
+    : FancyProcessor ("Soul DS", "FancyDS",
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
