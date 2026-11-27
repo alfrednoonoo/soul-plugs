@@ -1,6 +1,6 @@
 # Fancy Harmony: design note
 
-**Draft for approval.** Phase 5 (user, 22 November 2026; `docs/enhancements.md`). Bundle ID `com.fancyplugs.harmony`. Layout approved as mockup 78 (`reference/phase5/78__harmony_mockup.png`); the survey's decisions 1 to 7 (`docs/research/harmony-survey.md`) all A (user, 27 November 2026), with 4B, a fourth Bass voice, kept as a possible later item. To be modelled first in `docs/research/harmony-model.py`. Ideas only from the plugins surveyed; no names, graphics or sounds.
+Phase 5 (user, 22 November 2026; `docs/enhancements.md`). Bundle ID `com.fancyplugs.harmony`. Layout approved as mockup 78 (`reference/phase5/78__harmony_mockup.png`); the survey's decisions 1 to 7 (`docs/research/harmony-survey.md`) all A (user, 27 November 2026), with 4B, a fourth Bass voice, kept as a possible later item. Note approved, its decisions 1 to 4 all A (user, 27 November 2026). Modelled in `docs/research/harmony-model.py` (see "What the model found"). Ideas only from the plugins surveyed; no names, graphics or sounds.
 
 ## What it is
 
@@ -25,15 +25,15 @@ input ─┬─ mono sum ─ detector (pitch, voiced, clarity) ─ pitch marks
 
 McLeod's normalised square difference function (NSDF) on the mono sum, computed by FFT every **hop** of 2 ms (rounded to whole samples) over a window of two periods of the lowest note looked for. Lead voice range sets that note: **Low** 60 Hz, **Mid** 80 Hz (default), **High** 150 Hz; the highest is 1000 Hz in all three. Quality **Normal** runs the detector on the input decimated to between 16 and 24 kHz (a factor of 2 at 44.1 and 48 kHz, more at higher rates); **High** runs it at the full rate. Both refine the lag by parabolic interpolation.
 
-- **Peak choice:** the first NSDF key maximum above 0.9 × the highest one (McLeod's rule), which avoids most octave errors.
+- **Peak choice:** the first NSDF key maximum above 0.9 × the highest one (McLeod's rule), which avoids most octave errors. The lag search reaches 5 % past each end of the range (below the lowest note, above 1000 Hz), so a note sitting exactly on a limit is still found.
 - **Voiced or not:** voiced when the chosen peak's clarity is above a threshold set by **Sensitivity** (0 % → 0.95, 50 % → 0.80, 100 % → 0.60, linear in between) and the window's level is above −50 dBFS. Two frames in a row must agree before the state changes (4 ms), so a single wrong frame doesn't flip it.
 - **Octave guard:** a new pitch more than 9 semitones away from the last voiced one must hold for three frames (6 ms) before it's taken; a median of the last three frames smooths the rest.
 
-**Pitch marks** are placed one period apart on the delayed input while voiced: each mark at the largest absolute sample within ± a quarter period of the previous mark plus one period, so the marks lock to the same point in each glottal cycle.
+**Pitch marks** are placed one period apart on the delayed input while voiced: each mark at the largest sample within ± a quarter period of the previous mark plus one period, so the marks lock to the same point in each glottal cycle. The sign is chosen once at the start of each voiced run (the larger of the first period's highest and lowest sample) and kept, so marks don't jump between a cycle's positive and negative peaks. Each mark is refined to a fraction of a sample by the parabola through the peak and its neighbours: whole-sample marks gave voices up to 11 cents of jitter.
 
 ### Shifter (pitch-synchronous overlap-add)
 
-Each voice keeps its own synthesis clock. At each synthesis mark (spaced the input period divided by the voice's pitch ratio) it takes the nearest analysis mark's grain: two input periods long, centred on the mark, under a Hann window, and adds it to the output at the synthesis mark. Grains are read from the delayed input buffer, so nothing is allocated.
+Each voice keeps its own synthesis position, counted in input cycles: cycle j is at analysis mark j, linear in between. Each synthesis mark moves the count on by 1 / ratio, so at ratio 1 every synthesis mark falls exactly on an analysis mark (output identical to the input), and otherwise the spacing changes smoothly from cycle to cycle. At each synthesis mark the voice takes the grain of the nearest analysis mark: two of that mark's periods long (its period is the mean of its two gaps to the neighbouring marks), centred on the mark, under a Hann window, read at fractional positions, and adds it to the output at the synthesis mark, scaled by √(g / ratio), with g the grain's time factor below, so the output's power matches the input's. Grains are read from the delayed input buffer, so nothing is allocated. Two earlier versions jittered: stepping by the detector's smoothed period (10 cents against the lead's vibrato) and by the gap at the current position (11 cents).
 
 - **Keep formants** on: grains are copied at their own length, which keeps the spectral envelope (the formants) where it was and moves only the pitch.
 - **Formant** (−12 to +12 semitones) resamples each grain by `2^(−Formant/12)` in time (cubic interpolation), moving the formants up or down by Formant. Keep formants off adds the voice's own ratio to that, so formants move with the pitch as in a plain shifter.
@@ -41,7 +41,7 @@ Each voice keeps its own synthesis clock. At each synthesis mark (spaced the inp
 
 ### Choosing each voice's note
 
-The detector gives the sung pitch `p` in semitones (MIDI scale, with fractions). A slow follower (300 ms) gives its centre `c`, so `p − c` is the singer's vibrato and drift, which every voice keeps.
+The detector gives the sung pitch `p` in semitones (MIDI scale, with fractions). Its centre `c` is the mean of `p` over the last 200 ms of the voiced run (over the run so far at its start), so `p − c` is the singer's vibrato and drift, which every voice keeps. A 300 ms one-pole let 5 to 6 cents of a 30-cent vibrato through to `c`; the 200 ms mean leaves under 3 cents once it has seen one vibrato cycle. In C++ it is a running sum over a 100-hop ring buffer.
 
 - **Scale:** the sung note is the scale note nearest to `c`, changed only when `c` passes the halfway point between two scale notes by more than 20 cents (hysteresis, so vibrato never flips the note). The voice's target is that note moved by **Interval** scale steps (−14 to +14), and its pitch ratio is `2^((target − note)/12)`, constant through the note, so the voice follows the singer's vibrato and intonation exactly. A sung note outside the scale counts as its nearest scale note.
 - **Fixed:** ratio `2^(Interval/12)`, Interval −24 to +24 semitones; Key and Scale are dimmed.
@@ -57,7 +57,7 @@ The detector gives the sung pitch `p` in semitones (MIDI scale, with fractions).
 
 ### Snap lead to scale
 
-A fourth shifter on the lead (Dry) path, on in Scale mode only (dimmed in MIDI and Fixed): its ratio moves `c` to the nearest scale note, smoothed over 50 ms, keeping `p − c`. So it corrects intonation without flattening vibrato, like gentle pitch correction. It shares the detector and adds no latency. Off, the Dry path is the delayed input, bit-exact.
+A fourth shifter on the lead (Dry) path, on in Scale mode only (dimmed in MIDI and Fixed): its ratio moves `c` to the nearest scale note, smoothed over 50 ms from the run's first correction (so a note is corrected from its start), keeping `p − c`. So it corrects intonation without flattening vibrato, like gentle pitch correction. It shares the detector and adds no latency. Off, the Dry path is the delayed input, bit-exact.
 
 ### Stereo, tone and levels
 
@@ -66,6 +66,28 @@ A fourth shifter on the lead (Dry) path, on in Scale mode only (dimmed in MIDI a
 ### Latency
 
 The shifter needs one detector window of future input. Latency is that window plus one hop, fixed by Lead voice range: **Low** 2 × 16.7 + 2 = 35 ms, **Mid** 2 × 12.5 + 2 = 27 ms, **High** 2 × 6.7 + 2 = 15 ms. It's reported with `setLatencySamples`, updated when the range changes, and the Dry path is delayed to match. The drawer's caption shows these numbers.
+
+## What the model found
+
+`python docs/research/harmony-model.py` (numpy; about ten minutes for every test), 27 November 2026, after the changes recorded above (fractional marks, synthesis counted in cycles, the 200 ms centre, the 5 % search margin):
+
+| Test | Result | Target |
+|---|---|---|
+| 1. Detector, sines and vowel, 60 to 1000 Hz, at 44.1, 48 and 96 kHz | within 0.17 cents two windows after onset | 5 cents |
+| 1. 60 s vowel, random notes 100 to 500 Hz, ±50-cent vibrato | 0 octave errors; 93 % voiced | 0 |
+| 1. Noise, silence | 0 voiced frames | 0 |
+| 2. +7, −12 at 110 and 220 Hz | pitch within 0.01 cents; level within ±1.2 dB | 5 cents |
+| 2. Formants, Keep on / off / Formant +3 | moved by the wanted factor within 1.0 % | 8 % |
+| 3. Note choice; C4 ±40 cents | right notes; 0 note changes | |
+| 3. Voice against the lead + 4 st, ±40-cent vibrato | 1.39 cents | 3 cents |
+| 4. MIDI assignment; A4 + Octave 1 | right voices; 0.02 cents; silent 25 ms after release | −80 dB |
+| 5. Latency | 35.33, 27.00, 15.33 ms (Low, Mid, High) at every rate | |
+| 5. Fixed 0 against the dry | correlation 1.00000, level 0.00 dB | 0.99 |
+| 6. Breaths 0 / 100 % on noise | silent / the input at Level, exact | |
+| 7. Snap, steady note 30 cents flat | 0.04 cents from 100 ms | 5 cents |
+| 7. Snap, ±30-cent vibrato at 4.5, 5.5, 7 Hz | 2.8, 2.5, 3.7 cents from 300 ms (15 to 18 at 100 ms) | 5 cents from 300 ms |
+
+The 7 % unvoiced in the 60 s test is the note changes of the test signal: jumps of up to two octaves in 30 ms, where the detector's window holds two pitches. Each lasts 20 to 50 ms, and the voices pass the Breaths path for it, crossfaded, rather than a wrong note. Fixed +7 at 220 Hz with Keep formants on is the loudest case, +1.0 dB; the C++ tests allow ±1.5 dB.
 
 ## Parameters
 
@@ -132,12 +154,12 @@ Default (thirds above and below, sixth below); Thirds above (Soprano +3rd, Alto 
 Before code, `docs/research/harmony-model.py` (detector, marks, shifter, note choice) runs each test below on the same signals and measures what the test measures, as Room's model did; the C++ tests use its numbers.
 
 1. **Detector:** sines and a synthetic vowel (a pulse train through three formant resonators, F1 700, F2 1200, F3 2600 Hz) from 80 to 1000 Hz in Mid and from 60 Hz in Low: pitch within 5 cents two windows after onset; no octave error over 60 s of the vowel with ±50-cent vibrato; white noise and silence stay unvoiced.
-2. **Shift and formants:** Fixed +7 and −12 on the vowel at 110 and 220 Hz: output pitch within 5 cents of the target; with Keep formants on, the output's first three formant peaks (LPC, order 20) within 8 % of the input's; with it off, moved by the ratio within 10 %. Formant +3 moves them up by 2^(3/12) within 8 %.
-3. **Scale mode:** C major: sung C4 with +2 steps gives E4, B3 gives D4, C♯4 (out of scale) counts as C4 or D4 by nearness; C4 with ±40-cent vibrato never changes note; the voice's pitch minus the target keeps the lead's vibrato within 3 cents.
+2. **Shift and formants:** Fixed +7 and −12 on the vowel at 110 and 220 Hz: output pitch within 5 cents of the target. The formants are measured as the factor by which the vowel's known envelope has moved: the factor whose envelope best fits the output's harmonic levels (LPC can't find the formants of a vowel whose harmonics are 220 Hz apart: it gave the input's own F2 and F3 wrong by up to 100 %). With Keep formants on the factor is 1 within 8 %; off, the pitch ratio within 8 %; Formant +3 gives 2^(3/12) within 8 %, also with a shift.
+3. **Scale mode:** C major: sung C4 with +2 steps gives E4, B3 gives D4, C♯4 (out of scale) counts as C4 or D4 by nearness; C4 with ±40-cent vibrato never changes note; the voice follows the lead plus 4 semitones within 3 cents, both measured by the same detector (whose own smoothing is 3.8 cents from a true vibrato).
 4. **MIDI mode:** A3, C4, E4 held give Tenor A3, Alto C4, Soprano E4; one note gives all three; four notes give the top three; release fades the voices to −80 dB within 25 ms; a note on another channel is ignored when the channel is set; Octave +1 adds 12 semitones.
 5. **Latency:** for each range, `getLatencySamples` equals 35, 27 and 15 ms (to the sample) and an impulse on the Dry path comes out exactly there; with Fixed 0, Humanize 0, Lag 0 and Keep formants on, a voiced vowel's voice output correlates with the dry above 0.99.
 6. **Breaths:** white noise in: Breaths 0 gives voices below −80 dBFS; Breaths 100 gives each voice the delayed input at its Level within 0.5 dB.
-7. **Snap lead:** a vowel sung 30 cents flat of D4 in C major comes out within 5 cents of D4 after 100 ms with its vibrato kept; Snap off, the Dry path is the input delayed, bit-exact.
+7. **Snap lead:** a vowel sung 30 cents flat of D4 in C major comes out within 5 cents of D4 from 100 ms without vibrato, and with ±30-cent vibrato at 4.5, 5.5 and 7 Hz within 5 cents of D4 plus its vibrato from 300 ms (the centre needs one vibrato cycle); Snap off, the Dry path is the input delayed, bit-exact.
 8. **No clicks:** Interval, Mode, Key, voice on or off and Range changes at every block size from 1 to 8192: no output step larger than the signal's own largest; Range changes update the reported latency.
 9. **Standard (§4):** state round trip and corrupted state; automation without change bit-identical; bypass crossfade; 44.1 to 384 kHz; mono and stereo; silence in gives silence out with no denormals; the host harness with and without MIDI.
 
