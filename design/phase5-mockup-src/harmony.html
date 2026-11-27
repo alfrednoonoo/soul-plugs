@@ -1,0 +1,171 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../phase3-mockup-src/common.css"><link rel="stylesheet" href="../phase3-mockup-src/kit2.css"><script src="../phase3-mockup-src/lib2.js"></script>
+<style>
+.note{font-size:11px;color:#8D8D8D;line-height:1.5;width:760px;margin:0 0 10px}
+h1{font-size:15px;font-weight:700;margin-bottom:4px}
+h2{font-size:13px;font-weight:700;margin:22px 0 4px}
+.row{display:flex;gap:8px;margin-top:8px}
+.drow{display:flex;align-items:center;height:32px}
+.drow .k{width:150px;font-size:13px;color:#EDEDED}
+.dd2{background:#303030;border-radius:3px;font-size:13px;padding:0 8px;height:24px;width:150px;display:flex;align-items:center;justify-content:space-between}
+.dd2:after{content:"\2303\2304";font-size:7px;color:#8D8D8D;writing-mode:vertical-lr;line-height:5px}
+.dd3{background:#303030;border-radius:3px;font-size:12px;padding:0 8px;height:22px;display:flex;align-items:center;gap:10px}
+.dd3:after{content:"\2303\2304";font-size:7px;color:#8D8D8D;writing-mode:vertical-lr;line-height:5px}
+.rcol{flex:none}.left{min-width:0}.done{background:#303030;border-radius:3px;padding:4px 14px;font-size:13px}
+.row .knob{width:56px}
+.vt{display:flex;align-items:center;gap:6px;margin-left:4px}
+.vt i{width:12px;height:12px;border-radius:3px;background:var(--a);display:inline-block;position:relative}
+.vt i:after{content:"";position:absolute;left:3.6px;top:1.2px;width:3px;height:6px;border:solid #141414;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+</style></head><body style="--a:#6F6CF2">
+<h1>Fancy Harmony: mockup 78 (draft for approval)</h1>
+<div class="note">760 × 545 with the title strip: the Phase 2 width, 80 px taller than Chorus, for a second row of cards (decision 5). Accent: a new ninth accent, indigo <b style="color:#6F6CF2">#6F6CF2</b> (decision 1). Tenor, Alto and Soprano are drawn in three shades of it. Exact styling comes from fancy-core.</div>
+
+<h2>1 · Main window (Scale mode)</h2>
+<div class="win"><div data-chrome></div>
+ <div class="body" style="height:472px">
+  <div class="left">
+   <div style="display:flex;align-items:center;gap:8px;height:26px">
+     <span class="cap">Harmony from</span><div class="seg"><span class="m">Scale</span><span>MIDI</span><span>Fixed</span></div>
+     <span class="cap" style="margin-left:14px">Key</span><div class="dd3">A</div>
+     <div class="dd3">Natural minor</div>
+   </div>
+   <svg id="roll" width="610" height="130" style="display:block;margin-top:8px;background:#141414;border-radius:6px"></svg>
+   <div class="row">
+     <div class="sec" style="padding:8px 6px 6px;width:197px">
+       <span class="vt"><i style="background:#6F6CF2"></i><span class="title">Soprano</span></span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".6" data-bi data-c="#6F6CF2" data-l="Interval" data-t="+3rd"></div>
+        <div class="knob" data-k data-s="40" data-v=".78" data-c="#6F6CF2" data-l="Level" data-t="-6.0 dB"></div>
+        <div class="knob" data-k data-s="40" data-v=".7" data-bi data-c="#6F6CF2" data-l="Pan" data-t="40 R"></div>
+       </div>
+     </div>
+     <div class="sec" style="padding:8px 6px 6px;width:197px">
+       <span class="vt"><i style="background:#9C9AF6"></i><span class="title">Alto</span></span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".4" data-bi data-c="#9C9AF6" data-l="Interval" data-t="−3rd"></div>
+        <div class="knob" data-k data-s="40" data-v=".78" data-c="#9C9AF6" data-l="Level" data-t="-6.0 dB"></div>
+        <div class="knob" data-k data-s="40" data-v=".3" data-bi data-c="#9C9AF6" data-l="Pan" data-t="40 L"></div>
+       </div>
+     </div>
+     <div class="sec" style="padding:8px 6px 6px;flex:1">
+       <span class="vt"><i style="background:#C6C5FA"></i><span class="title">Tenor</span></span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".3" data-bi data-c="#C6C5FA" data-l="Interval" data-t="−6th"></div>
+        <div class="knob" data-k data-s="40" data-v=".74" data-c="#C6C5FA" data-l="Level" data-t="-8.0 dB"></div>
+        <div class="knob" data-k data-s="40" data-v=".5" data-bi data-c="#C6C5FA" data-l="Pan" data-t="C"></div>
+       </div>
+     </div>
+   </div>
+   <div class="row">
+     <div class="sec" style="padding:8px 6px 6px;width:244px">
+       <span class="title" style="margin-left:4px">Character</span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".5" data-bi data-c="#6F6CF2" data-l="Formant" data-t="0.0 st"></div>
+        <div class="knob" data-k data-s="40" data-v=".3" data-c="#6F6CF2" data-l="Humanize" data-t="30 %"></div>
+        <div class="knob" data-k data-s="40" data-v=".2" data-c="#6F6CF2" data-l="Glide" data-t="40 ms"></div>
+        <div class="knob" data-k data-s="40" data-v=".0" data-c="#6F6CF2" data-l="Vibrato" data-t="0 %"></div>
+       </div>
+     </div>
+     <div class="sec" style="padding:8px 6px 6px;width:150px">
+       <span class="title" style="margin-left:4px">Detect</span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".5" data-c="#6F6CF2" data-l="Sensitivity" data-t="50 %"></div>
+        <div class="knob" data-k data-s="40" data-v=".6" data-c="#6F6CF2" data-l="Breaths" data-t="60 %"></div>
+       </div>
+     </div>
+     <div class="sec" style="padding:8px 6px 6px;flex:1">
+       <span class="title" style="margin-left:4px">Tone</span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".25" data-c="#3598DB" data-l="Low cut" data-t="120 Hz"></div>
+        <div class="knob" data-k data-s="40" data-v=".7" data-c="#3598DB" data-l="High cut" data-t="12 kHz"></div>
+       </div>
+     </div>
+   </div>
+   <div class="foot"><div class="cb"><i class="x"></i>Keep formants</div><div class="cb"><i></i>Snap lead to scale</div><div class="cb"><i></i>Listen to voices</div><div class="edit">⚙ EDIT</div></div>
+  </div>
+  <div class="rcol" style="width:104px"><div data-m data-h="380" data-v=".6,.63" data-l="Out" data-t="-8.2"></div><div data-f data-h="380" data-v=".72" data-l="Wet" data-t="-3.0"></div><div data-f data-h="380" data-v=".8" data-l="Dry" data-t="0.0"></div></div>
+ </div>
+</div>
+
+<h2>2 · MIDI mode: the voices take the held notes, lowest to Tenor</h2>
+<div class="win"><div data-chrome></div>
+ <div class="body" style="height:290px">
+  <div class="left">
+   <div style="display:flex;align-items:center;gap:8px;height:26px">
+     <span class="cap">Harmony from</span><div class="seg"><span>Scale</span><span class="m">MIDI</span><span>Fixed</span></div>
+     <span class="cap" style="margin-left:14px">Key</span><div class="dd3" style="opacity:.4">A</div>
+     <div class="dd3" style="opacity:.4">Natural minor</div>
+     <span class="cap" style="margin-left:auto">MIDI: A3 C4 E4 held</span>
+   </div>
+   <svg id="roll2" width="610" height="130" style="display:block;margin-top:8px;background:#141414;border-radius:6px"></svg>
+   <div class="row">
+     <div class="sec" style="padding:8px 6px 6px;width:197px">
+       <span class="vt"><i style="background:#6F6CF2"></i><span class="title">Soprano</span></span>
+       <div style="display:flex;justify-content:space-around;margin-top:2px">
+        <div class="knob" data-k data-s="40" data-v=".5" data-bi data-c="#6F6CF2" data-l="Octave" data-t="0"></div>
+        <div class="knob" data-k data-s="40" data-v=".78" data-c="#6F6CF2" data-l="Level" data-t="-6.0 dB"></div>
+        <div class="knob" data-k data-s="40" data-v=".7" data-bi data-c="#6F6CF2" data-l="Pan" data-t="40 R"></div>
+       </div>
+     </div>
+     <div class="cap" style="width:380px;line-height:1.45;font-size:11px;padding:6px 4px">In MIDI mode each card's Interval knob becomes Octave (−2 to +2): the voice sings the held note it is given, moved by whole octaves. One held note: all three voices sing it, at their octaves. No note held: the voices are silent. Fixed mode shows Interval in semitones (−24 to +24), ignoring Key and Scale.</div>
+   </div>
+  </div>
+  <div class="rcol" style="width:104px"><div data-m data-h="214" data-v=".6,.63" data-l="Out" data-t="-8.2"></div><div data-f data-h="214" data-v=".72" data-l="Wet" data-t="-3.0"></div><div data-f data-h="214" data-v=".8" data-l="Dry" data-t="0.0"></div></div>
+ </div>
+</div>
+
+<h2>3 · The EDIT drawer</h2>
+<div class="win"><div data-chrome></div>
+ <div class="body" style="height:472px">
+  <div class="left">
+   <div style="display:flex;align-items:center;gap:8px;height:26px">
+     <span class="cap">Harmony from</span><div class="seg"><span class="m">Scale</span><span>MIDI</span><span>Fixed</span></div>
+     <span class="cap" style="margin-left:14px">Key</span><div class="dd3">A</div>
+     <div class="dd3">Natural minor</div>
+   </div>
+   <div style="position:absolute;left:0;right:0;top:44px;bottom:0;background:#262626;padding:14px 24px">
+     <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:14px;font-weight:600;letter-spacing:.06em">EDIT</span><span class="done">Done</span></div>
+     <div style="display:flex;gap:36px;margin-top:12px">
+       <div>
+         <div class="drow"><span class="k">Lead voice range</span><div class="dd2">Mid (from 80 Hz)</div></div>
+         <div class="drow"><span class="k">Input</span><div class="dd2">Mono sum</div></div>
+         <div class="drow"><span class="k">MIDI channel</span><div class="dd2">Any</div></div>
+         <div class="drow"><span class="k">Quality</span><div class="dd2">Normal</div></div>
+       </div>
+       <div style="display:flex;gap:6px;align-items:flex-start;margin-top:2px">
+         <div class="knob" data-k data-v=".3" data-c="#6F6CF2" data-l="Lag" data-t="15 ms"></div>
+         <div class="knob" data-k data-v=".5" data-c="#6F6CF2" data-l="Vib. rate" data-t="5.5 Hz"></div>
+         <div class="knob" data-k data-v=".5" data-bi data-c="#00A985" data-l="Output" data-t="0.0 dB"></div>
+       </div>
+     </div>
+     <div class="cap" style="margin-top:6px;width:560px;line-height:1.45;font-size:11px">Lead voice range: Low (from 60 Hz, 34 ms latency), Mid (from 80 Hz, 26 ms), High (from 150 Hz, 15 ms): the lowest note the detector looks for sets the latency. Input: Mono sum, or Stereo (each side shifted on its own). Quality: Normal, or High (finer pitch tracking, about twice the CPU). Each card's tick turns its voice on or off. Lag: how far each voice lags the lead, spread a little between voices. Vib. rate: the speed of Vibrato's added wobble; the voices keep the singer's own vibrato in any case.</div>
+   </div>
+  </div>
+  <div class="rcol" style="width:104px"><div data-m data-h="380" data-v=".6,.63" data-l="Out" data-t="-8.2"></div><div data-f data-h="380" data-v=".72" data-l="Wet" data-t="-3.0"></div><div data-f data-h="380" data-v=".8" data-l="Dry" data-t="0.0"></div></div>
+ </div>
+</div>
+<script>
+chrome('HARMONY','#6F6CF2','<img class="hdrimg" src="../phase3-mockup-src/header760.png">');
+function roll(id,label,steps,now){const W=610,H=130,L=40,R=W-10,T=20,B=H-10;
+ // a piano-roll of the last 4 s: the sung pitch in grey, each voice in its shade; scale notes lit
+ const lo=45,hi=76; // MIDI A2..E5
+ const y=m=>B-(B-T)*(m-lo)/(hi-lo);
+ const scale=[0,2,3,5,7,8,10]; // A natural minor, from A
+ let s='';
+ for(let m=lo;m<=hi;m++){const inS=scale.includes((m-45+120)%12);if(inS)s+=`<line x1="${L}" y1="${y(m)}" x2="${R}" y2="${y(m)}" stroke="${(m-45)%12==0?'#3a3a3a':'#242424'}"/>`;}
+ const names={45:'A2',57:'A3',69:'A4'};for(const m in names)s+=`<text x="${L-6}" y="${y(+m)+3}" font-size="9" fill="#8D8D8D" text-anchor="end">${names[m]}</text>`;
+ // the lead: sung notes C4 D4 E4 C4 B3 A3 (midi), with a little drift
+ const lead=[60,62,64,60,59,57];const seg=(R-L)/lead.length;
+ const path=(f,col,w,op)=>{let p=[];lead.forEach((n,i)=>{for(let x=0;x<seg-10;x+=3){const xx=L+i*seg+x;const drift=Math.sin(xx*0.09+i)*0.12+(x<12?(x-12)/40:0);p.push(`${xx},${y(f(n,i)+drift)}`)}
+   s+=`<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round"/>`;p=[]});};
+ steps.forEach(([f,col])=>path(f,col,2.2,1));
+ path(n=>n,'#8D8D8D',2.2,1);
+ s+=`<text x="8" y="13" font-size="10" fill="#8D8D8D">${label}</text>`;
+ s+=`<text x="${R}" y="13" font-size="10" fill="#8D8D8D" text-anchor="end">sung <tspan fill="#fff">A3 −8 ct</tspan> · voices <tspan fill="#6F6CF2">${now[0]}</tspan> <tspan fill="#9C9AF6">${now[1]}</tspan> <tspan fill="#C6C5FA">${now[2]}</tspan></text>`;
+ document.getElementById(id).innerHTML=s}
+// diatonic steps in A natural minor
+const all=[];for(let m=33;m<90;m++)if([0,2,3,5,7,8,10].includes((m-45+120)%12))all.push(m);
+const dia=k=>n=>all[all.indexOf(n)+k];
+roll('roll','the last 4 s: sung (grey) and the three voices · key A natural minor',[[dia(2),'#6F6CF2'],[dia(-2),'#9C9AF6'],[dia(-5),'#C6C5FA']],['C4','E3','C3']);
+roll('roll2','the last 4 s: sung (grey) and the three voices · MIDI',[[()=>64,'#6F6CF2'],[()=>60,'#9C9AF6'],[()=>57,'#C6C5FA']],['E4','C4','A3']);
+</script></body></html>

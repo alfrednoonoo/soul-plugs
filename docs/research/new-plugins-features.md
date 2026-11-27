@@ -99,7 +99,7 @@ detection on the sung note, a pitch shifter with formant preservation (so a voic
 doesn't sound like a cartoon), and a key and scale (or MIDI) to choose each voice's interval. A chorus
 only delays and slightly detunes copies, so none of its engine carries over, and its CPU and latency
 (a pitch detector needs about 20 to 40 ms) are of a different order. Proposed as its own plugin,
-**Fancy Harmony**, after Fancy Chorus, with the same survey, mockup and design note: waiting for the user.
+**Fancy Harmony**, after Fancy Chorus. Its survey, mockup 78 and decisions are in `docs/research/harmony-survey.md`.
 
 ## Sources
 
