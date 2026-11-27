@@ -1,11 +1,11 @@
-# Fancy Harmony: feature survey and proposed design
+# Fancy Harmony: feature survey and approved design
 
 Phase 5 (user, 22 November 2026; `docs/enhancements.md`): a harmonizer that sings tenor, alto and
 soprano parts from one sung line, with pitch detection, formant-preserving shifting, and a key and
 scale or MIDI. Researched on 27 November 2026 from vendor pages and 2026 round-ups (sources at the
 end). The mockup is `reference/phase5/78__harmony_mockup.png` (source
-`design/phase5-mockup-src/harmony.html`, rendered by `render.py`). **Draft: the layout and
-decisions 1 to 7 wait for the user.** The design note (`docs/harmony.md`: DSP, parameter ranges and
+`design/phase5-mockup-src/harmony.html`, rendered by `render.py`). **Layout approved and decisions 1 to 7 all A (user, 27 November 2026); 4B, a fourth Bass voice,
+is kept as a possible later item.** The design note (`docs/harmony.md`: DSP, parameter ranges and
 skews, latency, state, Python model, tests) follows the layout's approval, as Fancy TS and Fancy
 Chorus did. Ideas only: no names, graphics or sounds are taken from any product.
 

@@ -1,0 +1,146 @@
+# Fancy Harmony: design note
+
+**Draft for approval.** Phase 5 (user, 22 November 2026; `docs/enhancements.md`). Bundle ID `com.fancyplugs.harmony`. Layout approved as mockup 78 (`reference/phase5/78__harmony_mockup.png`); the survey's decisions 1 to 7 (`docs/research/harmony-survey.md`) all A (user, 27 November 2026), with 4B, a fourth Bass voice, kept as a possible later item. To be modelled first in `docs/research/harmony-model.py`. Ideas only from the plugins surveyed; no names, graphics or sounds.
+
+## What it is
+
+Three extra voices, Soprano, Alto and Tenor, sung from one lead vocal: each follows the singer's pitch at an interval taken from a key and scale, from MIDI notes, or fixed in semitones. The vowels keep their colour (formants preserved), so a voice a fifth up doesn't sound like a cartoon. Accent indigo `#6F6CF2`, a new ninth accent (`accentIndigo` in `fancy::ui::colours`), with the voices in three shades: Soprano `#6F6CF2`, Alto `#9C9AF6`, Tenor `#C6C5FA`. Window 760 × 545 with the title strip (minimum the same).
+
+It is meant for a monophonic voice (one note at a time). On chords or a full mix the detector finds no steady pitch and the voices fall back to the unvoiced path (see Breaths), so the plugin never makes a loud wrong note.
+
+## Engine
+
+The audio path, per block:
+
+```
+input ─┬─ mono sum ─ detector (pitch, voiced, clarity) ─ pitch marks
+       │                                          │
+       ├─ delay (latency) ── [Snap lead: shifter] ── Dry ──────────────┐
+       └─ delay (latency) ─┬─ shifter S ─ lag ─ level, pan ─┐          │
+                           ├─ shifter A ─ lag ─ level, pan ─┼─ Tone ─ Wet ─ + ─ Output
+                           └─ shifter T ─ lag ─ level, pan ─┘
+```
+
+### Pitch detector
+
+McLeod's normalised square difference function (NSDF) on the mono sum, computed by FFT every **hop** of 2 ms (rounded to whole samples) over a window of two periods of the lowest note looked for. Lead voice range sets that note: **Low** 60 Hz, **Mid** 80 Hz (default), **High** 150 Hz; the highest is 1000 Hz in all three. Quality **Normal** runs the detector on the input decimated to between 16 and 24 kHz (a factor of 2 at 44.1 and 48 kHz, more at higher rates); **High** runs it at the full rate. Both refine the lag by parabolic interpolation.
+
+- **Peak choice:** the first NSDF key maximum above 0.9 × the highest one (McLeod's rule), which avoids most octave errors.
+- **Voiced or not:** voiced when the chosen peak's clarity is above a threshold set by **Sensitivity** (0 % → 0.95, 50 % → 0.80, 100 % → 0.60, linear in between) and the window's level is above −50 dBFS. Two frames in a row must agree before the state changes (4 ms), so a single wrong frame doesn't flip it.
+- **Octave guard:** a new pitch more than 9 semitones away from the last voiced one must hold for three frames (6 ms) before it's taken; a median of the last three frames smooths the rest.
+
+**Pitch marks** are placed one period apart on the delayed input while voiced: each mark at the largest absolute sample within ± a quarter period of the previous mark plus one period, so the marks lock to the same point in each glottal cycle.
+
+### Shifter (pitch-synchronous overlap-add)
+
+Each voice keeps its own synthesis clock. At each synthesis mark (spaced the input period divided by the voice's pitch ratio) it takes the nearest analysis mark's grain: two input periods long, centred on the mark, under a Hann window, and adds it to the output at the synthesis mark. Grains are read from the delayed input buffer, so nothing is allocated.
+
+- **Keep formants** on: grains are copied at their own length, which keeps the spectral envelope (the formants) where it was and moves only the pitch.
+- **Formant** (−12 to +12 semitones) resamples each grain by `2^(−Formant/12)` in time (cubic interpolation), moving the formants up or down by Formant. Keep formants off adds the voice's own ratio to that, so formants move with the pitch as in a plain shifter.
+- **Unvoiced** sound (breaths, s, t, f) has no marks. Each voice then plays the delayed input itself, scaled by **Breaths** (0 % silent, 100 % at the voice's level; dB-linear from −60 dB). Voiced and unvoiced paths crossfade over 10 ms at every change.
+
+### Choosing each voice's note
+
+The detector gives the sung pitch `p` in semitones (MIDI scale, with fractions). A slow follower (300 ms) gives its centre `c`, so `p − c` is the singer's vibrato and drift, which every voice keeps.
+
+- **Scale:** the sung note is the scale note nearest to `c`, changed only when `c` passes the halfway point between two scale notes by more than 20 cents (hysteresis, so vibrato never flips the note). The voice's target is that note moved by **Interval** scale steps (−14 to +14), and its pitch ratio is `2^((target − note)/12)`, constant through the note, so the voice follows the singer's vibrato and intonation exactly. A sung note outside the scale counts as its nearest scale note.
+- **Fixed:** ratio `2^(Interval/12)`, Interval −24 to +24 semitones; Key and Scale are dimmed.
+- **MIDI:** held notes on **MIDI channel** (Any, 1 to 16) go to the voices from the lowest: one held note goes to all three; two go to Tenor (lower), Alto and Soprano (upper); three or more go to Tenor, Alto and Soprano from the lowest of the three highest. The target is `note + 12 × Octave + (p − c)`, so the voice sings the held note with the singer's vibrato. No note held: the voices fade out over 20 ms. Key and Scale are dimmed. MIDI arrives with sample positions and applies at them.
+
+**Glide** (0 to 500 ms, default 40 ms) smooths each voice's target in semitones with a one-pole of that time constant, so note changes slide rather than jump; 0 jumps at the next grain.
+
+### Humanize, Lag and Vibrato
+
+- **Lag** (drawer, 0 to 50 ms, default 15 ms) delays each voice after the shifter: Soprano 0.8 ×, Alto 1.0 ×, Tenor 1.2 × Lag, so the voices don't start exactly on the lead. It adds no latency.
+- **Humanize** (0 to 100 %, default 30 %) gives each voice its own smooth random drift (a fixed seed per voice, so a render repeats): timing ± 10 ms at 100 % around its Lag, and pitch ± 12 cents at 100 %, both changing at about 0.7 Hz. 0 % is no drift at all.
+- **Vibrato** (0 to 100 %, default 0) adds a sine to each voice's pitch, ± 50 cents at 100 %, at **Vib. rate** (drawer, 3 to 8 Hz, default 5.5 Hz), each voice 120° apart, fading in over 250 ms after each new note. The singer's own vibrato is always kept.
+
+### Snap lead to scale
+
+A fourth shifter on the lead (Dry) path, on in Scale mode only (dimmed in MIDI and Fixed): its ratio moves `c` to the nearest scale note, smoothed over 50 ms, keeping `p − c`. So it corrects intonation without flattening vibrato, like gentle pitch correction. It shares the detector and adds no latency. Off, the Dry path is the delayed input, bit-exact.
+
+### Stereo, tone and levels
+
+**Input** (drawer): **Mono sum** (default) shifts the mono sum and places each voice with constant-power **Pan**; **Stereo** shifts left and right with the same marks and uses Pan as a balance. The detector always uses the mono sum. **Low cut** (Off, 20 to 1000 Hz, default 120 Hz) and **High cut** (1 to 20 kHz, Off, default 12 kHz), 12 dB/oct, filter the voices' sum. Wet is the voices, Dry the lead; **Listen to voices** mutes the Dry path while ticked and is temporary (§0.3).
+
+### Latency
+
+The shifter needs one detector window of future input. Latency is that window plus one hop, fixed by Lead voice range: **Low** 2 × 16.7 + 2 = 35 ms, **Mid** 2 × 12.5 + 2 = 27 ms, **High** 2 × 6.7 + 2 = 15 ms. It's reported with `setLatencySamples`, updated when the range changes, and the Dry path is delayed to match. The drawer's caption shows these numbers.
+
+## Parameters
+
+All new; `stateVersion` 1. Each voice card's first knob is one of three parameters, shown by mode (as Chorus's Rate and Rate synced), so automation and saved values never change meaning when Mode changes. A Bass voice (4B), if ever added, appends `bassOn` to `bassPan` with the same ranges.
+
+| ID | Name | Range | Default | Unit, skew |
+|---|---|---|---|---|
+| `mode` | Harmony from | Scale, MIDI, Fixed | Scale | choice |
+| `key` | Key | C, C♯, D … B | C | choice |
+| `scale` | Scale | Major, Natural minor, Harmonic minor, Melodic minor, Dorian, Mixolydian, Major pentatonic, Minor pentatonic | Major | choice |
+| `sopOn`, `altoOn`, `tenOn` | (voice) on | off, on | on, on, on | toggle |
+| `sopSteps`, `altoSteps`, `tenSteps` | Interval (Scale) | −14 to +14 | +2, −2, −5 | scale steps, integer |
+| `sopSemis`, `altoSemis`, `tenSemis` | Interval (Fixed) | −24 to +24 | +4, −3, −8 | semitones, integer |
+| `sopOct`, `altoOct`, `tenOct` | Octave (MIDI) | −2 to +2 | 0, 0, 0 | integer |
+| `sopLevel`, `altoLevel`, `tenLevel` | Level | −inf, −60 to +6 | −6, −6, −8 | dB |
+| `sopPan`, `altoPan`, `tenPan` | Pan | −100 to +100 | +40, −40, 0 | L/C/R, bipolar |
+| `formant` | Formant | −12 to +12 | 0 | semitones, linear |
+| `humanize` | Humanize | 0 to 100 | 30 | % |
+| `glide` | Glide | 0 to 500 | 40 | ms, log above 0 |
+| `vibrato` | Vibrato | 0 to 100 | 0 | % |
+| `sensitivity` | Sensitivity | 0 to 100 | 50 | % |
+| `breaths` | Breaths | 0 to 100 | 60 | % |
+| `lowCut` | Low cut | Off, 20 to 1000 | 120 | Hz, log |
+| `highCut` | High cut | 1 k to 20 k, Off | 12 k | Hz, log |
+| `keepFormants` | Keep formants | off, on | on | toggle |
+| `snapLead` | Snap lead to scale | off, on | off | toggle |
+| `range` | Lead voice range | Low, Mid, High | Mid | choice |
+| `input` | Input | Mono sum, Stereo | Mono sum | choice |
+| `midiChannel` | MIDI channel | Any, 1 to 16 | Any | choice |
+| `quality` | Quality | Normal, High | Normal | choice |
+| `lag` | Lag | 0 to 50 | 15 | ms |
+| `vibRate` | Vib. rate | 3 to 8 | 5.5 | Hz |
+| `wet`, `dry` | Wet, Dry | −inf, −60 to +12 | −3, 0 | dB |
+| `output` | Output | −24 to +12 | 0 | dB |
+| `bypass` | Bypass | | off | VST3 soft bypass |
+
+Interval labels: in seven-note scales, steps read as intervals ("unison", "+3rd", "−6th", "+8ve", up to "+15th"); in the pentatonic scales as notes ("+2 notes"). The default steps +2, −2, −5 are a third above, a third below and a sixth below in any seven-note scale.
+
+## Plugin format
+
+The plugin takes MIDI (`NEEDS_MIDI_INPUT TRUE`, decision 3A): a VST3 effect with an event input, and on the Mac an AU music effect (`aumf`), so the CI's `auval` call for it uses `aumf`, and the host harness and bus-counting tests learn a plugin with a MIDI input. In REAPER, MIDI reaches it from the same track's MIDI items or a send. Without MIDI, Scale and Fixed modes work as normal.
+
+## Real-time rules (§4)
+
+No allocation or locks in `process`: the delay buffer (latency + 2 detector windows + 50 ms Lag + 10 ms Humanize at 384 kHz), FFT work buffers, grains and the MIDI note list (128 notes) are sized in `prepare`. Every continuous parameter is smoothed (Level, Pan, Wet, Dry, Output over 30 ms; Formant over 50 ms; Interval changes go through Glide, or a 20 ms slide when Glide is 0). `ScopedNoDenormals`; no feedback paths. 44.1 to 384 kHz and blocks of 1 to 8192, the detector's hop independent of block size. Latency reported and the dry delayed to match; soft bypass with a latency-compensated dry path; automation without a change is bit-identical; mono and stereo buses. Mode and Key changes take effect at the next grain, without clicks.
+
+## Display
+
+A piano roll of the last 4 s, scrolling, with the key's notes lit (in MIDI and Fixed modes, every semitone dimly): the sung pitch in grey where voiced, each active voice's pitch in its shade, and at the top right the sung note with its cents and each voice's note now. The range follows the sung pitch (two and a half octaves, re-centred when the line leaves it). The audio thread posts one point per hop through a lock-free FIFO.
+
+## Factory presets
+
+Default (thirds above and below, sixth below); Thirds above (Soprano +3rd, Alto +5th, Tenor off); Close below (−3rd, −5th, −8ve); Octaves (Fixed +12, −12, Tenor off); Power fifths (Fixed +7, −5, −12); Choir pad (Humanize 70 %, Lag 30 ms, Vibrato 25 %, Wet −6); MIDI chords (MIDI mode); Deep double (Fixed 0, one voice, Formant −3, Pan −60); Bright double (Fixed 0, one voice, Formant +3, Pan +60); Pitch corrected lead (Snap on, voices off, Wet −inf). Categories Vocals, Creative.
+
+## Decisions
+
+1. **More than three held MIDI notes.** **A (R):** the three highest (the top of a chord is where harmony parts usually sit). **B:** the three lowest.
+2. **Snap lead to scale outside Scale mode.** **A (R):** dimmed in MIDI and Fixed modes. **B:** also active there, using Key and Scale.
+3. **CPU target** (§0.4, five runs, median, against Fancy Comp at its defaults). **A (R):** under 2 × at defaults (three voices, Normal), under 4 × with Quality High and Snap on. **B:** other figures.
+4. **The new accent's name and place.** **A (R):** `accentIndigo`, added to `fancy::ui::colours` and to `docs/DESIGN_SYSTEM.md`'s accent table (nine accents). **B:** another name.
+
+## Tests
+
+Before code, `docs/research/harmony-model.py` (detector, marks, shifter, note choice) runs each test below on the same signals and measures what the test measures, as Room's model did; the C++ tests use its numbers.
+
+1. **Detector:** sines and a synthetic vowel (a pulse train through three formant resonators, F1 700, F2 1200, F3 2600 Hz) from 80 to 1000 Hz in Mid and from 60 Hz in Low: pitch within 5 cents two windows after onset; no octave error over 60 s of the vowel with ±50-cent vibrato; white noise and silence stay unvoiced.
+2. **Shift and formants:** Fixed +7 and −12 on the vowel at 110 and 220 Hz: output pitch within 5 cents of the target; with Keep formants on, the output's first three formant peaks (LPC, order 20) within 8 % of the input's; with it off, moved by the ratio within 10 %. Formant +3 moves them up by 2^(3/12) within 8 %.
+3. **Scale mode:** C major: sung C4 with +2 steps gives E4, B3 gives D4, C♯4 (out of scale) counts as C4 or D4 by nearness; C4 with ±40-cent vibrato never changes note; the voice's pitch minus the target keeps the lead's vibrato within 3 cents.
+4. **MIDI mode:** A3, C4, E4 held give Tenor A3, Alto C4, Soprano E4; one note gives all three; four notes give the top three; release fades the voices to −80 dB within 25 ms; a note on another channel is ignored when the channel is set; Octave +1 adds 12 semitones.
+5. **Latency:** for each range, `getLatencySamples` equals 35, 27 and 15 ms (to the sample) and an impulse on the Dry path comes out exactly there; with Fixed 0, Humanize 0, Lag 0 and Keep formants on, a voiced vowel's voice output correlates with the dry above 0.99.
+6. **Breaths:** white noise in: Breaths 0 gives voices below −80 dBFS; Breaths 100 gives each voice the delayed input at its Level within 0.5 dB.
+7. **Snap lead:** a vowel sung 30 cents flat of D4 in C major comes out within 5 cents of D4 after 100 ms with its vibrato kept; Snap off, the Dry path is the input delayed, bit-exact.
+8. **No clicks:** Interval, Mode, Key, voice on or off and Range changes at every block size from 1 to 8192: no output step larger than the signal's own largest; Range changes update the reported latency.
+9. **Standard (§4):** state round trip and corrupted state; automation without change bit-identical; bypass crossfade; 44.1 to 384 kHz; mono and stereo; silence in gives silence out with no denormals; the host harness with and without MIDI.
+
+## Build order
+
+Approval of this note, then the Python model and its pre-push check, then one push: `accentIndigo`, `plugins/harmony/` (detector and shifter in `fancy-core`'s `fancy::dsp` if they stay plugin-neutral), MIDI input and `aumf` in CI, the display, presets, tests, the CI screenshot against mockup 78; then manual and checklist, the CPU measurement and the REAPER check.
