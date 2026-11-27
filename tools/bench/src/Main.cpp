@@ -478,7 +478,13 @@ int smoke (const juce::StringArray& args)
             if (! line.startsWith ("workflow cpu: "))
                 continue;
 
-            const auto name = line.fromFirstOccurrenceOf ("workflow cpu: ", false, false).upToFirstOccurrenceOf (" default", false, false).trim();
+            auto name = line.fromFirstOccurrenceOf ("workflow cpu: ", false, false).upToFirstOccurrenceOf (" default", false, false).trim();
+
+            // The tests print each plugin's shown name (Soul Comp); the bench names them by bundle
+            // file, which stays Fancy Comp (AGENTS.md, "Names").
+            if (name.startsWith ("Soul "))
+                name = "Fancy " + name.fromFirstOccurrenceOf ("Soul ", false, false);
+
             const auto ratio = line.fromFirstOccurrenceOf ("% (", false, false).upToFirstOccurrenceOf (" x Comp", false, false).getDoubleValue();
 
             if (ratio > 0.0)
