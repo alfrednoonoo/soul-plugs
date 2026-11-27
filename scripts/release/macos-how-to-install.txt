@@ -39,4 +39,4 @@ Delete the "Fancy ..." plugins from those two folders.
 More
 ----
 
-Manual, guide and newer versions: https://alfrednoonoo.github.io/fancy-plugs/
+Manual, guide and newer versions: https://alfrednoonoo.github.io/soul-plugs/

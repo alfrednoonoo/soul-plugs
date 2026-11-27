@@ -16,9 +16,9 @@ from pypdf import PdfReader
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(REPO, "site")
 SRC = os.path.join(REPO, "site-src")
-SITE_URL = "https://alfrednoonoo.github.io/fancy-plugs/"
-SITE_PATH = "/fancy-plugs/"
-GH = "https://github.com/alfrednoonoo/fancy-plugs"
+SITE_URL = "https://alfrednoonoo.github.io/soul-plugs/"
+SITE_PATH = "/soul-plugs/"
+GH = "https://github.com/alfrednoonoo/soul-plugs"
 # The newest manual in docs/manual/, by version number.
 _pdfs = [f for f in os.listdir(os.path.join(REPO, "docs/manual")) if re.fullmatch(r"Fancy-Plugs-Manual-[\d.]+\.pdf", f)]
 PDF_SRC = os.path.join(REPO, "docs/manual", max(_pdfs, key=lambda f: [int(x) for x in re.findall(r"\d+", f)]))

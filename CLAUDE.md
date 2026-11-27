@@ -6,6 +6,12 @@
 
 Sixteen original effects with a shared UI library, for personal use: VST3 on Windows 10/11 x64, and VST3 and AU on macOS 11 and later (`docs/mac.md`). Five came in Phase 1, three in Phase 2, Fancy Gate in Phase 2.0.1, five in Phase 3 (Limit, DS, DS-Mini, Sature, Room) and two in Phase 4 (TS, Chorus). No installers beyond the Mac zip's install script, no paid signing (Mac builds are ad-hoc signed), no licensing, updates or telemetry. Never copy or reference Cockos binaries or source. Bundle IDs are `com.fancyplugs.*`.
 
+## Names: Soul on screen, Fancy inside
+
+The suite is **Soul Plugs** (user, 27 November 2026; visible-only rename). Anything a person sees says Soul: plugin names ("Soul Comp"), the company name, the title strip, the user preset folder (`Soul Plugs`, migrated from `Fancy Plugs`), release zip names, README, manual, website, content, mockups and new docs' prose. Anything a host, a saved project or the code depends on stays Fancy: plugin codes (`FCmp` …), manufacturer code `Fncy`, bundle IDs `com.fancyplugs.*`, the `fancy::` namespace, `fancy-core`, `fancy/` includes, `cmake/FancyPlugin.cmake`, class, target, file and folder names, CI artifact names, and dated history in `docs/`. Changing a code or ID breaks every saved project.
+
+The repo is `alfrednoonoo/soul-plugs` (user, 27 November 2026), a full copy of `alfrednoonoo/fancy-plugs` with its history and releases; the site is `alfrednoonoo.github.io/soul-plugs/`. The old `fancy-plugs` repo stays only so its site can redirect old links: never push to it.
+
 ## Build order
 
 Done: Phase 1 (Kicker, Exciter, Comp, EQ, Verb), Phase 2 (Delay, MultiComp, FIR), Phase 2.0.1 (Gate), Phase 2.1 (S, H, W, D, U, A) and, from Phase 3, the benchmark host, the preset browser, the design rules and the new plugins (Fancy Limit, Fancy DS, Fancy DS-Mini, Fancy Sature, Kicker's Sub mode, Fancy Room), the Mac build, and from Phase 4 Wave 1, Wave 2 items 1 to 10, Fancy TS and Fancy Chorus (all released as v1.7.0). Wave 2 items 11 to 46 and Kicker's Duck are released as v1.7.1, and Wave 3 as v1.7.2. Now: Phase 5, Fancy Harmony. `docs/PROGRESS.md` lists the releases and the next item.

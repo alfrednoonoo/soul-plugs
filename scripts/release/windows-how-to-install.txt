@@ -24,4 +24,4 @@ Delete the "Fancy ... .vst3" folders from C:\Program Files\Common Files\VST3.
 More
 ----
 
-Manual, guide and newer versions: https://alfrednoonoo.github.io/fancy-plugs/
+Manual, guide and newer versions: https://alfrednoonoo.github.io/soul-plugs/

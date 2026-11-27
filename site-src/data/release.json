@@ -4,8 +4,8 @@
   "date": "2026-11-27",
   "windows": {
     "file": "FancyPlugs-1.7.2-win64.zip",
-    "url": "https://github.com/alfrednoonoo/fancy-plugs/releases/download/v1.7.2/FancyPlugs-1.7.2-win64.zip",
-    "page": "https://github.com/alfrednoonoo/fancy-plugs/releases/tag/v1.7.2",
+    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.2/FancyPlugs-1.7.2-win64.zip",
+    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.2",
     "size_mb": 51
   },
   "mac": {
@@ -13,8 +13,8 @@
     "version": "1.7.2",
     "date": "2026-11-27",
     "file": "FancyPlugs-1.7.2-macos.zip",
-    "url": "https://github.com/alfrednoonoo/fancy-plugs/releases/download/v1.7.2/FancyPlugs-1.7.2-macos.zip",
-    "page": "https://github.com/alfrednoonoo/fancy-plugs/releases/tag/v1.7.2",
+    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.2/FancyPlugs-1.7.2-macos.zip",
+    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.2",
     "size_mb": 188
   },
   "tests": {"count": 834, "run": "45963731259", "commit": "28e5836"},

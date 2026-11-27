@@ -233,7 +233,7 @@ Three bands, each limited on its own before the final limiter:
 
 ## Installing
 
-Download your system's zip from the [latest release](https://github.com/alfrednoonoo/fancy-plugs/releases/latest). Each has a `How to install.txt`.
+Download your system's zip from the [latest release](https://github.com/alfrednoonoo/soul-plugs/releases/latest). Each has a `How to install.txt`.
 
 ### Windows
 
