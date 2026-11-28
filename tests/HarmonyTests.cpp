@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -775,15 +776,18 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
     }
    #endif
 
-    HarmonyProcessor defaults;
+    auto defaultsOwned = std::make_unique<HarmonyProcessor>();   // on the heap: seven of them on the stack came near its 1 MB
+    auto& defaults = *defaultsOwned;
     const auto plain = cpu (defaults);
 
-    HarmonyProcessor heavy;
+    auto heavyOwned = std::make_unique<HarmonyProcessor>();
+    auto& heavy = *heavyOwned;
     set (heavy, "quality", 1.0f);
     set (heavy, "snapLead", 1.0f);
     const auto highSnap = cpu (heavy);
 
-    HarmonyProcessor slowest;
+    auto slowestOwned = std::make_unique<HarmonyProcessor>();
+    auto& slowest = *slowestOwned;
     set (slowest, "quality", 1.0f);
     set (slowest, "snapLead", 1.0f);
     set (slowest, "range", 0.0f);
@@ -791,22 +795,26 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
 
     // Where the time goes: the detector alone (every voice off), one voice, Quality High alone and
     // Snap alone, each at otherwise default settings.
-    HarmonyProcessor detectorOnly;
+    auto detectorOnlyOwned = std::make_unique<HarmonyProcessor>();
+    auto& detectorOnly = *detectorOnlyOwned;
     set (detectorOnly, "sopOn", 0.0f);
     set (detectorOnly, "altoOn", 0.0f);
     set (detectorOnly, "tenOn", 0.0f);
     const auto detector = cpu (detectorOnly);
 
-    HarmonyProcessor oneVoice;
+    auto oneVoiceOwned = std::make_unique<HarmonyProcessor>();
+    auto& oneVoice = *oneVoiceOwned;
     set (oneVoice, "altoOn", 0.0f);
     set (oneVoice, "tenOn", 0.0f);
     const auto single = cpu (oneVoice);
 
-    HarmonyProcessor highOnly;
+    auto highOnlyOwned = std::make_unique<HarmonyProcessor>();
+    auto& highOnly = *highOnlyOwned;
     set (highOnly, "quality", 1.0f);
     const auto high = cpu (highOnly);
 
-    HarmonyProcessor snapOnly;
+    auto snapOnlyOwned = std::make_unique<HarmonyProcessor>();
+    auto& snapOnly = *snapOnlyOwned;
     set (snapOnly, "snapLead", 1.0f);
     const auto snap = cpu (snapOnly);
 
@@ -828,7 +836,8 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
 
         for (int pass = 0; pass < 5; ++pass)
         {
-            HarmonyDsp dsp;
+            auto owned = std::make_unique<HarmonyDsp>();   // too large for the test thread's stack
+            auto& dsp = *owned;
             HarmonyDsp::Targets t;
             t.highQuality = highQuality;
             dsp.setTargets (t);
@@ -873,7 +882,8 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
 
         for (int pass = 0; pass < 5; ++pass)
         {
-            HarmonyDsp dsp;
+            auto owned = std::make_unique<HarmonyDsp>();   // too large for the test thread's stack
+            auto& dsp = *owned;
             HarmonyDsp::Targets t;
             t.on = { voicesOn, voicesOn, voicesOn };
             dsp.setTargets (t);
