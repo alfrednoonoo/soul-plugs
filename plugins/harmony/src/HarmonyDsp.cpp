@@ -337,13 +337,14 @@ void HarmonyDsp::clearState() noexcept
 
         shifter.run = 0;
         shifter.phi = 0.0;
+        shifter.plan.valid = false;
     }
 
     for (auto& voice : lagLines)
         for (auto& channel : voice)
             std::fill (channel.begin(), channel.end(), 0.0f);
 
-    n = decimatedCount = framesDone = scanPos = 0;
+    n = decimatedCount = framesDone = scanPos = nextHopAt = 0;
     scanInRun = false;
     frames.fill (Frame {});
 
@@ -1004,9 +1005,15 @@ double HarmonyDsp::offsetAt (int shifter, double sample) const noexcept
 
 void HarmonyDsp::scanVoicing() noexcept
 {
-    while (voicedKnownAt (scanPos))
+    // voicedKnownAt() and voicedAt(), with the hop worked out once per sample (scanPos >= 0).
+    for (;;)
     {
-        const auto voiced = voicedAt (scanPos);
+        const auto h = roundHalfEven ((double) scanPos / (double) hop);
+
+        if (h >= framesDone)
+            return;
+
+        const auto voiced = frames[(size_t) (h & frameMask)].voiced;
 
         if (voiced && ! scanInRun)
         {
@@ -1066,10 +1073,16 @@ void HarmonyDsp::advanceMarks() noexcept
         {
             const auto s = run.start;
 
-            if (! pitchKnownAt (s))
-                return;
+            if (! run.startKnown)
+            {
+                if (! pitchKnownAt (s))
+                    return;
 
-            const auto end = s + (long long) periodAt (s);
+                run.startEnd = s + (long long) periodAt (s);   // fixed once the pitch at s is known
+                run.startKnown = true;
+            }
+
+            const auto end = run.startEnd;
 
             if (end > available)
                 return;
@@ -1131,17 +1144,24 @@ void HarmonyDsp::advanceMarks() noexcept
             ++run.count;
             run.lastMark = m;
             run.hasCandidate = false;
+            run.windowKnown = false;
         }
 
         // The next mark: the largest sample within a quarter period of one period on.
         const auto m = run.lastMark;
 
-        if (! pitchKnownAt (m))
-            return;
+        if (! run.windowKnown)
+        {
+            if (! pitchKnownAt (m))
+                return;
 
-        const auto period = periodAt (m);
-        const auto low = (long long) ((double) m + 0.75 * period);
-        const auto high = (long long) ((double) m + 1.25 * period) + 1;
+            const auto period = periodAt (m);   // fixed once the pitch at m is known
+            run.windowLow = (long long) ((double) m + 0.75 * period);
+            run.windowHigh = (long long) ((double) m + 1.25 * period) + 1;
+            run.windowKnown = true;
+        }
+
+        const auto low = run.windowLow, high = run.windowHigh;
 
         if (run.end >= 0 && low >= run.end)
         {
@@ -1155,6 +1175,7 @@ void HarmonyDsp::advanceMarks() noexcept
 
         run.candidate = argmaxSigned (low, high - 1, run.sign);
         run.hasCandidate = true;
+        run.windowKnown = false;
     }
 }
 
@@ -1193,50 +1214,78 @@ void HarmonyDsp::placeGrains (int index, long long outputTime) noexcept
             continue;
         }
 
-        const auto markOf = [this, &run] (long long j) { return markAt (run.firstMark + j); };
-        const auto gap = [&markOf] (long long j) { return markOf (j + 1) - markOf (j); };
+        auto& plan = shifter.plan;
+        const auto formantNow = formant.getCurrent();
 
-        const auto phi = shifter.phi;
-        const auto below = (long long) std::floor (phi);
-        auto extrapolated = false, provisional = false;
-        double ts;
-
-        if (below < last)
-            ts = markOf (below) + (phi - (double) below) * gap (below);
-        else if (phi == (double) last)
-            ts = markOf (last);
-        else
+        if (! (plan.valid && plan.run == shifter.run && plan.phi == shifter.phi && plan.count == run.count
+               && plan.finished == run.finished && plan.framesDone == framesDone && plan.formant == formantNow
+               && plan.keepFormants == current.keepFormants))
         {
-            ts = markOf (last) + (phi - (double) last) * gap (last - 1);
-            extrapolated = true;
+            const auto markOf = [this, &run] (long long j) { return markAt (run.firstMark + j); };
+            const auto gap = [&markOf] (long long j) { return markOf (j + 1) - markOf (j); };
+
+            const auto phi = shifter.phi;
+            const auto below = (long long) std::floor (phi);
+            auto extrapolated = false, provisional = false;
+            double ts;
+
+            if (below < last)
+                ts = markOf (below) + (phi - (double) below) * gap (below);
+            else if (phi == (double) last)
+                ts = markOf (last);
+            else
+            {
+                ts = markOf (last) + (phi - (double) last) * gap (last - 1);
+                extrapolated = true;
+            }
+
+            auto j = roundHalfEven (phi);
+
+            if (j > last)
+                j = last;
+
+            double spacing;
+
+            if (j == 0)
+                spacing = gap (0);
+            else if (j == last)
+            {
+                spacing = gap (last - 1);
+                provisional = ! run.finished;
+            }
+            else
+                spacing = 0.5 * (gap (j - 1) + gap (j));
+
+            const auto sampleIndex = std::floor (ts);
+            const auto ratio = std::exp2 (offsetAt (index, sampleIndex) / 12.0);
+            const auto timeFactor = isSnap ? 1.0 : std::exp2 (formantNow / 12.0) * (current.keepFormants ? 1.0 : ratio);
+            const auto half = std::min (spacing / timeFactor, maxGrainHalf);
+
+            plan.valid = true;
+            plan.run = shifter.run;
+            plan.framesDone = framesDone;
+            plan.phi = shifter.phi;
+            plan.formant = formantNow;
+            plan.count = run.count;
+            plan.finished = run.finished;
+            plan.keepFormants = current.keepFormants;
+            plan.ts = ts;
+            plan.half = half;
+            plan.ratio = ratio;
+            plan.timeFactor = timeFactor;
+            plan.analysisMark = markOf (j);
+            plan.spacing = spacing;
+            plan.first = (long long) std::ceil (ts - half);
+            plan.lastSample = (long long) std::floor (ts + half);
+            plan.extrapolated = extrapolated;
+            plan.provisional = provisional;
         }
 
-        auto j = roundHalfEven (phi);
+        const auto ts = plan.ts, half = plan.half, ratio = plan.ratio, timeFactor = plan.timeFactor;
+        const auto analysisMark = plan.analysisMark;
+        const auto first = plan.first, lastSample = plan.lastSample;
 
-        if (j > last)
-            j = last;
-
-        double spacing;
-
-        if (j == 0)
-            spacing = gap (0);
-        else if (j == last)
-        {
-            spacing = gap (last - 1);
-            provisional = ! run.finished;
-        }
-        else
-            spacing = 0.5 * (gap (j - 1) + gap (j));
-
-        const auto analysisMark = markOf (j);
-        const auto sampleIndex = std::floor (ts);
-        const auto ratio = std::exp2 (offsetAt (index, sampleIndex) / 12.0);
-        const auto timeFactor = isSnap ? 1.0 : std::exp2 (formant.getCurrent() / 12.0) * (current.keepFormants ? 1.0 : ratio);
-        const auto half = std::min (spacing / timeFactor, maxGrainHalf);
-        const auto first = (long long) std::ceil (ts - half);
-        const auto lastSample = (long long) std::floor (ts + half);
-
-        const auto ready = ! extrapolated && ! provisional && analysisMark + spacing < (double) available;
+        const auto ready = ! plan.extrapolated && ! plan.provisional && analysisMark + plan.spacing < (double) available;
         const auto due = first <= outputTime;
 
         if (! ready && ! due)
@@ -1422,10 +1471,11 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         writeInput (left, right);
 
-        if (n % hop == 0)
+        if (n == nextHopAt)
         {
             hopNotes[(size_t) ((n / hop) & frameMask)] = heldNow;
             setLagTargets();
+            nextHopAt += hop;
         }
 
         decimate();
@@ -1440,7 +1490,9 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         // The output for analysis time outputTime.
         formant.next();
-        const auto voiced = voicedAt (outputTime);
+        const auto frameIndex = roundHalfEven ((double) outputTime / (double) hop);
+        const auto frameReady = outputTime >= 0 && frameKnown (frameIndex);
+        const auto voiced = frameReady && frames[(size_t) (frameIndex & frameMask)].voiced;   // voicedAt (outputTime)
         envelope = voiced ? std::min (1.0, envelope + envelopeStep) : std::max (0.0, envelope - envelopeStep);
 
         const auto slot = (size_t) (outputTime & ringMask);
@@ -1459,8 +1511,6 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         double wetSum[2] { 0.0, 0.0 };
         const auto writeSlot = (size_t) (lagWrite & lagMask);
-        const auto frameIndex = roundHalfEven ((double) outputTime / (double) hop);
-        const auto frameReady = outputTime >= 0 && frameKnown (frameIndex);
 
         for (int v = 0; v < numVoices; ++v)
         {

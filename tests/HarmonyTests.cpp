@@ -865,4 +865,48 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
                  "High: input copy %.3f %% (%.2f x), copy + NSDF frames %.3f %% (%.2f x)\n",
                  filterNormal, ratio (filterNormal), framesNormal, ratio (framesNormal),
                  filterHigh, ratio (filterHigh), framesHigh, ratio (framesHigh));
+
+    // HarmonyDsp::process alone, stereo, without the processor around it (meters, parameter reads).
+    const auto dspCpu = [&sung] (bool voicesOn)
+    {
+        std::vector<double> runs;
+
+        for (int pass = 0; pass < 5; ++pass)
+        {
+            HarmonyDsp dsp;
+            HarmonyDsp::Targets t;
+            t.on = { voicesOn, voicesOn, voicesOn };
+            dsp.setTargets (t);
+            dsp.prepare (rate);
+
+            std::vector<float> left ((size_t) measureBlock), right ((size_t) measureBlock);
+            float* channels[] { left.data(), right.data() };
+            const juce::MidiBuffer midi;
+            std::chrono::duration<double> spent {};
+            size_t read = 0;
+
+            for (int done = 0; done < (int) (seconds * rate); done += measureBlock)
+            {
+                for (int i = 0; i < measureBlock; ++i)
+                {
+                    left[(size_t) i] = right[(size_t) i] = sung[read];
+                    read = (read + 1) % sung.size();
+                }
+
+                const auto start = std::chrono::steady_clock::now();
+                dsp.process (channels, 2, measureBlock, midi);
+                spent += std::chrono::steady_clock::now() - start;
+            }
+
+            runs.push_back (100.0 * spent.count() / seconds);
+        }
+
+        std::sort (runs.begin(), runs.end());
+        return runs[2];
+    };
+
+    const auto dspDefaults = dspCpu (true), dspVoicesOff = dspCpu (false);
+
+    std::printf ("harmony cpu HarmonyDsp::process alone (x Comp): defaults %.3f %% (%.2f x), voices off %.3f %% (%.2f x)\n",
+                 dspDefaults, ratio (dspDefaults), dspVoicesOff, ratio (dspVoicesOff));
 }

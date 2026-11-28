@@ -174,12 +174,33 @@ private:
         bool started = false, finished = false, hasCandidate = false;
         double sign = 1.0;
         long long candidate = 0, lastMark = 0;
+
+        // Search windows, worked out once their pitch is known rather than every sample while
+        // their input arrives: the first period's end, and the next mark's window from lastMark.
+        bool startKnown = false, windowKnown = false;
+        long long startEnd = 0, windowLow = 0, windowHigh = 0;
+    };
+
+    // The next grain's placement, kept until anything it depends on changes (the run, phi, the
+    // run's marks or end, the frames, Formant or Keep formants), so it isn't redone every sample.
+    struct GrainPlan
+    {
+        bool valid = false;
+        long long run = 0, framesDone = 0;
+        double phi = 0.0, formant = 0.0;
+        int count = 0;
+        bool finished = false, keepFormants = true;
+
+        double ts = 0.0, half = 0.0, ratio = 1.0, timeFactor = 1.0, analysisMark = 0.0, spacing = 0.0;
+        long long first = 0, lastSample = 0;
+        bool extrapolated = false, provisional = false;
     };
 
     struct Shifter
     {
         long long run = 0;              // index into runs
         double phi = 0.0;               // synthesis position in the run's input cycles
+        GrainPlan plan;
         std::array<std::vector<float>, 2> output;   // overlap-add accumulators, by analysis time
     };
 
@@ -227,6 +248,7 @@ private:
 
     // Analysis clock.
     long long n = 0;                    // the next input sample's index
+    long long nextHopAt = 0;            // the next multiple of hop, so n isn't divided by hop every sample
     long long decimatedCount = 0;
     long long framesDone = 0;
     long long scanPos = 0;
