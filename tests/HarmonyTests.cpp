@@ -6,10 +6,15 @@
 #include "HarmonyDsp.h"
 #include "HarmonyProcessor.h"
 
+#if FANCY_HAS_COMP
+ #include "CompProcessor.h"
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -700,4 +705,94 @@ TEST_CASE ("Harmony runs at 44.1 to 384 kHz, mono and stereo, and silence stays 
     std::vector<float> silence ((size_t) (0.3 * sampleRate), 0.0f);
     const auto quiet = render (t, silence, 256, [] (auto&, int) {}, {}, sampleRate);
     CHECK (std::all_of (quiet.left.begin(), quiet.left.end(), [] (float s) { return s == 0.0f; }));
+}
+
+// CPU, by §0.4 of the Phase 2.1 brief: five runs in one build, the median, and the ratio to Fancy
+// Comp at its defaults. Decision 3A: under 2 x at the defaults (three voices, Normal), under 4 x with
+// Quality High and Snap on. The input is a sung A3 with vibrato, so the detector finds a pitch and
+// every shifter runs; on noise the voices would stay idle and the figure would read low. Low range
+// with High and Snap, the slowest setting, is printed for the record.
+TEST_CASE ("Harmony CPU measurement", "[.measure]")
+{
+    constexpr double seconds = 10.0;
+    constexpr int measureBlock = 128;
+
+    const auto sung = vowel (vibratoTrack (57.0, 2.0, 30.0, 5.5));
+
+    const auto cpu = [&sung] (fancy::FancyProcessor& processor)
+    {
+        std::vector<double> runs;
+
+        for (int pass = 0; pass < 5; ++pass)
+        {
+            processor.setRateAndBufferSizeDetails (rate, measureBlock);
+            processor.prepareToPlay (rate, measureBlock);
+            processor.waitForBackgroundWork (20000);
+
+            juce::AudioBuffer<float> block (juce::jmax (2, processor.getTotalNumInputChannels()), measureBlock);
+            juce::MidiBuffer midi;
+            std::chrono::duration<double> spent {};
+            size_t read = 0;
+
+            for (int done = 0; done < (int) (seconds * rate); done += measureBlock)
+            {
+                block.clear();
+
+                for (int i = 0; i < measureBlock; ++i)
+                {
+                    for (int ch = 0; ch < processor.getMainBusNumInputChannels(); ++ch)
+                        block.setSample (ch, i, sung[read]);
+
+                    read = (read + 1) % sung.size();
+                }
+
+                midi.clear();
+                const auto start = std::chrono::steady_clock::now();
+                processor.processBlock (block, midi);
+                spent += std::chrono::steady_clock::now() - start;
+            }
+
+            processor.releaseResources();
+            runs.push_back (100.0 * spent.count() / seconds);
+        }
+
+        std::sort (runs.begin(), runs.end());
+        return runs[2];
+    };
+
+    const auto set = [] (HarmonyProcessor& processor, const char* id, float value)
+    {
+        auto* parameter = processor.getApvts().getParameter (id);
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    };
+
+    double reference = 0.0;
+
+   #if FANCY_HAS_COMP
+    {
+        CompProcessor comp;
+        reference = cpu (comp);
+    }
+   #endif
+
+    HarmonyProcessor defaults;
+    const auto plain = cpu (defaults);
+
+    HarmonyProcessor heavy;
+    set (heavy, "quality", 1.0f);
+    set (heavy, "snapLead", 1.0f);
+    const auto highSnap = cpu (heavy);
+
+    HarmonyProcessor slowest;
+    set (slowest, "quality", 1.0f);
+    set (slowest, "snapLead", 1.0f);
+    set (slowest, "range", 0.0f);
+    const auto lowHighSnap = cpu (slowest);
+
+    const auto ratio = [reference] (double value) { return reference > 0.0 ? value / reference : 0.0; };
+
+    std::printf ("harmony cpu (median of 5, 48 kHz, 128 samples, stereo, a sung A3): Fancy Comp default %.3f %%; "
+                 "Harmony default %.3f %% (%.2f x Comp, target < 2 x); High + Snap %.3f %% (%.2f x Comp, target < 4 x); "
+                 "Low range + High + Snap %.3f %% (%.2f x Comp)\n",
+                 reference, plain, ratio (plain), highSnap, ratio (highSnap), lowHighSnap, ratio (lowHighSnap));
 }
