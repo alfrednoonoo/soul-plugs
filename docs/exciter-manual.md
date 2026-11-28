@@ -1,6 +1,6 @@
-# Fancy Exciter manual
+# Soul Exciter manual
 
-Fancy Exciter adds brightness and presence. It takes the part of the signal above Freq, drives it into a soft clipper to create new harmonics, and mixes that back in with the original.
+Soul Exciter adds brightness and presence. It takes the part of the signal above Freq, drives it into a soft clipper to create new harmonics, and mixes that back in with the original.
 
 ## Controls
 
@@ -48,7 +48,7 @@ REAPER compensates for the latency automatically. Changing the setting while pla
 
 ## Presets and window size
 
-Use the dropdown to load a preset and **+** to save your own. User presets are stored in `%APPDATA%\Fancy Plugs\Fancy Exciter\Presets`.
+Use the dropdown to load a preset and **+** to save your own. User presets are stored in `%APPDATA%\Soul Plugs\Soul Exciter\Presets`.
 
 **Prm** lists the parameters, sets the UI size (100, 125, 150 or 200 %) and has the About box.
 

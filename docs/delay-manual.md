@@ -1,4 +1,4 @@
-# Fancy Delay: manual
+# Soul Delay: manual
 
 Up to 16 delay taps, each with its own time, feedback, filters and place in the stereo field.
 

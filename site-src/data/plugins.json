@@ -148,7 +148,7 @@
           "id": "main",
           "label": "Main view",
           "image": "comp",
-          "alt": "Fancy Comp’s main view",
+          "alt": "Soul Comp’s main view",
           "points": [
             [
               5.8,
@@ -240,7 +240,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "comp-edit",
-          "alt": "Fancy Comp with the EDIT drawer open on the Detector page",
+          "alt": "Soul Comp with the EDIT drawer open on the Detector page",
           "points": [
             [
               53,
@@ -296,7 +296,7 @@
           "id": "detector",
           "label": "Detector EQ",
           "image": "comp-detector",
-          "alt": "Fancy Comp’s Detector page with a bell boost and Auto threshold on",
+          "alt": "Soul Comp’s Detector page with a bell boost and Auto threshold on",
           "points": [
             [
               66,
@@ -340,7 +340,7 @@
           "id": "character",
           "label": "Character",
           "image": "comp-character",
-          "alt": "Fancy Comp’s Character page",
+          "alt": "Soul Comp’s Character page",
           "points": [
             [
               52.5,
@@ -372,7 +372,7 @@
           "id": "upward",
           "label": "Upward",
           "image": "comp-upward",
-          "alt": "Fancy Comp’s EDIT drawer on the Upward page",
+          "alt": "Soul Comp’s EDIT drawer on the Upward page",
           "points": [
             [
               50.0,
@@ -410,7 +410,7 @@
           "id": "options",
           "label": "Options",
           "image": "comp-options",
-          "alt": "Fancy Comp’s Options page",
+          "alt": "Soul Comp’s Options page",
           "points": [
             [
               53.5,
@@ -484,7 +484,7 @@
           "id": "sync",
           "label": "Host sync",
           "image": "comp-sync",
-          "alt": "Fancy Comp with Host sync as its detector input",
+          "alt": "Soul Comp with Host sync as its detector input",
           "points": [
             [
               30,
@@ -510,7 +510,7 @@
           "id": "listening",
           "label": "Preview filter",
           "image": "comp-listening",
-          "alt": "Fancy Comp with Preview filter on: the title strip says LISTENING",
+          "alt": "Soul Comp with Preview filter on: the title strip says LISTENING",
           "points": [
             [
               22,
@@ -560,7 +560,7 @@
         ],
         [
           "Add colour on the way",
-          "A Warm or Bright stage, before or after the compressor, with the curves from Fancy Sature."
+          "A Warm or Bright stage, before or after the compressor, with the curves from Soul Sature."
         ],
         [
           "Shape what the detector hears",
@@ -651,7 +651,7 @@
           "id": "main",
           "label": "Upward compression",
           "image": "multicomp",
-          "alt": "Fancy MultiComp with the Upward row for band 2",
+          "alt": "Soul MultiComp with the Upward row for band 2",
           "points": [
             [
               42,
@@ -725,7 +725,7 @@
           "id": "channel",
           "label": "Mid-only band",
           "image": "multicomp-channel",
-          "alt": "Fancy MultiComp with band 2 on the Mid channel",
+          "alt": "Soul MultiComp with band 2 on the Mid channel",
           "points": [
             [
               44,
@@ -745,7 +745,7 @@
           "id": "history",
           "label": "GR history",
           "image": "multicomp-history",
-          "alt": "Fancy MultiComp’s gain-reduction history",
+          "alt": "Soul MultiComp’s gain-reduction history",
           "points": [
             [
               28.3,
@@ -771,7 +771,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "multicomp-edit",
-          "alt": "Fancy MultiComp’s EDIT drawer",
+          "alt": "Soul MultiComp’s EDIT drawer",
           "points": [
             [
               27.5,
@@ -834,7 +834,7 @@
           83,
           45
         ],
-        "alt": "Fancy MultiComp’s band graph with four bands over the spectrum"
+        "alt": "Soul MultiComp’s band graph with four bands over the spectrum"
       },
       "can": [
         [
@@ -930,7 +930,7 @@
           "id": "main",
           "label": "Main view",
           "image": "gate",
-          "alt": "Fancy Gate’s main view",
+          "alt": "Soul Gate’s main view",
           "points": [
             [
               3.3,
@@ -1004,7 +1004,7 @@
           "id": "bands",
           "label": "Bands",
           "image": "gate-bands",
-          "alt": "Fancy Gate’s BANDS card with three bands",
+          "alt": "Soul Gate’s BANDS card with three bands",
           "points": [
             [
               37,
@@ -1048,7 +1048,7 @@
           "id": "sidechain",
           "label": "Sidechain and MIDI",
           "image": "gate-edit",
-          "alt": "Fancy Gate keyed from the sidechain, with Lookahead and MIDI on",
+          "alt": "Soul Gate keyed from the sidechain, with Lookahead and MIDI on",
           "points": [
             [
               25.3,
@@ -1086,7 +1086,7 @@
           "id": "transient",
           "label": "Transient detector",
           "image": "gate-transient",
-          "alt": "Fancy Gate with the Transient detector chosen",
+          "alt": "Soul Gate with the Transient detector chosen",
           "points": [
             [
               25.5,
@@ -1118,7 +1118,7 @@
           "id": "upward",
           "label": "Upward",
           "image": "gate-upward",
-          "alt": "Fancy Gate in Upward mode",
+          "alt": "Soul Gate in Upward mode",
           "points": [
             [
               80.5,
@@ -1144,7 +1144,7 @@
           "id": "drawer",
           "label": "EDIT drawer",
           "image": "gate-drawer",
-          "alt": "Fancy Gate’s EDIT drawer with Host sync as the detector input",
+          "alt": "Soul Gate’s EDIT drawer with Host sync as the detector input",
           "points": [
             [
               31,
@@ -1188,7 +1188,7 @@
           "id": "drawer-upward",
           "label": "EDIT, Upward",
           "image": "gate-drawer-upward",
-          "alt": "Fancy Gate’s EDIT drawer in Upward mode",
+          "alt": "Soul Gate’s EDIT drawer in Upward mode",
           "points": [
             [
               64,
@@ -1208,7 +1208,7 @@
           "id": "listening",
           "label": "Preview filter",
           "image": "gate-listening",
-          "alt": "Fancy Gate with Preview filter on",
+          "alt": "Soul Gate with Preview filter on",
           "points": [
             [
               23,
@@ -1241,7 +1241,7 @@
           80,
           30.6
         ],
-        "alt": "Fancy Gate’s history, with the gate opening on each hit"
+        "alt": "Soul Gate’s history, with the gate opening on each hit"
       },
       "can": [
         [
@@ -1337,7 +1337,7 @@
           "id": "main",
           "label": "Main view",
           "image": "limit",
-          "alt": "Fancy Limit’s main view",
+          "alt": "Soul Limit’s main view",
           "points": [
             [
               31,
@@ -1411,7 +1411,7 @@
           "id": "bands",
           "label": "Bands",
           "image": "limit-bands",
-          "alt": "Fancy Limit’s BANDS card with three bands",
+          "alt": "Soul Limit’s BANDS card with three bands",
           "points": [
             [
               41.5,
@@ -1455,7 +1455,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "limit-edit",
-          "alt": "Fancy Limit’s EDIT drawer",
+          "alt": "Soul Limit’s EDIT drawer",
           "points": [
             [
               51.5,
@@ -1524,7 +1524,7 @@
           84,
           43.8
         ],
-        "alt": "Fancy Limit’s history next to the loudness readings"
+        "alt": "Soul Limit’s history next to the loudness readings"
       },
       "can": [
         [
@@ -1612,7 +1612,7 @@
           "id": "main",
           "label": "Main view",
           "image": "ds",
-          "alt": "Fancy DS’s main view",
+          "alt": "Soul DS’s main view",
           "points": [
             [
               7,
@@ -1692,7 +1692,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "ds-edit",
-          "alt": "Fancy DS’s EDIT drawer",
+          "alt": "Soul DS’s EDIT drawer",
           "points": [
             [
               51,
@@ -1736,7 +1736,7 @@
           "id": "hiss",
           "label": "Hiss",
           "image": "ds-hiss",
-          "alt": "Fancy DS in Hiss mode",
+          "alt": "Soul DS in Hiss mode",
           "points": [
             [
               44.5,
@@ -1768,7 +1768,7 @@
           "id": "listening",
           "label": "Listen",
           "image": "ds-listening",
-          "alt": "Fancy DS with Listen on",
+          "alt": "Soul DS with Listen on",
           "points": [
             [
               23,
@@ -1795,7 +1795,7 @@
           86,
           60
         ],
-        "alt": "Fancy DS’s history with a cut on each “s”"
+        "alt": "Soul DS’s history with a cut on each “s”"
       },
       "can": [
         [
@@ -1872,14 +1872,14 @@
       "name": "DS-Mini",
       "kind": "One-knob de-esser",
       "accent": "#3598DB",
-      "line": "The same engine as Fancy DS, behind one knob.",
-      "lede": "A one-knob de-esser. Pick what you’re de-essing, then turn Amount. It runs the same engine as Fancy DS.",
+      "line": "The same engine as Soul DS, behind one knob.",
+      "lede": "A one-knob de-esser. Pick what you’re de-essing, then turn Amount. It runs the same engine as Soul DS.",
       "hub": [
         "For de-essing a vocal in a few seconds.",
         [
           "De-ess with one knob",
           "Pick a profile that matches the voice or instrument",
-          "Move the setting to Fancy DS when you need more control"
+          "Move the setting to Soul DS when you need more control"
         ]
       ],
       "views": [
@@ -1887,7 +1887,7 @@
           "id": "main",
           "label": "Main view",
           "image": "dsmini",
-          "alt": "Fancy DS-Mini’s main view",
+          "alt": "Soul DS-Mini’s main view",
           "points": [
             [
               70,
@@ -1923,7 +1923,7 @@
               68,
               95.6,
               "EDIT",
-              "More settings, including Save as Fancy DS preset."
+              "More settings, including Save as Soul DS preset."
             ],
             [
               44,
@@ -1937,7 +1937,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "dsmini-edit",
-          "alt": "Fancy DS-Mini’s EDIT drawer",
+          "alt": "Soul DS-Mini’s EDIT drawer",
           "points": [
             [
               69.5,
@@ -1960,8 +1960,8 @@
             [
               69.5,
               55.5,
-              "Save as Fancy DS preset",
-              "Open the same setting in Fancy DS, with every control."
+              "Save as Soul DS preset",
+              "Open the same setting in Soul DS, with every control."
             ],
             [
               69.5,
@@ -1975,7 +1975,7 @@
           "id": "hiss",
           "label": "Profiles",
           "image": "dsmini-hiss",
-          "alt": "Fancy DS-Mini’s profile menu with Hiss chosen",
+          "alt": "Soul DS-Mini’s profile menu with Hiss chosen",
           "points": [
             [
               50,
@@ -2001,7 +2001,7 @@
           "id": "listening",
           "label": "Listen",
           "image": "dsmini-listening",
-          "alt": "Fancy DS-Mini with Listen on",
+          "alt": "Soul DS-Mini with Listen on",
           "points": [
             [
               51,
@@ -2028,7 +2028,7 @@
           68,
           92
         ],
-        "alt": "Fancy DS-Mini’s profile, display and Amount knob"
+        "alt": "Soul DS-Mini’s profile, display and Amount knob"
       },
       "can": [
         [
@@ -2040,12 +2040,12 @@
           "Changing profile crossfades over 50 ms, so it never clicks."
         ],
         [
-          "Get the Fancy DS sound",
-          "Any setting here sounds exactly like Fancy DS set the same way."
+          "Get the Soul DS sound",
+          "Any setting here sounds exactly like Soul DS set the same way."
         ],
         [
           "Carry it over",
-          "Save as Fancy DS preset opens the same setting with every control."
+          "Save as Soul DS preset opens the same setting with every control."
         ],
         [
           "Hear what’s removed",
@@ -2100,7 +2100,7 @@
           "id": "main",
           "label": "Main view",
           "image": "ts",
-          "alt": "Fancy TS’s main view",
+          "alt": "Soul TS’s main view",
           "points": [
             [
               36.6,
@@ -2156,7 +2156,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "ts-edit",
-          "alt": "Fancy TS’s EDIT drawer",
+          "alt": "Soul TS’s EDIT drawer",
           "points": [
             [
               32.2,
@@ -2187,7 +2187,7 @@
       ],
       "lead": {
         "title": "See every hit it shapes.",
-        "text": "The display draws the input, the output and the gain Fancy TS applies over the last 3 s, with a dot on each hit it finds, so you can watch Attack and Sustain at work.",
+        "text": "The display draws the input, the output and the gain Soul TS applies over the last 3 s, with a dot on each hit it finds, so you can watch Attack and Sustain at work.",
         "image": "ts",
         "box": [
           0,
@@ -2195,7 +2195,7 @@
           86,
           58.3
         ],
-        "alt": "Fancy TS’s history display"
+        "alt": "Soul TS’s history display"
       },
       "can": [
         [
@@ -2263,7 +2263,7 @@
           "id": "main",
           "label": "A dynamic band",
           "image": "eq-dynamic",
-          "alt": "Fancy EQ with band 2 set as a dynamic cut",
+          "alt": "Soul EQ with band 2 set as a dynamic cut",
           "points": [
             [
               45,
@@ -2337,7 +2337,7 @@
           "id": "spectral",
           "label": "Spectral",
           "image": "eq-spectral",
-          "alt": "Fancy EQ with band 2 dynamic and SPECTRAL on",
+          "alt": "Soul EQ with band 2 dynamic and SPECTRAL on",
           "points": [
             [
               15.7,
@@ -2363,7 +2363,7 @@
           "id": "default",
           "label": "Default bands",
           "image": "eq",
-          "alt": "Fancy EQ with its four default bands",
+          "alt": "Soul EQ with its four default bands",
           "points": [
             [
               43,
@@ -2425,7 +2425,7 @@
           "id": "list",
           "label": "Band list",
           "image": "eq-list",
-          "alt": "Fancy EQ’s band list with five bands",
+          "alt": "Soul EQ’s band list with five bands",
           "points": [
             [
               17.5,
@@ -2481,7 +2481,7 @@
           "id": "spectral-list",
           "label": "Spectral in the list",
           "image": "eq-spectral-list",
-          "alt": "Fancy EQ’s band list with a spectral band",
+          "alt": "Soul EQ’s band list with a spectral band",
           "points": [
             [
               63.8,
@@ -2495,7 +2495,7 @@
           "id": "groups",
           "label": "Groups",
           "image": "eq-groups",
-          "alt": "Fancy EQ with bands 2 and 3 in group A",
+          "alt": "Soul EQ with bands 2 and 3 in group A",
           "points": [
             [
               38,
@@ -2521,7 +2521,7 @@
           "id": "brickwall",
           "label": "Brickwall",
           "image": "eq-brickwall",
-          "alt": "Fancy EQ with a Brickwall high-pass on band 1 and Character at Warm",
+          "alt": "Soul EQ with a Brickwall high-pass on band 1 and Character at Warm",
           "points": [
             [
               12,
@@ -2547,7 +2547,7 @@
           "id": "channel",
           "label": "Mid and Side bands",
           "image": "eq-channel",
-          "alt": "Fancy EQ with band 3 on Mid and band 5 on Side",
+          "alt": "Soul EQ with band 3 on Mid and band 5 on Side",
           "points": [
             [
               6,
@@ -2573,7 +2573,7 @@
           "id": "compact",
           "label": "Compact mode",
           "image": "eq-compact",
-          "alt": "Fancy EQ in Compact mode",
+          "alt": "Soul EQ in Compact mode",
           "points": [
             [
               85,
@@ -2593,7 +2593,7 @@
           "id": "dynamic-compact",
           "label": "Dynamic, compact",
           "image": "eq-dynamic-compact",
-          "alt": "Fancy EQ in Compact mode with a dynamic band",
+          "alt": "Soul EQ in Compact mode with a dynamic band",
           "points": [
             [
               11,
@@ -2625,7 +2625,7 @@
           "id": "match",
           "label": "Match",
           "image": "eq-match",
-          "alt": "Fancy EQ’s Match card over a learned reference",
+          "alt": "Soul EQ’s Match card over a learned reference",
           "points": [
             [
               41,
@@ -2663,7 +2663,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "eq-edit",
-          "alt": "Fancy EQ’s EDIT drawer",
+          "alt": "Soul EQ’s EDIT drawer",
           "points": [
             [
               30.9,
@@ -2726,7 +2726,7 @@
           92,
           63
         ],
-        "alt": "Fancy EQ’s graph with a dynamic cut on band 2"
+        "alt": "Soul EQ’s graph with a dynamic cut on band 2"
       },
       "can": [
         [
@@ -2834,7 +2834,7 @@
           "id": "main",
           "label": "Resonance mode",
           "image": "fir-resonance",
-          "alt": "Fancy FIR in Resonance mode, turning down resonances at 700 Hz and 3 kHz",
+          "alt": "Soul FIR in Resonance mode, turning down resonances at 700 Hz and 3 kHz",
           "points": [
             [
               56,
@@ -2896,7 +2896,7 @@
           "id": "learn",
           "label": "Learning noise",
           "image": "fir",
-          "alt": "Fancy FIR in Subtract mode, learning a noise profile",
+          "alt": "Soul FIR in Subtract mode, learning a noise profile",
           "points": [
             [
               56,
@@ -2940,7 +2940,7 @@
           "id": "adaptive",
           "label": "Subtract mode",
           "image": "fir-adaptive",
-          "alt": "Fancy FIR in Subtract mode with Adaptive tracking",
+          "alt": "Soul FIR in Subtract mode with Adaptive tracking",
           "points": [
             [
               56,
@@ -2984,7 +2984,7 @@
           "id": "eq",
           "label": "EQ mode",
           "image": "fir-eq",
-          "alt": "Fancy FIR in EQ mode with a drawn curve",
+          "alt": "Soul FIR in EQ mode with a drawn curve",
           "points": [
             [
               56,
@@ -3016,7 +3016,7 @@
           "id": "compressor",
           "label": "Compressor",
           "image": "fir-compressor",
-          "alt": "Fancy FIR in Compressor mode, editing the threshold curve",
+          "alt": "Soul FIR in Compressor mode, editing the threshold curve",
           "points": [
             [
               23,
@@ -3048,7 +3048,7 @@
           "id": "ratio",
           "label": "Ratio curve, side",
           "image": "fir-ratio",
-          "alt": "Fancy FIR editing the side’s ratio curve in Mid/Side",
+          "alt": "Soul FIR editing the side’s ratio curve in Mid/Side",
           "points": [
             [
               23,
@@ -3080,7 +3080,7 @@
           "id": "range",
           "label": "Resonance range",
           "image": "fir-resonance-range",
-          "alt": "Fancy FIR in Resonance mode with Range set, listening",
+          "alt": "Soul FIR in Resonance mode with Range set, listening",
           "points": [
             [
               11.8,
@@ -3112,7 +3112,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "fir-edit",
-          "alt": "Fancy FIR’s EDIT drawer",
+          "alt": "Soul FIR’s EDIT drawer",
           "points": [
             [
               15.5,
@@ -3157,7 +3157,7 @@
           84,
           68
         ],
-        "alt": "Fancy FIR’s spectrum with two resonances being turned down"
+        "alt": "Soul FIR’s spectrum with two resonances being turned down"
       },
       "can": [
         [
@@ -3223,7 +3223,7 @@
       "kind": "Harmonic exciter",
       "accent": "#E74D3D",
       "line": "Adds brightness above a frequency you choose.",
-      "lede": "Fancy Exciter adds brightness and presence: it drives the part of the signal above Freq into a soft clipper to make new harmonics, and mixes them back in.",
+      "lede": "Soul Exciter adds brightness and presence: it drives the part of the signal above Freq into a soft clipper to make new harmonics, and mixes them back in.",
       "hub": [
         "For a dull vocal, guitar or bus.",
         [
@@ -3237,7 +3237,7 @@
           "id": "main",
           "label": "Main view",
           "image": "exciter",
-          "alt": "Fancy Exciter’s main view",
+          "alt": "Soul Exciter’s main view",
           "points": [
             [
               10,
@@ -3287,7 +3287,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "exciter-edit",
-          "alt": "Fancy Exciter’s EDIT drawer",
+          "alt": "Soul Exciter’s EDIT drawer",
           "points": [
             [
               31,
@@ -3337,7 +3337,7 @@
           "id": "harmonics",
           "label": "Harmonics page",
           "image": "exciter-harmonics",
-          "alt": "Fancy Exciter’s EDIT drawer on the Harmonics page",
+          "alt": "Soul Exciter’s EDIT drawer on the Harmonics page",
           "points": [
             [
               27,
@@ -3382,7 +3382,7 @@
           68,
           85
         ],
-        "alt": "Fancy Exciter’s four knobs"
+        "alt": "Soul Exciter’s four knobs"
       },
       "can": [
         [
@@ -3466,7 +3466,7 @@
           "id": "main",
           "label": "Main view",
           "image": "sature",
-          "alt": "Fancy Sature’s main view",
+          "alt": "Soul Sature’s main view",
           "points": [
             [
               52.5,
@@ -3534,7 +3534,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "sature-edit",
-          "alt": "Fancy Sature’s EDIT drawer",
+          "alt": "Soul Sature’s EDIT drawer",
           "points": [
             [
               69,
@@ -3590,7 +3590,7 @@
           "id": "tone",
           "label": "Tone and stereo",
           "image": "sature-page-tone",
-          "alt": "Fancy Sature’s EDIT drawer on the Tone and stereo page",
+          "alt": "Soul Sature’s EDIT drawer on the Tone and stereo page",
           "points": [
             [
               13,
@@ -3628,7 +3628,7 @@
           "id": "fold",
           "label": "Fold",
           "image": "sature-type-fold",
-          "alt": "Fancy Sature with the Fold curve",
+          "alt": "Soul Sature with the Fold curve",
           "points": [
             [
               52.5,
@@ -3648,7 +3648,7 @@
           "id": "listening",
           "label": "Listen",
           "image": "sature-listening",
-          "alt": "Fancy Sature listening to the added harmonics",
+          "alt": "Soul Sature listening to the added harmonics",
           "points": [
             [
               26,
@@ -3675,7 +3675,7 @@
           84,
           60
         ],
-        "alt": "Fancy Sature’s curve and harmonics display"
+        "alt": "Soul Sature’s curve and harmonics display"
       },
       "can": [
         [
@@ -3767,7 +3767,7 @@
           "id": "main",
           "label": "Boost mode",
           "image": "kicker",
-          "alt": "Fancy Kicker in Boost mode",
+          "alt": "Soul Kicker in Boost mode",
           "points": [
             [
               51,
@@ -3811,7 +3811,7 @@
           "id": "edit",
           "label": "Boost EDIT drawer",
           "image": "kicker-edit",
-          "alt": "Fancy Kicker’s EDIT drawer in Boost mode",
+          "alt": "Soul Kicker’s EDIT drawer in Boost mode",
           "points": [
             [
               27,
@@ -3879,7 +3879,7 @@
           "id": "sub",
           "label": "Sub mode",
           "image": "kicker-sub",
-          "alt": "Fancy Kicker in Sub mode",
+          "alt": "Soul Kicker in Sub mode",
           "points": [
             [
               50,
@@ -3911,7 +3911,7 @@
           "id": "sub-edit",
           "label": "Sub EDIT drawer",
           "image": "kicker-sub-edit",
-          "alt": "Fancy Kicker’s EDIT drawer in Sub mode",
+          "alt": "Soul Kicker’s EDIT drawer in Sub mode",
           "points": [
             [
               20.5,
@@ -3967,7 +3967,7 @@
           "id": "duck-edit",
           "label": "Duck and clip",
           "image": "kicker-duck-edit",
-          "alt": "Fancy Kicker’s EDIT drawer on the Duck and clip page, with Host sync",
+          "alt": "Soul Kicker’s EDIT drawer on the Duck and clip page, with Host sync",
           "points": [
             [
               70,
@@ -4017,7 +4017,7 @@
           "id": "duck",
           "label": "The DUCK tag",
           "image": "kicker-duck",
-          "alt": "Fancy Kicker with Duck on",
+          "alt": "Soul Kicker with Duck on",
           "points": [
             [
               22.5,
@@ -4038,7 +4038,7 @@
           60,
           57
         ],
-        "alt": "Fancy Kicker’s Boost and Sub switch over the large Freq knob"
+        "alt": "Soul Kicker’s Boost and Sub switch over the large Freq knob"
       },
       "can": [
         [
@@ -4118,7 +4118,7 @@
           "id": "main",
           "label": "Tone page",
           "image": "delay",
-          "alt": "Fancy Delay with three taps",
+          "alt": "Soul Delay with three taps",
           "points": [
             [
               11.1,
@@ -4192,7 +4192,7 @@
           "id": "motion",
           "label": "Motion page",
           "image": "delay-motion",
-          "alt": "Fancy Delay’s Motion page with a Tape tap",
+          "alt": "Soul Delay’s Motion page with a Tape tap",
           "points": [
             [
               32.8,
@@ -4242,7 +4242,7 @@
           "id": "reverse",
           "label": "Reverse and Pitch",
           "image": "delay-reverse",
-          "alt": "Fancy Delay with tap 1 reversed and pitched up a fifth",
+          "alt": "Soul Delay with tap 1 reversed and pitched up a fifth",
           "points": [
             [
               32.2,
@@ -4268,7 +4268,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "delay-edit",
-          "alt": "Fancy Delay’s EDIT drawer",
+          "alt": "Soul Delay’s EDIT drawer",
           "points": [
             [
               26.1,
@@ -4319,7 +4319,7 @@
           85,
           54.4
         ],
-        "alt": "Fancy Delay’s tap map with three taps"
+        "alt": "Soul Delay’s tap map with three taps"
       },
       "can": [
         [
@@ -4407,7 +4407,7 @@
           "id": "main",
           "label": "The chain",
           "image": "verb",
-          "alt": "Fancy Verb with a file, a filter and an echo generator in the chain",
+          "alt": "Soul Verb with a file, a filter and an echo generator in the chain",
           "points": [
             [
               30,
@@ -4475,7 +4475,7 @@
           "id": "frozen",
           "label": "Freeze",
           "image": "verb-frozen",
-          "alt": "Fancy Verb with Freeze on",
+          "alt": "Soul Verb with Freeze on",
           "points": [
             [
               73.4,
@@ -4495,7 +4495,7 @@
           "id": "empty",
           "label": "A new instance",
           "image": "verb-empty",
-          "alt": "Fancy Verb as a new instance, with an empty chain",
+          "alt": "Soul Verb as a new instance, with an empty chain",
           "points": [
             [
               72,
@@ -4515,7 +4515,7 @@
           "id": "add",
           "label": "Add module",
           "image": "verb-add",
-          "alt": "Fancy Verb’s Add module panel",
+          "alt": "Soul Verb’s Add module panel",
           "points": [
             [
               61.6,
@@ -4553,7 +4553,7 @@
           "id": "generators",
           "label": "Generators",
           "image": "verb-generators",
-          "alt": "Fancy Verb with a Reverb Generator and Modulate",
+          "alt": "Soul Verb with a Reverb Generator and Modulate",
           "points": [
             [
               30.5,
@@ -4597,7 +4597,7 @@
           "id": "eq",
           "label": "EQ module",
           "image": "verb-eq",
-          "alt": "Fancy Verb with the EQ module in the chain",
+          "alt": "Soul Verb with the EQ module in the chain",
           "points": [
             [
               62,
@@ -4623,7 +4623,7 @@
           "id": "library",
           "label": "True-stereo hall",
           "image": "verb-library",
-          "alt": "Fancy Verb with a true-stereo hall from the library",
+          "alt": "Soul Verb with a true-stereo hall from the library",
           "points": [
             [
               20,
@@ -4655,7 +4655,7 @@
           "id": "search",
           "label": "IR search",
           "image": "verb-picker",
-          "alt": "Fancy Verb searching its library for halls",
+          "alt": "Soul Verb searching its library for halls",
           "points": [
             [
               22,
@@ -4687,7 +4687,7 @@
           "id": "drop",
           "label": "Drop a file",
           "image": "verb-drop",
-          "alt": "Fancy Verb while an audio file is dragged over the rack",
+          "alt": "Soul Verb while an audio file is dragged over the rack",
           "points": [
             [
               56.5,
@@ -4701,7 +4701,7 @@
           "id": "scrolled",
           "label": "Scrolled rack",
           "image": "verb-scrolled",
-          "alt": "Fancy Verb with the rack scrolled to its end",
+          "alt": "Soul Verb with the rack scrolled to its end",
           "points": [
             [
               57,
@@ -4721,7 +4721,7 @@
           "id": "setup",
           "label": "SETUP",
           "image": "verb-edit",
-          "alt": "Fancy Verb’s SETUP panel",
+          "alt": "Soul Verb’s SETUP panel",
           "points": [
             [
               37,
@@ -4783,7 +4783,7 @@
           "id": "shimmer",
           "label": "Shimmer",
           "image": "verb-shimmer",
-          "alt": "Fancy Verb’s SETUP panel with Shimmer at 50 %",
+          "alt": "Soul Verb’s SETUP panel with Shimmer at 50 %",
           "points": [
             [
               48.3,
@@ -4810,7 +4810,7 @@
           85,
           100
         ],
-        "alt": "Fancy Verb’s module rack: file, filter and echo generator"
+        "alt": "Soul Verb’s module rack: file, filter and echo generator"
       },
       "can": [
         [
@@ -4910,7 +4910,7 @@
           "id": "main",
           "label": "Main view",
           "image": "room",
-          "alt": "Fancy Room’s main view",
+          "alt": "Soul Room’s main view",
           "points": [
             [
               60,
@@ -4960,7 +4960,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "room-edit",
-          "alt": "Fancy Room’s EDIT drawer",
+          "alt": "Soul Room’s EDIT drawer",
           "points": [
             [
               50.3,
@@ -5046,7 +5046,7 @@
           "id": "shimmer",
           "label": "Shimmer",
           "image": "room-shimmer",
-          "alt": "Fancy Room’s EDIT drawer with Shimmer at 50 %",
+          "alt": "Soul Room’s EDIT drawer with Shimmer at 50 %",
           "points": [
             [
               13.7,
@@ -5073,7 +5073,7 @@
           84,
           60
         ],
-        "alt": "Fancy Room’s decay display"
+        "alt": "Soul Room’s decay display"
       },
       "can": [
         [
@@ -5165,7 +5165,7 @@
           "id": "main",
           "label": "Main view",
           "image": "chorus",
-          "alt": "Fancy Chorus’s main view",
+          "alt": "Soul Chorus’s main view",
           "points": [
             [
               50.7,
@@ -5215,7 +5215,7 @@
           "id": "edit",
           "label": "EDIT drawer",
           "image": "chorus-edit",
-          "alt": "Fancy Chorus’s EDIT drawer",
+          "alt": "Soul Chorus’s EDIT drawer",
           "points": [
             [
               32.2,
@@ -5254,7 +5254,7 @@
           86,
           58.3
         ],
-        "alt": "Fancy Chorus’s voice display"
+        "alt": "Soul Chorus’s voice display"
       },
       "can": [
         [

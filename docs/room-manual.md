@@ -1,4 +1,4 @@
-# Fancy Room: manual
+# Soul Room: manual
 
 An algorithmic reverb, from a small room to a long hall. Decay sets the length in seconds whatever the Size, the tail is kept smooth so it doesn't ring, and it can freeze, sync its pre-delay to the tempo, work as a send and duck under the dry signal. Design: `docs/room.md`.
 
@@ -24,7 +24,7 @@ The knobs sit in two cards: **SPACE** (Pre-delay, Size, Decay, Diffusion, Mod an
 | Wet | −inf to +12 dB | −12 dB | The reverb |
 | Dry | −inf to +12 dB | 0 dB | The untouched signal |
 
-**Sync pre-delay** uses Fancy Delay's notes: 1/64, 1/32, 1/16 and 1/8, each straight, dotted or triplet, at the host's tempo, or 120 BPM if the host gives none. The default is 1/32. Pre-delay stops at 250 ms: a longer note, such as 1/8 dotted at 120 BPM (375 ms), shows in red, and its tooltip says so. The ms value is kept, so turning Sync off brings it back.
+**Sync pre-delay** uses Soul Delay's notes: 1/64, 1/32, 1/16 and 1/8, each straight, dotted or triplet, at the host's tempo, or 120 BPM if the host gives none. The default is 1/32. Pre-delay stops at 250 ms: a longer note, such as 1/8 dotted at 120 BPM (375 ms), shows in red, and its tooltip says so. The ms value is kept, so turning Sync off brings it back.
 
 **Freeze** fades the input to the tail out over 20 ms and holds what's there, with nothing lost, for as long as it's on. Size, Decay and Damping wait while it's frozen and glide to where they are when it's off. New playing still sounds through the early reflections, over the frozen pad, and everything after the tail (Pre-delay, Width, Low cut, High cut, Ducking, Wet and Dry) still works. While frozen, the plugin tells the host its tail is endless.
 
@@ -66,7 +66,7 @@ CPU at 48 kHz is in `docs/measurements/room.txt`.
 **Shimmer** and **Interval**, in the EDIT drawer's bottom-left corner under the gate, feed the room's tail back into it through a pitch shifter, so each pass comes back an interval higher: octaves rising out of the tail, the classic shimmer sound on pads and slow melodies.
 
 - **Shimmer** (0 to 100 %): how much goes round. At 0 % it's off and Room sounds as it did before. Higher values make the tail longer and brighter, but it always dies away, even at 100 % with a long Decay; Freeze is the way to hold it.
-- **Interval**: **Octave up** (the default), **Fifth up**, **Fourth up**, **Octave and fifth up**, **Two octaves up** or **Octave down**, the same list as Fancy Verb's. These stay consonant as they stack; Octave down thickens the tail instead of brightening it.
+- **Interval**: **Octave up** (the default), **Fifth up**, **Fourth up**, **Octave and fifth up**, **Two octaves up** or **Octave down**, the same list as Soul Verb's. These stay consonant as they stack; Octave down thickens the tail instead of brightening it.
 - What goes round passes through Low cut and High cut first, and only what's above 200 Hz, so the low end doesn't pile up and the highest octaves thin out the way the room's highs do. A guard stops a held note from building up much louder than your playing: on a sustained pure tone the tail can bloom a few dB, never more.
 - Freeze with Shimmer: freezing stops the loop along with the input, so the held sound keeps the octaves that were sounding and stays at one level.
 - Shimmer roughly doubles the tail's length at 100 %, so Room tells the host its tail is three times as long while Shimmer is up.

@@ -1,4 +1,4 @@
-"""Draws the Fancy Plugs logo and favicon files into this folder.
+"""Draws the Soul Plugs logo and favicon files into this folder.
 
     py -3.14 design/website/make-brand.py            SVGs only (needs fonttools)
     py -3.14 design/website/make-brand.py --png      also the PNG and ICO files (needs Pillow and Edge)
@@ -89,8 +89,8 @@ def app_icon():
 
 
 def svg(body, w=64, h=64, defs=True):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Fancy Plugs">'
-            f'<title>Fancy Plugs</title>{DEFS if defs else ""}{body}</svg>\n')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img" aria-label="Soul Plugs">'
+            f'<title>Soul Plugs</title>{DEFS if defs else ""}{body}</svg>\n')
 
 
 # The wordmark is the plugins' title strip: Inter SemiBold, tracking 0.08 em, outlined.
@@ -110,7 +110,7 @@ def text(s, x, baseline, size, fill):
 
 
 def lockup(c1, c2, prong, draw_id=None):
-    a, x = text("FANCY", 78, 40, 22, c1)
+    a, x = text("SOUL", 78, 40, 22, c1)
     b, x = text("PLUGS", x + 4.84, 40, 22, c2)
     return svg(mark(prong, draw_id=draw_id) + a + b, math.ceil(x + 2.24), 64)
 

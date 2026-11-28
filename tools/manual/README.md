@@ -1,6 +1,6 @@
-# The Fancy Plugs manual
+# The Soul Plugs manual
 
-`docs/manual/Fancy-Plugs-Manual-<version>.pdf` is built here, on the PC, from the plugin manuals
+`docs/manual/Soul-Plugs-Manual-<version>.pdf` (`Fancy-Plugs-Manual-*` up to 1.7.2) is built here, on the PC, from the plugin manuals
 (`docs/<plugin>-manual.md`), the design notes' parameter tables and a release build's screenshots.
 
 1. Download the release run's `FancyPlugs-VST3-<sha>` and `screens-<sha>` artifacts.

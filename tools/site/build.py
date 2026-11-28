@@ -1,4 +1,4 @@
-"""Builds the Fancy Plugs website into a folder of static files.
+"""Builds the Soul Plugs website into a folder of static files.
 
     python tools/site/build.py [out]          default out: site/ (git-ignored)
 
@@ -19,8 +19,8 @@ SRC = os.path.join(REPO, "site-src")
 SITE_URL = "https://alfrednoonoo.github.io/soul-plugs/"
 SITE_PATH = "/soul-plugs/"
 GH = "https://github.com/alfrednoonoo/soul-plugs"
-# The newest manual in docs/manual/, by version number.
-_pdfs = [f for f in os.listdir(os.path.join(REPO, "docs/manual")) if re.fullmatch(r"Fancy-Plugs-Manual-[\d.]+\.pdf", f)]
+# The newest manual in docs/manual/, by version number (Soul-Plugs-Manual-*, or Fancy-Plugs-Manual-* before the rename).
+_pdfs = [f for f in os.listdir(os.path.join(REPO, "docs/manual")) if re.fullmatch(r"(?:Soul|Fancy)-Plugs-Manual-[\d.]+\.pdf", f)]
 PDF_SRC = os.path.join(REPO, "docs/manual", max(_pdfs, key=lambda f: [int(x) for x in re.findall(r"\d+", f)]))
 
 E = lambda s: html.escape(str(s), quote=True)
@@ -140,7 +140,7 @@ def brand():
     d = os.path.join(REPO, "design/website")
     for f in ("favicon.svg", "favicon.ico", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "logo-lockup.svg", "logo-mark.svg"):
         shutil.copy(os.path.join(d, f), OUT)
-    json.dump({"name": "Fancy Plugs", "short_name": "Fancy Plugs", "start_url": "./", "display": "browser",
+    json.dump({"name": "Soul Plugs", "short_name": "Soul Plugs", "start_url": "./", "display": "browser",
                "background_color": "#1E1E1E", "theme_color": "#1E1E1E",
                "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
                          {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]},
@@ -154,7 +154,7 @@ def read_manual():
     def walk(o):
         for x in o:
             if isinstance(x, list): walk(x)
-            else: pages[x.title] = r.get_destination_page_number(x) + 1
+            else: pages[re.sub(r"^Fancy ", "Soul ", x.title)] = r.get_destination_page_number(x) + 1
     walk(r.outline)
     return pages, len(r.pages), round(os.path.getsize(PDF_SRC) / 1e6)
 
@@ -188,8 +188,8 @@ def og_image(name, title, kind, accent, shot):
     im = Image.new("RGB", (W, H), "#1E1E1E"); d = ImageDraw.Draw(im)
     f = lambda w, s: ImageFont.truetype(os.path.join(REPO, f"assets/fonts/Inter-{w}.ttf"), s)
     d.rectangle([0, 0, W, 44], fill="#141414")
-    d.text((48, 14), "FANCY", font=f("SemiBold", 17), fill="#8D8D8D")
-    d.text((48 + d.textlength("FANCY ", font=f("SemiBold", 17)) + 6, 14), title.upper().replace("FANCY ", ""), font=f("SemiBold", 17),
+    d.text((48, 14), "SOUL", font=f("SemiBold", 17), fill="#8D8D8D")
+    d.text((48 + d.textlength("SOUL ", font=f("SemiBold", 17)) + 6, 14), title.upper().replace("SOUL ", ""), font=f("SemiBold", 17),
            fill=TEXT_ACCENT.get(accent, accent))
     m = draw_mark(120); im.paste(m, (40, 92), m)
     d.text((48, 250), title, font=f("SemiBold", 64), fill="#FFFFFF")
@@ -230,7 +230,7 @@ def plugin_href(slug):
 
 def logo_svg():
     s = BRAND.lockup("#8D8D8D", "#FFFFFF", "#FFFFFF", draw_id="ringdraw")
-    s = s.replace('role="img" aria-label="Fancy Plugs"><title>Fancy Plugs</title>', 'aria-hidden="true" focusable="false">')
+    s = s.replace('role="img" aria-label="Soul Plugs"><title>Soul Plugs</title>', 'aria-hidden="true" focusable="false">')
     return s.strip()
 
 
@@ -240,17 +240,17 @@ LOGO = None
 def header(current):
     menu = ""
     for g in GROUPS:
-        items = "".join(f'<li><a href="{plugin_href(s)}">{ring_icon(PLUG[s]["accent"])}Fancy {E(PLUG[s]["name"])}</a></li>' for s in g["plugins"])
+        items = "".join(f'<li><a href="{plugin_href(s)}">{ring_icon(PLUG[s]["accent"])}Soul {E(PLUG[s]["name"])}</a></li>' for s in g["plugins"])
         menu += f'<div><h3><a href="{R}{g["slug"]}/">{E(g["name"])}</a></h3><ul>{items}</ul></div>'
     sheet_groups = ""
     for g in GROUPS:
-        items = "".join(f'<li><a href="{plugin_href(s)}">{ring_icon(PLUG[s]["accent"])}Fancy {E(PLUG[s]["name"])}</a></li>' for s in g["plugins"])
+        items = "".join(f'<li><a href="{plugin_href(s)}">{ring_icon(PLUG[s]["accent"])}Soul {E(PLUG[s]["name"])}</a></li>' for s in g["plugins"])
         sheet_groups += f'<h3><a href="{R}{g["slug"]}/">{E(g["name"])}</a></h3><ul>{items}</ul>'
     cur = lambda k: ' aria-current="page"' if k == current else ""
     plug_cur = ' data-current=""' if current == "plugins" else ""
     chevron = '<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     return f'''<header class="top"><div class="wrap">
-  <a class="logo" href="{R}./" aria-label="Fancy Plugs, home">{LOGO}</a><script>try{{if(!sessionStorage.getItem("fp-ring")){{document.currentScript.previousElementSibling.classList.add("draw");sessionStorage.setItem("fp-ring","1")}}}}catch(e){{}}</script>
+  <a class="logo" href="{R}./" aria-label="Soul Plugs, home">{LOGO}</a><script>try{{if(!sessionStorage.getItem("fp-ring")){{document.currentScript.previousElementSibling.classList.add("draw");sessionStorage.setItem("fp-ring","1")}}}}catch(e){{}}</script>
   <nav aria-label="Site"><ul>
     <li><details class="plugmenu"{plug_cur}><summary>Plugins {chevron}</summary><div class="menu-panel">{menu}</div></details></li>
     <li><a href="{R}guide/"{cur("guide")}>Guide</a></li>
@@ -275,7 +275,7 @@ def header(current):
 def footer():
     return f'''<footer><div class="wrap">
   <div class="row">
-    <img src="{R}logo-lockup.svg" width="233" height="64" alt="Fancy Plugs" loading="lazy">
+    <img src="{R}logo-lockup.svg" width="235" height="64" alt="Soul Plugs" loading="lazy">
     <a href="{R}manual.pdf">Manual (PDF)</a><a href="{GH}/releases">Releases</a><a href="{GH}">Source on GitHub</a><a href="{R}about/">About</a><span>Version {E(REL["version"])}</span>
   </div>
   <p>Free to download and use, and open source under the <a href="{GH}/blob/main/LICENSE">GNU AGPL v3</a>. UI design based on “ReaPlugs (vst GUI)” by Eugene Reznik, <a href="https://www.figma.com/community/file/967866927752067729">CC BY 4.0</a>, modified from the original. The Inter typeface is used under the <a href="{R}fonts/Inter-LICENSE.txt">SIL Open Font License</a>.</p>
@@ -299,7 +299,7 @@ def page(path, title, desc, strip, body, accent=None, current="", og="og/fancy-p
 <meta name="description" content="{E(desc)}">
 <link rel="canonical" href="{url}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Fancy Plugs">
+<meta property="og:site_name" content="Soul Plugs">
 <meta property="og:title" content="{E(title)}">
 <meta property="og:description" content="{E(desc)}">
 <meta property="og:url" content="{url}">
@@ -340,14 +340,14 @@ SITEMAP = []
 
 
 def strip_html(name, right=""):
-    return f'<span><a href="{R}./">Fancy</a><b>{E(name)}</b></span>{right}'
+    return f'<span><a href="{R}./">Soul</a><b>{E(name)}</b></span>{right}'
 
 
 def band():
     w, m = REL["windows"], REL["mac"]
     return f'''<div class="wrap"><div class="band">
   <div>
-    <h2>Download Fancy Plugs {E(REL["version"])}</h2>
+    <h2>Download Soul Plugs {E(REL["version"])}</h2>
     <p>All sixteen plugins, free to download and use. VST3 for Windows 10 and 11 (x64); VST3 and Audio Unit for macOS 11 or later, Intel and Apple silicon.</p>
   </div>
   <div class="actions">
@@ -362,9 +362,9 @@ def md(text):
 
 
 def link_plugins(h):
-    """Links each 'Fancy <Name>' in rendered HTML to its page (outside existing links)."""
+    """Links each 'Soul <Name>' in rendered HTML to its page (outside existing links)."""
     names = sorted(((p["name"], s) for s, p in PLUG.items()), key=lambda x: -len(x[0]))
-    pat = re.compile(r"Fancy (" + "|".join(re.escape(n) for n, _ in names) + r")(?![-\w])")
+    pat = re.compile(r"Soul (" + "|".join(re.escape(n) for n, _ in names) + r")(?![-\w])")
     by = {n: s for n, s in names}
     parts = re.split(r"(<a\b.*?</a>)", h, flags=re.S)
     return "".join(p if p.startswith("<a") else pat.sub(lambda m: f'<a href="{plugin_href(by[m.group(1)])}">{m.group(0)}</a>', p) for p in parts)
@@ -397,8 +397,8 @@ def tile(slug, wide=False, lazy=True):
     p = PLUG[slug]
     sizes = "(max-width: 720px) 100vw, (max-width: 1040px) 50vw, " + ("560px" if wide else "370px")
     return (f'<li class="{"wide" if wide else ""}"><a class="tile" href="{plugin_href(slug)}"><div class="stage">'
-            f'{img(p["views"][0]["image"], "Fancy " + p["name"] + ", " + p["kind"].lower(), sizes, cls="reveal", lazy=lazy)}{demo(slug)}</div>'
-            f'<h3>{ring_icon(p["accent"])}Fancy {E(p["name"])}</h3><p>{E(p["kind"])}. {E(p["line"])}</p></a></li>')
+            f'{img(p["views"][0]["image"], "Soul " + p["name"] + ", " + p["kind"].lower(), sizes, cls="reveal", lazy=lazy)}{demo(slug)}</div>'
+            f'<h3>{ring_icon(p["accent"])}Soul {E(p["name"])}</h3><p>{E(p["kind"])}. {E(p["line"])}</p></a></li>')
 
 
 def home():
@@ -430,8 +430,8 @@ def home():
       <div class="actions"><a class="btn btn-main" href="{R}download/">Download {E(REL["version"])}</a><a class="link" href="#plugins">See all sixteen</a></div>
     </div>
     <figure>
-      <span class="hero-shot">{img("comp", "Fancy Comp, compressor", "(max-width: 1040px) 100vw, 620px", cls="window", lazy=False)}{demo("comp") or '<video class="demo" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>'}</span>
-      <figcaption><strong>Fancy Comp</strong> · <span class="k">Compressor</span><br><a class="link" href="{plugin_href("comp")}">See what Fancy Comp can do</a></figcaption>
+      <span class="hero-shot">{img("comp", "Soul Comp, compressor", "(max-width: 1040px) 100vw, 620px", cls="window", lazy=False)}{demo("comp") or '<video class="demo" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>'}</span>
+      <figcaption><strong>Soul Comp</strong> · <span class="k">Compressor</span><br><a class="link" href="{plugin_href("comp")}">See what Soul Comp can do</a></figcaption>
     </figure>
   </div>
   <nav class="roster hero-roster" aria-label="Show a plugin in the window above"><ul>{roster}</ul></nav>
@@ -444,7 +444,7 @@ def home():
   <h2><a href="{R}guide/#the-window">One window, sixteen times</a></h2>
   <p class="lede">Every plugin opens with the same strip and header, so what you learn in one works in the rest.</p>
   <div class="spots">
-    {img("header", "The header of Fancy Comp: preset name, New, Parameter, input and output count, undo, redo, A and B, Compare, the output knob and the ON switch", "(max-width: 1168px) 100vw, 1120px", cls="window", extra=' style="width: 100%"')}
+    {img("header", "The header of Soul Comp: preset name, New, Parameter, input and output count, undo, redo, A and B, Compare, the output knob and the ON switch", "(max-width: 1168px) 100vw, 1120px", cls="window", extra=' style="width: 100%"')}
     {"".join(f'<span class="spot" style="left: {x}%; top: {y}%" aria-hidden="true">{n}</span>' for x, y, n in spots)}
   </div>
   <ul class="shared-list">
@@ -462,11 +462,11 @@ def home():
   <div class="split">
     <div>
       <h2>New in {E(newest["version"])}</h2>
-      <p><strong>Fancy FIR has a Resonance mode.</strong> It finds narrow peaks that stand above the spectrum around them, such as a ringing snare or a boxy vocal, and turns each one down only while it’s there.</p>
+      <p><strong>Soul FIR has a Resonance mode.</strong> It finds narrow peaks that stand above the spectrum around them, such as a ringing snare or a boxy vocal, and turns each one down only while it’s there.</p>
       <p>Projects saved with 1.0 to 1.5 load and sound exactly as before.</p>
       <p class="more"><a class="link" href="{R}whats-new/">What’s new in every release</a></p>
     </div>
-    <div class="stage">{img("fir-resonance", "Fancy FIR in Resonance mode, turning down resonances at 700 Hz and 3 kHz", "(max-width: 1040px) 100vw, 640px", cls="reveal")}</div>
+    <div class="stage">{img("fir-resonance", "Soul FIR in Resonance mode, turning down resonances at 700 Hz and 3 kHz", "(max-width: 1040px) 100vw, 640px", cls="reveal")}</div>
   </div>
 </section>
 
@@ -478,17 +478,17 @@ def hub(g):
     for s in g["plugins"]:
         p = PLUG[s]; what, can = p["hub"]
         rows += f'''<article class="row-plugin" id="{s}" style="--c: {p["accent"]}">
-  <div class="stage">{img(p["views"][0]["image"], "Fancy " + p["name"] + ", " + p["kind"].lower(), "(max-width: 1040px) 100vw, 640px", cls="reveal", lazy=s != g["plugins"][0])}</div>
+  <div class="stage">{img(p["views"][0]["image"], "Soul " + p["name"] + ", " + p["kind"].lower(), "(max-width: 1040px) 100vw, 640px", cls="reveal", lazy=s != g["plugins"][0])}</div>
   <div>
-    <h2><a href="{plugin_href(s)}">Fancy {E(p["name"])}</a></h2>
+    <h2><a href="{plugin_href(s)}">Soul {E(p["name"])}</a></h2>
     <p class="kind">{E(p["kind"])}</p>
     <p>{E(what)}</p>
     <ul>{"".join(f"<li>{E(x)}</li>" for x in can)}</ul>
-    <a class="link" href="{plugin_href(s)}">See Fancy {E(p["name"])}</a>
+    <a class="link" href="{plugin_href(s)}">See Soul {E(p["name"])}</a>
   </div>
 </article>
 '''
-    table = "".join(f'<tr><th scope="row">{E(task)}</th><td><a href="{plugin_href(s)}">Fancy {E(PLUG[s]["name"])}</a></td><td class="why">{E(why)}</td></tr>'
+    table = "".join(f'<tr><th scope="row">{E(task)}</th><td><a href="{plugin_href(s)}">Soul {E(PLUG[s]["name"])}</a></td><td class="why">{E(why)}</td></tr>'
                     for task, s, why in g["which"])
     desc = dict((x[0], x[1]) for x in MANUAL.PARTS)[g["name"]]
     return f'''<div class="wrap">
@@ -540,7 +540,7 @@ def player(slug):
 def plugin_page(slug, manual_pages):
     p = PLUG[slug]; g = GROUP_OF[slug]; members = g["plugins"]; i = members.index(slug)
     prev_, next_ = members[i - 1], members[(i + 1) % len(members)]
-    mpage = manual_pages.get("Fancy " + p["name"])
+    mpage = manual_pages.get("Soul " + p["name"])
     manual_href = f'{R}manual.pdf#page={mpage}' if mpage else f"{R}manual.pdf"
     tabs = "".join(f'<button type="button" role="tab" id="tab-{v["id"]}" aria-controls="view-{v["id"]}" aria-selected="{"true" if k == 0 else "false"}"'
                    f'{"" if k == 0 else " tabindex=" + chr(34) + "-1" + chr(34)}>{E(v["label"])}</button>' for k, v in enumerate(p["views"]))
@@ -565,11 +565,11 @@ def plugin_page(slug, manual_pages):
     if mpage:
         details.append(["Manual", f'<a href="{manual_href}">Chapter on page {mpage} of the manual</a>'])
     rows = "".join(f'<tr><th scope="row">{E(k)}</th><td>{v if k == "Manual" else E(v)}</td></tr>' for k, v in details)
-    pairs = "".join(f'<a href="{plugin_href(s)}"><b>{ring_icon(PLUG[s]["accent"])}Fancy {E(PLUG[s]["name"])}</b><span>{E(why)}</span></a>' for s, why in p["pairs"])
+    pairs = "".join(f'<a href="{plugin_href(s)}"><b>{ring_icon(PLUG[s]["accent"])}Soul {E(PLUG[s]["name"])}</b><span>{E(why)}</span></a>' for s, why in p["pairs"])
     return f'''<div class="wrap">
   <div class="page-head">
     <div>
-      <h1>Fancy {E(p["name"])}</h1>
+      <h1>Soul {E(p["name"])}</h1>
       <p class="kind">{E(p["kind"])}</p>
       <p class="lede">{E(p["lede"])}</p>
     </div>
@@ -577,7 +577,7 @@ def plugin_page(slug, manual_pages):
   </div>
 
   <div class="explorer">
-    {f'<div class="tabs" role="tablist" aria-label="Views of Fancy {E(p["name"])}">{tabs}</div>' if len(p["views"]) > 1 else ""}
+    {f'<div class="tabs" role="tablist" aria-label="Views of Soul {E(p["name"])}">{tabs}</div>' if len(p["views"]) > 1 else ""}
     {views}
   </div>
 
@@ -604,7 +604,7 @@ def plugin_page(slug, manual_pages):
   </div>
 
   <nav class="prevnext" aria-label="More {E(g["name"])} plugins">
-    <a href="{plugin_href(prev_)}">‹ Fancy {E(PLUG[prev_]["name"])}</a><a class="mid" href="{R}{g["slug"]}/">{E(g["name"])}</a><a href="{plugin_href(next_)}">Fancy {E(PLUG[next_]["name"])} ›</a>
+    <a href="{plugin_href(prev_)}">‹ Soul {E(PLUG[prev_]["name"])}</a><a class="mid" href="{R}{g["slug"]}/">{E(g["name"])}</a><a href="{plugin_href(next_)}">Soul {E(PLUG[next_]["name"])} ›</a>
   </nav>
 </div>
 {band()}'''
@@ -641,7 +641,7 @@ def download():
         <p>VST3 and Audio Unit for macOS 11 or later, Intel and Apple silicon.</p>
         <ol>
           <li>Close your DAW, and double-click the download to unzip it.</li>
-          <li>Double-click <code>Install Fancy Plugs.command</code>. The first time, macOS blocks it, because the plugins aren’t signed with an Apple Developer ID: open <em>System Settings &gt; Privacy &amp; Security</em>, click <em>Open Anyway</em> next to its name, and confirm with your password.</li>
+          <li>Double-click <code>Install Soul Plugs.command</code>. The first time, macOS blocks it, because the plugins aren’t signed with an Apple Developer ID: open <em>System Settings &gt; Privacy &amp; Security</em>, click <em>Open Anyway</em> next to its name, and confirm with your password.</li>
           <li>A Terminal window installs the VST3s to <code>~/Library/Audio/Plug-Ins/VST3</code> and the Audio Units to <code>~/Library/Audio/Plug-Ins/Components</code>, your own folders, and says how many it installed. Press Enter to close it, then open your DAW and rescan.</li>
         </ol>
         <p>If you copy the plugins into those folders by hand instead, macOS won’t load them until you clear the flag it puts on downloaded files: paste this into Terminal and press Return.</p>
@@ -654,12 +654,16 @@ def download():
     <h2>Hosts</h2>
     <table><thead><tr><th scope="col">Format</th><th scope="col">Use it in</th></tr></thead><tbody>
       <tr><th scope="row">VST3</th><td>REAPER, Ableton Live, Cubase, Bitwig Studio and Studio One, on Windows and Mac.</td></tr>
-      <tr><th scope="row">Audio Unit</th><td>Logic Pro and GarageBand, on Mac. Fancy Gate’s Audio Unit is a music effect, so it can send MIDI.</td></tr>
+      <tr><th scope="row">Audio Unit</th><td>Logic Pro and GarageBand, on Mac. Soul Gate’s Audio Unit is a music effect, so it can send MIDI.</td></tr>
     </tbody></table>
   </section>
   <section>
     <h2>Next</h2>
     <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all sixteen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. Projects saved with any earlier version load and sound exactly as before.</p>
+  </section>
+  <section>
+    <h2>Updating from Fancy Plugs</h2>
+    <p class="lede">Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, but their files keep their first names (<code>Fancy Comp.vst3</code>), so the new ones replace the old and saved projects still find them. The first time each plugin opens, it copies your user presets from the old <code>Fancy Plugs</code> folder to <code>Soul Plugs</code>.</p>
   </section>
 </div>'''
 
@@ -690,7 +694,7 @@ def guide(manual_pages, n_pages, mb):
     <aside class="toc" aria-label="On this page"><p>On this page</p><nav>{nav}</nav></aside>
     <div class="prose">{h}
       <a class="manual-link" href="{R}manual.pdf"><svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true"><rect x="1" y="1" width="42" height="54" rx="4" fill="#141414" stroke="#434343" stroke-width="2"/><path d="M10 14h24M10 22h24M10 30h16" stroke="#8D8D8D" stroke-width="2.4" stroke-linecap="round"/></svg>
-        <div><b>The Fancy Plugs manual</b><span>Version {E(MANUAL.VERSION)} · {n_pages} pages · PDF, {mb} MB. A quick start, every control of all sixteen plugins with its range and default, and a glossary.</span></div></a>
+        <div><b>The Soul Plugs manual</b><span>Version {E(MANUAL.VERSION)} · {n_pages} pages · PDF, {mb} MB. A quick start, every control of all sixteen plugins with its range and default, and a glossary.</span></div></a>
     </div>
   </div>
 </div>'''
@@ -757,7 +761,7 @@ def about():
   <section class="prose">
     <h2>Source</h2>
     <p>The plugins, this site and the manual are built from one repository: <a href="{GH}">{GH.replace("https://", "")}</a>. Bugs and questions go to its <a href="{GH}/issues">issues</a>.</p>
-    <p>Fancy Plugs is free software under the <a href="{GH}/blob/main/LICENSE">GNU Affero General Public License, version 3</a>: you may use, study, change and share it, and anything you share that’s built from it must be under the same licence, with its source.</p>
+    <p>Soul Plugs is free software under the <a href="{GH}/blob/main/LICENSE">GNU Affero General Public License, version 3</a>: you may use, study, change and share it, and anything you share that’s built from it must be under the same licence, with its source.</p>
   </section>
 </div>'''
 
@@ -786,31 +790,31 @@ def main():
     mpages, n_pages, mb = read_manual()
     LOGO = logo_svg()
 
-    og_default = og_image("fancy-plugs", "Fancy Plugs", "Free effects for the whole mix: dynamics, tone and space.", "#00A985", "comp")
+    og_default = og_image("fancy-plugs", "Soul Plugs", "Free effects for the whole mix: dynamics, tone and space.", "#00A985", "comp")
     # The strip and body need R, which render() sets first, so pages pass callables.
-    render("", "Fancy Plugs: free effects for the whole mix",
+    render("", "Soul Plugs: free effects for the whole mix",
            "Sixteen free VST3 and Audio Unit effects for Windows and Mac: compressors, EQs, reverbs, a delay, a chorus and more, all with the same window.",
            lambda: strip_html("Plugs", f'<span>Version {E(REL["version"])}</span>'), home, og=og_default)
     for g in GROUPS:
         og = og_image(g["slug"], g["name"], dict((x[0], x[1]) for x in MANUAL.PARTS)[g["name"]], "#00A985", PLUG[g["plugins"][0]]["views"][0]["image"])
-        render(g["slug"] + "/", f'{g["name"]} plugins: Fancy Plugs',
-               f'{len(g["plugins"])} free plugins: ' + ", ".join("Fancy " + PLUG[s]["name"] for s in g["plugins"]) + ".",
+        render(g["slug"] + "/", f'{g["name"]} plugins: Soul Plugs',
+               f'{len(g["plugins"])} free plugins: ' + ", ".join("Soul " + PLUG[s]["name"] for s in g["plugins"]) + ".",
                lambda g=g: strip_html(g["strip"], f'<span>{len(g["plugins"])} of 14 plugins</span>'), lambda g=g: hub(g), current="plugins", og=og)
     for s in ORDER:
         p = PLUG[s]; g = GROUP_OF[s]
-        og = og_image(s, "Fancy " + p["name"], p["kind"], p["accent"], p["views"][0]["image"])
-        render(f"plugins/{s}/", f'Fancy {p["name"]}, a free {p["kind"].lower()}: Fancy Plugs', p["lede"],
+        og = og_image(s, "Soul " + p["name"], p["kind"], p["accent"], p["views"][0]["image"])
+        render(f"plugins/{s}/", f'Soul {p["name"]}, a free {p["kind"].lower()}: Soul Plugs', p["lede"],
                lambda p=p, g=g: strip_html(p["name"], f'<a href="{R}{g["slug"]}/">{E(g["name"])}</a>'),
                lambda s=s: plugin_page(s, mpages), accent=p["accent"], current="plugins", og=og)
-    render("download/", "Download Fancy Plugs", f'Download Fancy Plugs {REL["version"]} for Windows and Mac. Free to download and use.',
+    render("download/", "Download Soul Plugs", f'Download Soul Plugs {REL["version"]} for Windows and Mac. Free to download and use.',
            lambda: strip_html("Download", f'<span>Version {E(REL["version"])}</span>'), download, og=og_default)
-    render("guide/", "Guide: Fancy Plugs", "Installing Fancy Plugs, and the window every plugin shares: presets, undo, A/B, typed values, resizing and latency.",
+    render("guide/", "Guide: Soul Plugs", "Installing Soul Plugs, and the window every plugin shares: presets, undo, A/B, typed values, resizing and latency.",
            lambda: strip_html("Guide"), lambda: guide(mpages, n_pages, mb), current="guide", og=og_default)
-    render("whats-new/", "What’s new: Fancy Plugs", "Every Fancy Plugs release, newest first.",
+    render("whats-new/", "What’s new: Soul Plugs", "Every Soul Plugs release, newest first.",
            lambda: strip_html("What’s new"), whats_new, current="whats-new", og=og_default)
-    render("about/", "About Fancy Plugs", "How Fancy Plugs is built and tested, the credits, and the source.",
+    render("about/", "About Soul Plugs", "How Soul Plugs is built and tested, the credits, and the source.",
            lambda: strip_html("About"), about, og=og_default)
-    render("404.html", "Page not found: Fancy Plugs", "There’s no page at this address.",
+    render("404.html", "Page not found: Soul Plugs", "There’s no page at this address.",
            lambda: strip_html("404"), not_found, og=og_default, base=SITE_PATH)
 
     open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8").write(

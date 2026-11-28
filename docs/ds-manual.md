@@ -1,4 +1,4 @@
-# Fancy DS: manual
+# Soul DS: manual
 
 A de-esser: it turns down "s", "sh" and "t" sounds in a voice, or harsh highs on cymbals and buses, only while they're too loud. By default it adds no latency and leaves the sound untouched when it isn't working.
 
@@ -55,7 +55,7 @@ When nothing is being cut, the output is the input, bit for bit.
 
 ## Setting it up on a vocal
 
-1. Put Fancy DS after the vocal's EQ and compressor.
+1. Put Soul DS after the vocal's EQ and compressor.
 2. Tick **Listen** and play a part with plenty of "s" sounds. Drag the blue handle on the ruler until you hear mostly the "s" sounds. Untick Listen.
 3. Lower **Threshold** until the GR meter shows a few dB on each "s" and nothing on the vowels. The history shows where each cut lands.
 4. If it still sounds lispy, raise Range towards 0 dB. If the "s" sounds still poke out, lower Range, or try 1 or 2 ms of Lookahead.
@@ -82,7 +82,7 @@ The presets are good starting points: **Bright female vocal** and **Deep male vo
 - **Ceiling** (drawer): holds the output's true peak under this level. Off at the bottom; it adds a little latency while on.
 - **Dual band** (the **High | Low** tabs in the top row): a voice has two kinds of sibilance, "s" high up (about 5 to 10 kHz) and "sh" lower (about 2.5 to 5 kHz). **High** is the band above, unchanged. The switch on the **Low** tab turns on a second band for "sh", with its own Freq (1 to 8 kHz, 3.5 kHz by default), Width, Threshold (-20 dB) and Range (-9 dB). Click a tab's name to show that band's settings in the Threshold meter, GR bar and the DETECTION and REDUCTION knobs; Band | Shelf dims for Low, which is always a band. Attack, Release, Detector, Mode, Relative threshold, Link channels, Lookahead, Filter slope and Listen are shared. On the ruler Low's band is the yellow bar under High's; drag its handle or edges, and click either bar to select its tab. The history shows Low's reduction in yellow. Learn sets both thresholds. In Split each band cuts only its own band; in Wide the whole signal goes down by the deeper of the two. Two bands catch "sh" much better than one widened band, and dull the vowels far less.
 - **Reduce** (drawer, under Filter slope): Both, Mid or Side, as in the EDIT drawer table above. Pair Mid with Detector **Main Mid** to de-ess a centre vocal in a full mix without the cymbals dipping on every "s".
-- **Hiss** (the third choice of the DETECTION switch): a quick fix for a hissy take. Hiss is heard in the gaps, when the music is quiet, so Hiss mode works the other way round from a de-esser: it turns everything above Freq down while that band is quieter than Threshold, by 1 dB for every dB under it, up to Range. Loud passages keep their highs; the gaps lose their hiss. Threshold is always in dBFS here (Relative threshold dims): set it a few dB above the hiss and under the highs of the music, with the history as a guide. **Release** is how fast it closes in a gap and **Attack** how fast it opens when the music comes back. Width dims, as in Shelf, and Learn dims, since it's made for sibilance. For steady noise under the music too, Fancy FIR's Subtract mode does more.
+- **Hiss** (the third choice of the DETECTION switch): a quick fix for a hissy take. Hiss is heard in the gaps, when the music is quiet, so Hiss mode works the other way round from a de-esser: it turns everything above Freq down while that band is quieter than Threshold, by 1 dB for every dB under it, up to Range. Loud passages keep their highs; the gaps lose their hiss. Threshold is always in dBFS here (Relative threshold dims): set it a few dB above the hiss and under the highs of the music, with the history as a guide. **Release** is how fast it closes in a gap and **Attack** how fast it opens when the music comes back. Width dims, as in Shelf, and Learn dims, since it's made for sibilance. For steady noise under the music too, Soul FIR's Subtract mode does more.
 
 ## Latency
 
@@ -98,4 +98,4 @@ Offline renders and exports sound the same as playback, at any block size, in bo
 
 ## Menus, undo, A/B and Compare
 
-The preset browser, menus, tooltips, typed values and dialogs work as in the other Fancy plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `60`, `60 ms` and `0.06 s` all mean 60 ms.
+The preset browser, menus, tooltips, typed values and dialogs work as in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `60`, `60 ms` and `0.06 s` all mean 60 ms.

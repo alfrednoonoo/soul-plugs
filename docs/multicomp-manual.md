@@ -1,4 +1,4 @@
-# Fancy MultiComp: manual
+# Soul MultiComp: manual
 
 A multiband compressor with up to 8 bands. Each band has its own compressor, and the bands sum back flat when they aren't compressing.
 

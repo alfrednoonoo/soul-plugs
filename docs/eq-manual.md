@@ -1,6 +1,6 @@
-# Fancy EQ manual
+# Soul EQ manual
 
-Fancy EQ is a parametric equalizer with up to 24 bands, each on the whole signal or on the left, right, mid or side alone. It has a spectrum analyzer, an optional linear-phase mode, and Match, which fits bands to a reference's tone. It doesn't cramp near Nyquist, so a high boost keeps its shape at 44.1 kHz.
+Soul EQ is a parametric equalizer with up to 24 bands, each on the whole signal or on the left, right, mid or side alone. It has a spectrum analyzer, an optional linear-phase mode, and Match, which fits bands to a reference's tone. It doesn't cramp near Nyquist, so a high boost keeps its shape at 44.1 kHz.
 
 ## The graph
 

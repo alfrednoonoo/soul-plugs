@@ -1,6 +1,6 @@
-# Fancy Verb manual
+# Soul Verb manual
 
-Fancy Verb is a convolution reverb. You build its impulse response (IR) from a chain of modules, which can load files, generate echoes or a reverb tail, and filter or shape the result. The modules only build the IR, so changing one never touches the audio directly. The new IR crossfades in over 64 ms.
+Soul Verb is a convolution reverb. You build its impulse response (IR) from a chain of modules, which can load files, generate echoes or a reverb tail, and filter or shape the result. The modules only build the IR, so changing one never touches the audio directly. The new IR crossfades in over 64 ms.
 
 ## Getting started
 

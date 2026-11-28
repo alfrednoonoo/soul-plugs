@@ -1,4 +1,4 @@
-# Mixing with Fancy Plugs
+# Mixing with Soul Plugs
 
 How to treat drums, bass, guitars, vocals, sermons, podcasts and voiceovers with the five plugins in REAPER.
 
@@ -12,11 +12,11 @@ Every number here is a starting point for a typical recording, not a rule. Trust
 
 | Plugin | Use it to | Don't expect it to |
 |---|---|---|
-| Fancy EQ | Remove problems and shape tone | Fix a bad mic position or a noisy room |
-| Fancy Comp | Control level, add punch, duck one track under another | Remove noise. Compression brings room noise up |
-| Fancy Kicker | Add weight at one low frequency | Clean up muddy lows |
-| Fancy Exciter | Add brightness that wasn't there | Replace a dull recording completely. It also brightens hiss and sibilance |
-| Fancy Verb | Add space, or short echoes | Remove the room you recorded in |
+| Soul EQ | Remove problems and shape tone | Fix a bad mic position or a noisy room |
+| Soul Comp | Control level, add punch, duck one track under another | Remove noise. Compression brings room noise up |
+| Soul Kicker | Add weight at one low frequency | Clean up muddy lows |
+| Soul Exciter | Add brightness that wasn't there | Replace a dull recording completely. It also brightens hiss and sibilance |
+| Soul Verb | Add space, or short echoes | Remove the room you recorded in |
 
 **What the set doesn't have.** There's no gate, noise reducer, multiband de-esser or loudness meter. REAPER covers the gaps:
 
@@ -29,24 +29,24 @@ Every number here is a starting point for a typical recording, not a rule. Trust
 
 **Controls that catch people out:**
 
-- **Fancy Exciter does nothing until Harmonics is above 0 %.**
-- **Fancy Comp's Threshold starts at 0 dB,** so nothing compresses until you pull it down.
+- **Soul Exciter does nothing until Harmonics is above 0 %.**
+- **Soul Comp's Threshold starts at 0 dB,** so nothing compresses until you pull it down.
 - **Comp attack and release are time constants.** Tick **Attack = 90 % rise** in EDIT if you're copying settings from a compressor that quotes rise time, or they'll seem about 2.3 times faster.
 - **Comp's limiter ceiling is fixed at 0 dBFS,** and its Output knob comes before the limiter. To land lower, pull down the track fader, which comes after the plugins. See [Delivery](#delivery).
-- **Fancy Verb's module settings can't be automated.** Pre-delay, Center, Width, Wet, Dry and Output can.
+- **Soul Verb's module settings can't be automated.** Pre-delay, Center, Width, Wet, Dry and Output can.
 - **Loading a Verb factory preset resets Dry to 0 dB.** On a send track, pull Dry back to -inf afterwards.
 - **Set latency-changing options before you play.** Comp's Pre-comp, Oversampling and Limit output, and Exciter's Oversampling, cause a short dropout when changed.
 
-## Using Fancy Verb as a send
+## Using Soul Verb as a send
 
 Use one or two shared reverbs rather than one per track, so everything sits in the same space.
 
-1. Add a track called `Verb` and put Fancy Verb on it.
+1. Add a track called `Verb` and put Soul Verb on it.
 2. Pick a factory preset, or load an IR with a File module.
 3. Set **Wet 0 dB, Dry -inf**.
 4. Send other tracks to it, and set the amount with each send's level.
 
-Add a Fancy EQ after the Verb to thin out the return: high pass at 150–300 Hz, low pass at 6–10 kHz. Or use the LP/HP module inside the Verb, which changes the IR itself.
+Add a Soul EQ after the Verb to thin out the return: high pass at 150–300 Hz, low pass at 6–10 kHz. Or use the LP/HP module inside the Verb, which changes the IR itself.
 
 | Preset | Good for |
 |---|---|
@@ -60,7 +60,7 @@ Add a Fancy EQ after the Verb to thin out the return: high pass at 150–300 Hz,
 
 ### Kick
 
-**Chain:** Fancy EQ → Fancy Comp → Fancy Kicker
+**Chain:** Soul EQ → Soul Comp → Soul Kicker
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -78,7 +78,7 @@ Tune Kicker's Freq to the song's key if you can, because a kick that fights the 
 
 ### Snare
 
-**Chain:** Fancy EQ → Fancy Comp
+**Chain:** Soul EQ → Soul Comp
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -94,13 +94,13 @@ Send to Plate at about -18 dB.
 
 ### Toms
 
-**Chain:** Fancy EQ → Fancy Comp
+**Chain:** Soul EQ → Soul Comp
 
 Use high pass 60–80 Hz, Band boost 80–120 Hz for floor toms or 150–250 Hz for rack toms, and Band cut -3 to -5 dB at 300–500 Hz. Compress 4:1, attack 15 ms, release 150 ms, with 3–6 dB GR. Cut the silence between hits with item edits rather than a gate, because that's cleaner and costs nothing.
 
 ### Overheads and room
 
-**Chain:** Fancy EQ → Fancy Comp (room only)
+**Chain:** Soul EQ → Soul Comp (room only)
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -113,7 +113,7 @@ Set EQ to **Linear** phase in EDIT on multi-mic drums if a cut changes the phase
 
 ### Drum bus
 
-**Chain:** Fancy EQ → Fancy Comp → Fancy Exciter (optional)
+**Chain:** Soul EQ → Soul Comp → Soul Exciter (optional)
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -127,7 +127,7 @@ For parallel punch, load **Parallel Crush** on the bus (Wet -6 dB, Dry 0 dB, 10:
 
 ## Bass
 
-**Chain:** Fancy EQ → Fancy Comp → Fancy Kicker (optional) → Fancy Exciter (optional)
+**Chain:** Soul EQ → Soul Comp → Soul Kicker (optional) → Soul Exciter (optional)
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -147,7 +147,7 @@ For parallel punch, load **Parallel Crush** on the bus (Wet -6 dB, Dry 0 dB, 10:
 **Ducking bass under the kick:** this gives each kick room when they share a frequency.
 
 1. Send the kick track to channels 3/4 of the bass track.
-2. On a Fancy Comp on the bass, set Detector input to **Sidechain L+R**.
+2. On a Soul Comp on the bass, set Detector input to **Sidechain L+R**.
 3. Check inputs 3 and 4 reach the sidechain pins in the pin connector.
 4. Use ratio 4:1, attack 1–5 ms, release 60–120 ms, and 2–4 dB GR on each kick.
 
@@ -155,7 +155,7 @@ For parallel punch, load **Parallel Crush** on the bus (Wet -6 dB, Dry 0 dB, 10:
 
 ### Electric rhythm
 
-**Chain:** Fancy EQ → Fancy Comp (optional)
+**Chain:** Soul EQ → Soul Comp (optional)
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -169,7 +169,7 @@ Double-tracked guitars panned hard left and right sound wider than any effect. S
 
 ### Electric lead
 
-**Chain:** Fancy EQ → Fancy Comp → Fancy Exciter → send to Verb
+**Chain:** Soul EQ → Soul Comp → Soul Exciter → send to Verb
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -183,7 +183,7 @@ Send to Plate or Hall with Pre-delay at 40–80 ms, so the note stays clear in f
 
 ### Acoustic
 
-**Chain:** Fancy EQ → Fancy Comp → Fancy Exciter → send to Verb
+**Chain:** Soul EQ → Soul Comp → Soul Exciter → send to Verb
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -202,7 +202,7 @@ Send to Plate or Hall with Pre-delay at 40–80 ms, so the note stays clear in f
 
 Run the plugins in this order, because each stage gets a cleaner signal to work with:
 
-**Fancy EQ (cleanup) → Fancy Comp (peaks) → Fancy Comp (level) → Fancy EQ (tone) → Fancy Exciter → send to Verb**
+**Soul EQ (cleanup) → Soul Comp (peaks) → Soul Comp (level) → Soul EQ (tone) → Soul Exciter → send to Verb**
 
 **Fix big level jumps first.** Ride item volume or clip gain on phrases that jump more than about 6 dB, so the compressors don't have to.
 
@@ -257,9 +257,9 @@ Run the plugins in this order, because each stage gets a cleaner signal to work 
 
 ### Handling sibilance
 
-There's no dedicated de-esser, so use a Fancy Comp as a broadband one. It turns the whole voice down during an S, not only the S.
+There's no dedicated de-esser, so use a Soul Comp as a broadband one. It turns the whole voice down during an S, not only the S.
 
-1. Put a Fancy Comp before the Exciter.
+1. Put a Soul Comp before the Exciter.
 2. Tick **Preview filter**, and sweep Highpass (detector) from 4 to 9 kHz until you hear mostly S. Then untick it.
 3. Use ratio 4:1 to 6:1, attack 0.5–1 ms, release 40–60 ms, RMS size 0 ms.
 4. Set Threshold so each S gets 3–6 dB GR, and normal words get none.
@@ -268,13 +268,13 @@ If it dulls the voice or you hear it pumping, use less and fix the worst S with 
 
 ### Backing vocals
 
-**Chain:** Fancy EQ → Fancy Comp → send to Verb
+**Chain:** Soul EQ → Soul Comp → send to Verb
 
 Use a higher high pass than the lead, at 120–200 Hz, and cut 2–4 dB at 2.5–4 kHz, where the lead lives. Compress harder at 4:1 with 6–8 dB GR so the voices blend, and add more reverb than the lead so they sit behind it.
 
 ### Ducking the music under the vocal
 
-To make room for a vocal without a static EQ cut, put a Fancy Comp on the music bus and route the vocal to its sidechain. Use ratio 2:1, attack 10 ms, release 200 ms and 1–2 dB GR.
+To make room for a vocal without a static EQ cut, put a Soul Comp on the music bus and route the vocal to its sidechain. Use ratio 2:1, attack 10 ms, release 200 ms and 1–2 dB GR.
 
 ## Speech
 
@@ -290,9 +290,9 @@ Speech asks for less processing than music. Listeners notice harshness, hiss and
 
 ### Podcasts
 
-**Voice chain, one per speaker:** ReaFIR if needed → Fancy EQ → Fancy Comp → Fancy Comp (optional sibilance) → Fancy Exciter (optional)
+**Voice chain, one per speaker:** ReaFIR if needed → Soul EQ → Soul Comp → Soul Comp (optional sibilance) → Soul Exciter (optional)
 
-**Master chain:** Fancy Comp as a limiter, with loudness set in REAPER's render dialog.
+**Master chain:** Soul Comp as a limiter, with loudness set in REAPER's render dialog.
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -306,7 +306,7 @@ Speech asks for less processing than music. Listeners notice harshness, hiss and
 | Comp | GR target | 3–6 dB during speech, 0 in gaps | |
 | Exciter | Freq, Clip Boost, Harmonics | 6–8 kHz, 3 dB, 10–15 % | Only for a dull mic |
 
-**Music under speech:** put a Fancy Comp on the music track, send the voice to its sidechain, and set Detector input to **Sidechain L+R**.
+**Music under speech:** put a Soul Comp on the music track, send the voice to its sidechain, and set Detector input to **Sidechain L+R**.
 
 | Setting | Value |
 |---|---|
@@ -322,7 +322,7 @@ A slow release stops the music jumping up between words.
 
 Sermons usually come from a lapel, headset or pulpit mic in a large reverberant room, sometimes with PA bleed. The hard parts are a wide dynamic range and room sound you can't remove.
 
-**Chain:** ReaFIR if there's HVAC hum or hiss → Fancy EQ → Fancy Comp (slow) → Fancy Comp (peaks) → master limiter
+**Chain:** ReaFIR if there's HVAC hum or hiss → Soul EQ → Soul Comp (slow) → Soul Comp (peaks) → master limiter
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -340,7 +340,7 @@ Sermons usually come from a lapel, headset or pulpit mic in a large reverberant 
 **Focus on:**
 
 - **Do the big moves by hand.** Sermons can swing 20 dB between a quiet aside and a climax. Ride those with item volume or an envelope first, or the compressors will pump and raise the room between phrases.
-- **Don't add reverb.** The room is already there. Fancy Verb has no use here.
+- **Don't add reverb.** The room is already there. Soul Verb has no use here.
 - **Watch the room.** If it gets louder as you compress, reduce GR and do more by hand.
 - **Skip the Exciter on most sermons.** It brings up hiss and room tone. Use it only on a clean headset mic, at Freq 5 kHz and Harmonics under 10 %.
 - **Cut congregation noise and long gaps.** A congregational response or song in the recording will need its own level, so split it to its own item.
@@ -350,7 +350,7 @@ Sermons usually come from a lapel, headset or pulpit mic in a large reverberant 
 
 Voiceover needs a clean, close, consistent sound. It's heard exposed, often over music, so noise and mouth clicks stand out.
 
-**Chain:** Edit cleanup → Fancy EQ → Fancy Comp → Fancy Comp (sibilance) → Fancy Exciter (optional) → Fancy Comp as limiter
+**Chain:** Edit cleanup → Soul EQ → Soul Comp → Soul Comp (sibilance) → Soul Exciter (optional) → Soul Comp as limiter
 
 | Plugin | Setting | Value | Focus on |
 |---|---|---|---|
@@ -380,12 +380,12 @@ Record room tone, and fill gaps with it rather than with silence. Silence sounds
 
 Put the limiter last on the master chain:
 
-1. Use a Fancy Comp with **Limit output** ticked. Its ceiling is 0 dBFS.
+1. Use a Soul Comp with **Limit output** ticked. Its ceiling is 0 dBFS.
 2. Raise Output or Wet until the limiter works on only the loudest peaks.
-3. Pull the master fader down to your peak target. The fader comes after the plugins, and this is the only way to land under 0 dBFS with Fancy Comp's limiter.
+3. Pull the master fader down to your peak target. The fader comes after the plugins, and this is the only way to land under 0 dBFS with Soul Comp's limiter.
 4. Check the result with JS: Loudness Meter, or the dry run in REAPER's render dialog.
 
-Fancy Comp's limiter works on sample peaks. It doesn't look at true peak, which can overshoot between samples, so leave the margin below and check the true-peak reading.
+Soul Comp's limiter works on sample peaks. It doesn't look at true peak, which can overshoot between samples, so leave the margin below and check the true-peak reading.
 
 Check each platform's current spec before delivering, because these change:
 

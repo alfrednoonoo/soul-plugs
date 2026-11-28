@@ -21,12 +21,12 @@
   "dates": {"1.7.2": "2026-11-27", "1.7.1": "2026-11-25", "1.7.0": "2026-11-22", "1.6.0": "2026-11-15", "1.5.0": "2026-11-15", "1.4.0": "2026-11-14", "1.3.0": "2026-11-13"},
   "older": [
     {"version": "1.2.0", "date": "2026-11-09", "items": [
-      "**Fancy Gate**, a gate, ducker and trigger.",
+      "**Soul Gate**, a gate, ducker and trigger.",
       "Menus, tooltips, typed values and dialogs in the suite's own style.",
       "Undo, redo, A/B and Compare in every plugin.",
-      "Dynamic bands in Fancy EQ, upward compression in Fancy MultiComp and adaptive noise tracking in Fancy FIR."]},
-    {"version": "1.1.0", "date": "2026-11-07", "items": ["**Fancy Delay**, **Fancy MultiComp** and **Fancy FIR**."]},
+      "Dynamic bands in Soul EQ, upward compression in Soul MultiComp and adaptive noise tracking in Soul FIR."]},
+    {"version": "1.1.0", "date": "2026-11-07", "items": ["**Soul Delay**, **Soul MultiComp** and **Soul FIR**."]},
     {"version": "1.0.1", "date": "2026-11-07", "items": ["Typed values on every knob and fader: click a value, or Ctrl-click the control, and type one."]},
-    {"version": "1.0.0", "date": "2026-11-07", "items": ["The first five: **Fancy Kicker**, **Fancy Exciter**, **Fancy Comp**, **Fancy EQ** and **Fancy Verb**."]}
+    {"version": "1.0.0", "date": "2026-11-07", "items": ["The first five: **Soul Kicker**, **Soul Exciter**, **Soul Comp**, **Soul EQ** and **Soul Verb**."]}
   ]
 }

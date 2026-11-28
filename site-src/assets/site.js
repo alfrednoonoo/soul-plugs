@@ -1,4 +1,4 @@
-// Fancy Plugs website. Every animation here is listed, with its reason, in docs/website-plan.md section 7.
+// Soul Plugs website. Every animation here is listed, with its reason, in docs/website-plan.md section 7.
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const saveData = !!(navigator.connection && navigator.connection.saveData);
@@ -68,9 +68,9 @@ if (roster) {
     next.onload = () => leave.then(() => {
       img.srcset = b.dataset.srcset; img.src = b.dataset.src;
       img.width = b.dataset.w; img.height = b.dataset.h;
-      img.alt = "Fancy " + b.dataset.name + ", " + b.dataset.kind.toLowerCase();
-      name.textContent = "Fancy " + b.dataset.name; kind.textContent = b.dataset.kind;
-      link.href = b.dataset.href; link.textContent = "See what Fancy " + b.dataset.name + " can do";
+      img.alt = "Soul " + b.dataset.name + ", " + b.dataset.kind.toLowerCase();
+      name.textContent = "Soul " + b.dataset.name; kind.textContent = b.dataset.kind;
+      link.href = b.dataset.href; link.textContent = "See what Soul " + b.dataset.name + " can do";
       // Jump to the far side without a transition, then slide in.
       shot.classList.remove("out"); shot.classList.add("enter");
       void shot.offsetWidth;

@@ -1,4 +1,4 @@
-# Hand-written content for the Fancy Plugs manual: plugin metadata, quick starts, the shared
+# Hand-written content for the Soul Plugs manual: plugin metadata, quick starts, the shared
 # chapters, and descriptions for controls the per-plugin manuals don't table.
 
 VERSION = "1.7.2"
@@ -17,82 +17,82 @@ PARTS = [
 PLUGINS = {
     "Kicker": dict(file="kicker", accent="#E74D3D", kind="Low-end enhancer",
                    images=[("kicker", "Boost mode"), ("kicker-sub", "Sub mode")], narrow=True,
-                   quick=["Put Fancy Kicker on a kick drum or bass track.",
+                   quick=["Put Soul Kicker on a kick drum or bass track.",
                           "Sweep **Freq** between 40 and 80 Hz until the low end swells: that's where the drum's own note is.",
                           "Raise **Wet** from -12 dB until the low end feels full, then lower it a little. For a deeper sub-octave instead, switch the **Boost | Sub** switch to Sub."]),
     "Exciter": dict(file="exciter", accent="#E74D3D", kind="Harmonic exciter",
-                    images=[("exciter", "Fancy Exciter")], narrow=True,
-                    quick=["Put Fancy Exciter on a dull vocal, guitar or bus.",
+                    images=[("exciter", "Soul Exciter")], narrow=True,
+                    quick=["Put Soul Exciter on a dull vocal, guitar or bus.",
                            "Raise **Harmonics** from 0 %: nothing changes until you do. Set **Freq** to where the brightness should start, around 2 kHz for presence and 6 to 10 kHz for air.",
                            "Add **Clip Boost** for denser harmonics, and use **Mix Back** to set how much of the effect you hear."]),
     "Comp": dict(file="comp", accent="#00A985", kind="Compressor",
-                 images=[("comp", "Fancy Comp"), ("comp-upward", "The EDIT drawer's Upward page")],
-                 quick=["Put Fancy Comp on a vocal, bass or drum track and play the loudest part.",
+                 images=[("comp", "Soul Comp"), ("comp-upward", "The EDIT drawer's Upward page")],
+                 quick=["Put Soul Comp on a vocal, bass or drum track and play the loudest part.",
                         "Pull the **Threshold** fader down until the **GR** meter shows 3 to 6 dB of gain reduction on the peaks. **Ratio** sets how firmly: 2:1 is gentle, 8:1 is strong.",
                         "Set **Attack** (longer lets the punch through) and **Release** (or tick **Auto**), then tick **Auto make-up**, or raise the header's output knob, to win back the level."]),
     "EQ": dict(file="eq", accent="#E74D3D", palette=["#E74D3D", "#9A59B5", "#3598DB", "#00A985", "#2DCC70", "#F1C315", "#E77E23"],
                kind="Parametric equalizer", images=[("eq-dynamic", "Band 2 as a dynamic cut"), ("eq-match", "The Match card")],
-               quick=["Put Fancy EQ on any track. Four bands are ready on the graph as coloured handles.",
+               quick=["Put Soul EQ on any track. Four bands are ready on the graph as coloured handles.",
                       "Drag a handle: left and right is frequency, up and down is gain. Scroll on it, or use the **Q** knob, to make it narrower or wider.",
                       "Click **+** in the band tabs for more bands, and pick each band's shape from the **Type** dropdown. Cut narrow, boost wide."]),
     "Verb": dict(file="verb", accent="#9A59B5", kind="Convolution reverb",
-                 images=[("verb", "Fancy Verb"), ("verb-library", "A true-stereo hall from the library")],
-                 quick=["Put Fancy Verb on a send (an FX or aux track), or on the track itself.",
+                 images=[("verb", "Soul Verb"), ("verb-library", "A true-stereo hall from the library")],
+                 quick=["Put Soul Verb on a send (an FX or aux track), or on the track itself.",
                         "A new instance starts with an empty chain. Click **File**, one of the module buttons in the middle of the window, then open the new module's dropdown and pick an IR from the **Library**: Rooms, Halls, Plates, Chambers or Special. Or pick a factory preset from the preset pill.",
                         "Balance **Wet** against **Dry** (on a send, pull Dry all the way down), and set **Pre-delay** to keep the voice clear of the reverb."]),
     "Delay": dict(file="delay", accent="#F1C315", kind="Multi-tap delay",
-                  images=[("delay", "Fancy Delay"), ("delay-motion", "The Motion page")],
-                  quick=["Put Fancy Delay on a vocal, guitar or synth, or on a send.",
+                  images=[("delay", "Soul Delay"), ("delay-motion", "The Motion page")],
+                  quick=["Put Soul Delay on a vocal, guitar or synth, or on a send.",
                          "Tap 1 is already on at a dotted 1/8 note, in time with your project. Pick another note value from the dropdown, or switch to **ms** for a free time.",
                          "Raise **Feedback** for more repeats, darken them with **Lowpass**, and set the balance with **Wet** and **Dry**. Click **+** for another tap."]),
     "MultiComp": dict(file="multicomp", accent="#E74D3D", palette=["#E74D3D", "#9A59B5", "#24AEC6", "#2DCC70", "#E77E23", "#F1C315", "#1BBC9C", "#3598DB"],
                       kind="Multiband compressor", images=[("multicomp", "Upward compression on a band"), ("multicomp-channel", "Band 2 on the Mid channel")],
-                      quick=["Put Fancy MultiComp on a bus or a full mix. It starts with four bands that sum back flat.",
+                      quick=["Put Soul MultiComp on a bus or a full mix. It starts with four bands that sum back flat.",
                              "Drag the blue lines on the graph to move the crossovers between bands.",
                              "Drag a band's handle down to lower its **Threshold** until it starts to compress, use the mouse wheel on the handle for **Ratio**, and set **Attack** and **Release** below. Repeat for each band that needs it."]),
     "FIR": dict(file="fir", accent="#9A59B5", palette=["#9A59B5", "#F1C315", "#00A985", "#E74D3D", "#3598DB", "#2DCC70"],
                 kind="Spectral processor", images=[("fir-adaptive", "Subtract mode, Adaptive"), ("fir-resonance", "Resonance mode")],
-                quick=["Put Fancy FIR on the track and choose what it should do with the **Mode** switch: EQ, Gate, Compressor, Subtract, Convolve L/R or Resonance.",
+                quick=["Put Soul FIR on the track and choose what it should do with the **Mode** switch: EQ, Gate, Compressor, Subtract, Convolve L/R or Resonance.",
                        "To clean up noise: choose **Subtract**, play a part with only the noise, click **Learn**, then raise **Reduction** until the noise goes.",
                        "To tame ringing: choose **Resonance** and raise **Depth**. Tick **Listen** to hear only what's being removed, then untick it."]),
     "Gate": dict(file="gate", accent="#F1C315", kind="Gate, ducker and trigger",
-                 images=[("gate", "Fancy Gate")],
-                 quick=["Put Fancy Gate on a drum mic or a noisy track.",
+                 images=[("gate", "Soul Gate")],
+                 quick=["Put Soul Gate on a drum mic or a noisy track.",
                         "Play it and raise **Threshold** until the gate opens on every hit and stays closed between them.",
                         "Set **Release** so the tail sounds natural, and raise **Range** from -inf if a closed gate sounds too abrupt."]),
     "Limit": dict(file="limit", accent="#E74D3D", kind="True-peak limiter",
-                  images=[("limit", "Fancy Limit")],
-                  quick=["Put Fancy Limit last on your master bus.",
+                  images=[("limit", "Soul Limit")],
+                  quick=["Put Soul Limit last on your master bus.",
                          "Set **Ceiling** to -1 dB, so peaks stay under -1 dBTP after encoding.",
                          "Pull **Threshold** down until the loudness meter reaches your **Target** (Streaming, -14 LUFS, by default). The history display shows the gain reduction in red: a few dB on the peaks is usually transparent."]),
     "DS": dict(file="ds", accent="#2DCC70", kind="De-esser",
-               images=[("ds", "Fancy DS")],
-               quick=["Put Fancy DS on a vocal, after any EQ or compressor that brightens it.",
+               images=[("ds", "Soul DS")],
+               quick=["Put Soul DS on a vocal, after any EQ or compressor that brightens it.",
                       "Play a phrase with strong \"s\" sounds and lower **Threshold** until the GR meter shows a few dB on each \"s\" and nothing on the vowels.",
                       "Move **Freq** along the ruler to where the \"s\" is harshest, and set **Range** to limit how far it can cut."]),
     "DS-Mini": dict(file="ds-mini", accent="#3598DB", kind="One-knob de-esser",
-                    images=[("dsmini", "Fancy DS-Mini")], narrow=True,
-                    quick=["Put Fancy DS-Mini on a vocal.",
+                    images=[("dsmini", "Soul DS-Mini")], narrow=True,
+                    quick=["Put Soul DS-Mini on a vocal.",
                            "Pick the **Profile** that matches the voice: Female voice, Male voice, and so on.",
                            "Turn **Amount** up until the \"s\" sounds are soft but still clear."]),
     "Sature": dict(file="sature", accent="#E77E23", kind="Saturator",
-                   images=[("sature", "Fancy Sature")],
-                   quick=["Put Fancy Sature on a track that needs warmth or grit.",
+                   images=[("sature", "Soul Sature")],
+                   quick=["Put Soul Sature on a track that needs warmth or grit.",
                           "Choose a **Type**: Tape, Tube, Transistor, Clip, Diode or Fold.",
                           "Turn **Drive** up. Auto gain keeps the level steady, so you hear the colour, not just more volume. Use **Dry** for parallel saturation."]),
     "Room": dict(file="room", accent="#9A59B5", kind="Algorithmic reverb",
-                 images=[("room", "Fancy Room")],
-                 quick=["Put Fancy Room on a send, or on the track itself.",
+                 images=[("room", "Soul Room")],
+                 quick=["Put Soul Room on a send, or on the track itself.",
                         "Set **Decay** for the length of the tail in seconds, and **Size** for how big the space sounds.",
                         "Balance **Wet** against **Dry**. On a send, tick **Wet only (send)**. Use **Damping** and **High cut** to make it darker."]),
     "TS": dict(file="ts", accent="#E77E23", kind="Transient shaper",
-               images=[("ts", "Fancy TS")],
-               quick=["Put Fancy TS on a drum track, a loop or a plucked instrument.",
+               images=[("ts", "Soul TS")],
+               quick=["Put Soul TS on a drum track, a loop or a plucked instrument.",
                       "Turn **Attack** up for more snap at the start of each hit, or down to soften it. **Speed** sets how long the start counts.",
                       "Turn **Sustain** down to shorten the ring after each hit (a room, a boomy kick), or up to bring it out; **Length** sets how long it works. Tick **Clip output** if raised attacks get too loud."]),
     "Chorus": dict(file="chorus", accent="#E0559A", kind="Chorus",
-                   images=[("chorus", "Fancy Chorus")],
-                   quick=["Put Fancy Chorus on a guitar, pad, synth or vocal.",
+                   images=[("chorus", "Soul Chorus")],
+                   quick=["Put Soul Chorus on a guitar, pad, synth or vocal.",
                           "Pick a **Mode**: Ensemble (the default) for shimmer, Classic for the familiar two-voice chorus, Dimension for steady width, Doubler for a second take, Flange for jet sweeps.",
                           "Set **Rate** and **Depth** for how fast and how far the voices move, **Voices** and **Width** for how many and how wide, and balance **Wet** against **Dry**."]),
 }
@@ -273,7 +273,7 @@ DESC = {
 }
 
 RANGE = {
-    "Room": {"Pre-delay": "0–250 ms", "Pre-delay note": "note values, as Fancy Delay", "Sync pre-delay": "off/on", "Size": "0–100 %",
+    "Room": {"Pre-delay": "0–250 ms", "Pre-delay note": "note values, as Soul Delay", "Sync pre-delay": "off/on", "Size": "0–100 %",
              "Decay": "0.1–20 s", "Diffusion": "0–100 %", "Mod": "0–100 %", "Width": "-1.00 to +2.00", "Damping": "0–100 %",
              "Low cut": "20–1000 Hz", "High cut": "1–20 kHz", "Freeze": "off/on", "Wet only (send)": "off/on", "Ducking": "0–100 %",
              "Quality": "Eco, Normal, High", "Early reflections": "-inf to +6 dB", "Stereo input": "Stereo, Mono", "Wet": "-inf to +12 dB",
@@ -292,17 +292,19 @@ FIRST_STEPS = r"""
 
 A plugin is an effect that runs inside your recording software, which is called a **host** or **DAW** (digital audio workstation): REAPER, Logic Pro, Ableton Live, Cubase and so on. You put a plugin on a track, the track's sound goes through it, and you hear the result. Nothing is changed permanently: switch the plugin off and the track sounds as it did.
 
-Fancy Plugs is a set of sixteen plugins that share one design, so once you know one, the others feel familiar.
+Soul Plugs is a set of sixteen plugins that share one design, so once you know one, the others feel familiar.
 
 ## Installing
 
-**Windows.** Download `FancyPlugs-<version>-win64.zip` from the release page, close your DAW and unzip it. Drag the `.vst3` folders from its `VST3` folder into `C:\Program Files\Common Files\VST3`, the folder every Windows DAW looks in; Windows asks once for administrator approval. Then rescan your plugins (in REAPER, *Options > Preferences > Plug-ins > VST > Re-scan*).
+**Windows.** Download `SoulPlugs-<version>-win64.zip` from the release page, close your DAW and unzip it. Drag the `.vst3` folders from its `VST3` folder into `C:\Program Files\Common Files\VST3`, the folder every Windows DAW looks in; Windows asks once for administrator approval. Then rescan your plugins (in REAPER, *Options > Preferences > Plug-ins > VST > Re-scan*).
 
-**Mac** (Intel and Apple silicon, macOS 11 or later). Unzip `FancyPlugs-<version>-macos.zip` and double-click `Install Fancy Plugs.command`. The first time, macOS blocks it because the plugins aren't signed with an Apple Developer ID: click *Open Anyway* in *System Settings > Privacy & Security* and confirm. It installs the VST3s to `~/Library/Audio/Plug-Ins/VST3` and the Audio Units to `~/Library/Audio/Plug-Ins/Components`, and clears the flag macOS puts on downloaded files, which would otherwise stop them loading. Use the VST3s in REAPER, Live, Cubase, Bitwig and Studio One, and the Audio Units in Logic Pro and GarageBand.
+**Mac** (Intel and Apple silicon, macOS 11 or later). Unzip `SoulPlugs-<version>-macos.zip` and double-click `Install Soul Plugs.command`. The first time, macOS blocks it because the plugins aren't signed with an Apple Developer ID: click *Open Anyway* in *System Settings > Privacy & Security* and confirm. It installs the VST3s to `~/Library/Audio/Plug-Ins/VST3` and the Audio Units to `~/Library/Audio/Plug-Ins/Components`, and clears the flag macOS puts on downloaded files, which would otherwise stop them loading. Use the VST3s in REAPER, Live, Cubase, Bitwig and Studio One, and the Audio Units in Logic Pro and GarageBand.
+
+**Updating from Fancy Plugs.** Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, but their files keep their first names (`Fancy Comp.vst3`), so the new ones replace the old, and projects saved with an earlier version find them and sound the same. The first time each plugin opens, it copies your user presets from the old `Fancy Plugs` folder to `Soul Plugs`, and leaves the old folder as it was.
 
 ## Putting a plugin on a track
 
-In REAPER, click a track's **FX** button and pick a plugin from the *Fancy Plugs* group. In Logic Pro, click an empty Audio FX slot and choose *Audio Units > Fancy Plugs*. Other hosts work the same way: look for an insert or effect slot on the track.
+In REAPER, click a track's **FX** button and pick a plugin from the *Soul Plugs* group. In Logic Pro, click an empty Audio FX slot and choose *Audio Units > Soul Plugs*. Other hosts work the same way: look for an insert or effect slot on the track.
 
 Two common ways to use an effect:
 
@@ -313,7 +315,7 @@ Two common ways to use an effect:
 
 Levels are in **decibels (dB)**. 0 dBFS is the loudest a digital signal can be; everything below it is negative. A change of 6 dB is about double or half the signal level; 1 dB is a small but audible step. **-inf** means silence.
 
-Meters in Fancy Plugs fill from yellow to green, with a red cap when a signal clips. A **gain-reduction (GR)** meter hangs down from the top: it shows how far a compressor, gate, limiter or de-esser is turning the sound down right now.
+Meters in Soul Plugs fill from yellow to green, with a red cap when a signal clips. A **gain-reduction (GR)** meter hangs down from the top: it shows how far a compressor, gate, limiter or de-esser is turning the sound down right now.
 
 **LUFS** measures loudness the way ears hear it, averaged over time. Streaming services play music at about -14 LUFS.
 """
@@ -321,9 +323,9 @@ Meters in Fancy Plugs fill from yellow to green, with a red cap when a signal cl
 WINDOW = r"""
 ## The window
 
-Every Fancy Plugs window has the same three parts, top to bottom:
+Every Soul Plugs window has the same three parts, top to bottom:
 
-1. The **title strip**: *FANCY* and the plugin's name in its colour. It also says **LISTENING** while a Listen switch is on, so you can't forget one.
+1. The **title strip**: *SOUL* and the plugin's name in its colour. It also says **LISTENING** while a Listen switch is on, so you can't forget one.
 2. The **header**: presets, history and output, the same in every plugin.
 3. The **body**: the plugin's own controls, described in its chapter. On the right, faders for Wet, Dry or Gain and the meters.
 
@@ -347,7 +349,7 @@ Every Fancy Plugs window has the same three parts, top to bottom:
 
 **⏻ ON.** Bypass. Off, the input passes through unchanged, with a short crossfade and the plugin's latency kept, so nothing jumps and nothing drifts out of time. The controls dim while it's off.
 
-Fancy Kicker, Exciter and DS-Mini have a **compact header**, because their windows are narrow: the preset pill, **+**, **Prm** and **A | B**. Undo, redo, copy and Compare are inside the **Prm** menu. In narrow windows, *+ New*, *Parameter* and the I/O pill are shortened to **+**, **Prm** and **2/2**.
+Soul Kicker, Exciter and DS-Mini have a **compact header**, because their windows are narrow: the preset pill, **+**, **Prm** and **A | B**. Undo, redo, copy and Compare are inside the **Prm** menu. In narrow windows, *+ New*, *Parameter* and the I/O pill are shortened to **+**, **Prm** and **2/2**.
 
 ## The preset browser
 
@@ -381,7 +383,7 @@ Several plugins have a **Listen** checkbox that lets you hear only what they're 
 
 ## Window size
 
-Drag the window's edge or corner to make it bigger, from 100 to 200 % (the shape stays the same), or pick a size from **Parameter > UI size**. Fancy EQ is the exception: its layout stretches to fill a window of any shape. The size is saved with the project.
+Drag the window's edge or corner to make it bigger, from 100 to 200 % (the shape stays the same), or pick a size from **Parameter > UI size**. Soul EQ is the exception: its layout stretches to fill a window of any shape. The size is saved with the project.
 
 ## Latency
 
@@ -418,8 +420,8 @@ GLOSSARY = [
 ]
 
 
-# Phase 4 (v1.7.0): ranges and descriptions for the controls Phase 4 added, and for Fancy TS and
-# Fancy Chorus, whose manuals don't table their controls. Each comes from the plugin's manual,
+# Phase 4 (v1.7.0): ranges and descriptions for the controls Phase 4 added, and for Soul TS and
+# Soul Chorus, whose manuals don't table their controls. Each comes from the plugin's manual,
 # tooltips or design note (docs/<plugin>.md, "Phase 4").
 _SYNC_RATES = "1/1 to 1/16, plain, dotted or triplet"
 
@@ -696,7 +698,7 @@ for _plugin, _values in {
 }.items():
     DESC.setdefault(_plugin, {}).update(_values)
 
-# Fancy TS and Fancy Chorus: every range written out, as their design notes' tables put units in a
+# Soul TS and Soul Chorus: every range written out, as their design notes' tables put units in a
 # column of their own.
 RANGE.setdefault("TS", {}).update({
     "Attack": "-24 to +24 dB", "Speed": "1–50 ms", "Sustain": "-24 to +24 dB", "Length": "20–1000 ms", "Pump": "0–100 %",

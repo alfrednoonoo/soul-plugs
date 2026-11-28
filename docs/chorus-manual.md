@@ -1,10 +1,10 @@
-# Fancy Chorus manual
+# Soul Chorus manual
 
 A chorus: copies of the sound, each slightly delayed and slowly moving in pitch, spread across the stereo field. Use it for width, shimmer and thickness, a doubled vocal, a vibrato or a flanger's jet sweep. Design note: `docs/chorus.md`.
 
 ## The window
 
-![Fancy Chorus](images/chorus.png)
+![Soul Chorus](images/chorus.png)
 
 1. **Mode** (top): **Classic**, one LFO with the voices offset evenly; **Ensemble**, a second, faster LFO so the voices shimmer and don't beat in step; **Dimension**, half the depth with left and right moving opposite ways, for steady width; **Doubler**, smooth random drift instead of an LFO, like a second take; **Flange**, short delays (Delay covers 0.3 to 10 ms) for jet sweeps with Feedback. Changing Mode never changes Voices.
 2. **The display**: each voice's delay over the last 2 s, the first voice brightest, and on the right where each voice sits between left and right. Its caption shows the voices and the rate.
@@ -12,7 +12,7 @@ A chorus: copies of the sound, each slightly delayed and slowly moving in pitch,
 4. **VOICES**: **Voices** (1 to 6), **Spread** (how far apart the voices' LFOs are: 0 moves them together) and **Width** (how far apart they sit in stereo: 0 is mono).
 5. **TONE**: **Low cut** and **High cut** filter the chorus (Off at the bottom and the top). **Age** gives it an old bucket-brigade chorus's character: darker, a little saturated, with faint hiss.
 6. **Footer**: **Tempo sync** locks the LFO to the host's tempo and, while the host plays, to its position in the song. **Keep bass mono** keeps the chorus's lows below the Low cut frequency in the centre. **Listen to wet** plays only the chorus voices; it turns off when you close the window and is never saved. **EDIT** opens the drawer.
-7. **Right column**: the output meter, and the **Wet** (the voices, -3 dB by default) and **Dry** faders. Fancy Chorus adds no latency.
+7. **Right column**: the output meter, and the **Wet** (the voices, -3 dB by default) and **Dry** faders. Soul Chorus adds no latency.
 
 ## Listen to wet
 

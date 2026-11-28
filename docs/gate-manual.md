@@ -1,4 +1,4 @@
-# Fancy Gate: manual
+# Soul Gate: manual
 
 A noise gate and ducker with hysteresis, hold, optional 50 ms lookahead, a sidechain input and MIDI triggering.
 
@@ -55,13 +55,13 @@ With Lookahead on, the latency is always 50 ms. Pre-open only sets how early wit
 1. On the track that should trigger the gate, open the routing window and add a send to the gated track.
 2. Set the send to go to **channels 3/4** of the gated track.
 3. On the gated track, set the track's channel count to 4.
-4. In Fancy Gate, set **Detector input** to **Sidechain L+R**.
+4. In Soul Gate, set **Detector input** to **Sidechain L+R**.
 
 If a Sidechain source is chosen and nothing arrives for 2 s while the main input plays, the history shows "No sidechain signal: check track routing (REAPER: pins 3/4)".
 
 ## MIDI
 
-Tick **MIDI on open/close** to send a note when the gate opens and its note-off when it closes. The dropdown beside it sets the note, the channel and the velocity window. To play an instrument from it in REAPER, add a send from the gate's track to the instrument's track with MIDI only, or put the instrument after Fancy Gate on the same track.
+Tick **MIDI on open/close** to send a note when the gate opens and its note-off when it closes. The dropdown beside it sets the note, the channel and the velocity window. To play an instrument from it in REAPER, add a send from the gate's track to the instrument's track with MIDI only, or put the instrument after Soul Gate on the same track.
 
 - **Velocity from level off:** every note has velocity 100, and lands exactly where the gate is heard opening.
 - **Velocity from level on:** the velocity is the hit's peak over the velocity window after the gate opens, from -60 dBFS (1) to 0 dBFS (127). Without Lookahead, the note goes out one window late, 2 ms by default, because the peak isn't known until then. With Lookahead, it's on time unless Pre-open is within one window of 50 ms. The checkbox's tooltip gives the delay whenever there is one.
@@ -83,7 +83,7 @@ Turning MIDI off, or changing Lookahead, ends a sounding note.
 
 ## Phase 4 additions (EDIT drawer)
 
-- **MIDI trigger:** play the gate from MIDI. A note-on opens it and its note-off closes it; the detector is ignored. Route a MIDI track to Fancy Gate in your host.
+- **MIDI trigger:** play the gate from MIDI. A note-on opens it and its note-off closes it; the detector is ignored. Route a MIDI track to Soul Gate in your host.
 - **Learn:** play the track and click it; after 3 s Threshold sits a third of the way up from the bleed to the hits.
 - **Ratio:** at inf:1 the gate closes as before. Lower, it's an expander: the level falls this many dB for each dB under Threshold, never deeper than Range.
 - **De-bleed:** raises Threshold while the sound outside Highpass and Lowpass is louder than inside, so a loud cymbal can't open a tom's gate. Set Highpass and Lowpass first; without them it has nothing to compare.
@@ -114,7 +114,7 @@ Use it on a drum mic whose bleed changes level through a song, such as a tom mic
 - With **Transient**, Upward lifts each hit by Boost for Hold.
 - MIDI out sends a note when the boost starts and ends.
 - It raises peaks by up to Boost, so the output can pass 0 dBFS. Set **Ceiling** in the EDIT drawer, or turn **Output** down by about Boost.
-- It lifts a whole drum loop alike, hits and decays, so it adds no punch: that's Fancy TS's job.
+- It lifts a whole drum loop alike, hits and decays, so it adds no punch: that's Soul TS's job.
 
 ## Bands (Phase 4)
 

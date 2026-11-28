@@ -1,4 +1,4 @@
-# Fancy Limit: manual
+# Soul Limit: manual
 
 A true-peak brickwall limiter with lookahead, three styles, Auto release, a loudness meter (EBU R128) and dither, for the end of a mix or a master.
 
@@ -75,7 +75,7 @@ The **BANDS** card, between the history and the LIMITER card, splits the signal 
 
 ## Getting a master to a loudness target
 
-1. Put Fancy Limit last on the master track, and pick the Target for where it's going.
+1. Put Soul Limit last on the master track, and pick the Target for where it's going.
 2. Play the loudest part and lower Threshold until the GR meter shows a few dB on the peaks.
 3. Click the read-outs to reset them, play the whole song, and read **Integrated**. Adjust Threshold until it lands near the Target. The LUFS bar's red line shows where short-term loudness sits against it as you go.
 4. Leave Ceiling at -1.0 dBTP for streaming. Broadcast specs usually ask for -2 dBTP or lower.
@@ -115,7 +115,7 @@ Offline renders and exports sound the same as playback, dither included: its noi
 
 ## Menus, undo, A/B and Compare
 
-The preset browser, menus, tooltips, typed values and dialogs work as in the other Fancy plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `80`, `80 ms` and `0.08 s` all mean 80 ms.
+The preset browser, menus, tooltips, typed values and dialogs work as in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `80`, `80 ms` and `0.08 s` all mean 80 ms.
 
 **≈ Compare** is especially useful here: it plays the input at the output's loudness, so you hear what the limiting does without the extra loudness fooling you.
 

@@ -1,6 +1,6 @@
-# Fancy Kicker manual
+# Soul Kicker manual
 
-Fancy Kicker adds a focused low-frequency boost to a kick or bass. It filters a narrow band around Freq and mixes it back in with the original signal.
+Soul Kicker adds a focused low-frequency boost to a kick or bass. It filters a narrow band around Freq and mixes it back in with the original signal.
 
 ## Controls
 
@@ -33,7 +33,7 @@ Click **EDIT** to open it and **Done** to close it. The switch at its top has tw
 
 ## Presets and window size
 
-Use the dropdown to load a preset and **+** to save your own. User presets are stored in `%APPDATA%\Fancy Plugs\Fancy Kicker\Presets`.
+Use the dropdown to load a preset and **+** to save your own. User presets are stored in `%APPDATA%\Soul Plugs\Soul Kicker\Presets`.
 
 **Prm** lists the parameters, sets the UI size (100, 125, 150 or 200 %) and has the About box.
 

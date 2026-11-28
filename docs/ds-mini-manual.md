@@ -1,6 +1,6 @@
-# Fancy DS-Mini: manual
+# Soul DS-Mini: manual
 
-A one-knob de-esser. Pick what you're de-essing, then turn **Amount**. It runs the same engine as Fancy DS, so any setting here sounds exactly like Fancy DS set the same way, and you can carry it over (see "Save as Fancy DS preset").
+A one-knob de-esser. Pick what you're de-essing, then turn **Amount**. It runs the same engine as Soul DS, so any setting here sounds exactly like Soul DS set the same way, and you can carry it over (see "Save as Soul DS preset").
 
 ## Controls
 
@@ -39,13 +39,13 @@ The band is where the cut reaches half its depth; it's deepest in the middle. Sw
 | Mode | Split, Wide | Split | Split turns down only the band. Wide turns down the whole signal, which can sound more natural on some voices |
 | Lookahead | Off, 2 ms | Off | Starts turning down 2 ms before an "s" arrives. Adds 2 ms of latency (96 samples at 48 kHz), which REAPER compensates |
 | Link channels | on/off | on | Both channels are turned down together, on the louder one |
-| Save as Fancy DS preset… | | | See below |
+| Save as Soul DS preset… | | | See below |
 
-## Save as Fancy DS preset
+## Save as Soul DS preset
 
-When you want more control than one knob, click **Save as Fancy DS preset…** in the EDIT drawer and give it a name. Open Fancy DS, click the preset name, and pick it from the **From DS-Mini** category: Fancy DS now sounds exactly the same, with every setting this profile and Amount use (Freq, Width, Threshold, Range, Attack, Release, Mode, Lookahead, Link channels and Output) laid out for you to change.
+When you want more control than one knob, click **Save as Soul DS preset…** in the EDIT drawer and give it a name. Open Soul DS, click the preset name, and pick it from the **From DS-Mini** category: Soul DS now sounds exactly the same, with every setting this profile and Amount use (Freq, Width, Threshold, Range, Attack, Release, Mode, Lookahead, Link channels and Output) laid out for you to change.
 
-The file goes in `%APPDATA%\Fancy Plugs\Fancy DS\Presets\From DS-Mini\`.
+The file goes in `%APPDATA%\Soul Plugs\Soul DS\Presets\From DS-Mini\`.
 
 ## Factory presets
 
@@ -59,7 +59,7 @@ The file goes in `%APPDATA%\Fancy Plugs\Fancy DS\Presets\From DS-Mini\`.
 | Instruments | Acoustic guitar | Acoustic guitar, 5 |
 | Instruments | Strings | Bowed strings, 4 |
 
-**Hiss** (after the divider) is the other way round from the rest: it turns everything above 5 kHz down while it's quiet, in the gaps between phrases, and leaves loud passages bright. Amount sets how loud the highs may be and still count as a gap (-56 dBFS plus 4 dB per step, so -36 dBFS at 5) and how deep it cuts (1.8 dB per step). Raise Amount until the hiss in the pauses drops; if quiet singing starts to lose its air, lower it. Auto holds the knob in Hiss. Save as Fancy DS preset carries it over as Fancy DS's Hiss mode.
+**Hiss** (after the divider) is the other way round from the rest: it turns everything above 5 kHz down while it's quiet, in the gaps between phrases, and leaves loud passages bright. Amount sets how loud the highs may be and still count as a gap (-56 dBFS plus 4 dB per step, so -36 dBFS at 5) and how deep it cuts (1.8 dB per step). Raise Amount until the hiss in the pauses drops; if quiet singing starts to lose its air, lower it. Auto holds the knob in Hiss. Save as Soul DS preset carries it over as Soul DS's Hiss mode.
 
 ## Auto Amount (Phase 4)
 
@@ -67,8 +67,8 @@ Click **Auto** beside the Amount knob and DS-Mini rides Amount with how sibilant
 
 ## Latency and CPU
 
-None by default; 2 ms with Lookahead. The CPU is the same as Fancy DS's at the same settings, about 0.5 % of one core at 48 kHz in the CI measurements, and briefly twice that during a profile change.
+None by default; 2 ms with Lookahead. The CPU is the same as Soul DS's at the same settings, about 0.5 % of one core at 48 kHz in the CI measurements, and briefly twice that during a profile change.
 
 ## Menus, undo, A/B and Compare
 
-As in the other Fancy plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Click Amount's value to type one.
+As in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Click Amount's value to type one.

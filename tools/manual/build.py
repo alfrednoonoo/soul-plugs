@@ -1,4 +1,4 @@
-# Builds the Fancy Plugs manual PDF: HTML printed by headless Edge, then page backgrounds, the
+# Builds the Soul Plugs manual PDF: HTML printed by headless Edge, then page backgrounds, the
 # running title strip, page numbers and bookmarks added with reportlab and pypdf.
 #   py -3.14 build.py <repo> <out.pdf>
 
@@ -247,7 +247,7 @@ def build_html(page_numbers):
         chapters.append(f'''
 <section class="chapter plain" id="{key}">
   {marker("ch:" + key)}
-  <div class="eyebrow">FANCY PLUGS</div>
+  <div class="eyebrow">SOUL PLUGS</div>
   <h2>{title}</h2>
   <p class="lede">{lede}</p>
   <div class="bar"><i style="background:#00A985;width:46mm"></i></div>
@@ -258,7 +258,7 @@ def build_html(page_numbers):
     for part_title, part_lede, names in C.PARTS:
         part_key = "part-" + slug(part_title)
         roster = "".join(
-            f'<li><a href="#{slug(n)}"><span style="color:{C.PLUGINS[n]["accent"]}">Fancy {n}</span>'
+            f'<li><a href="#{slug(n)}"><span style="color:{C.PLUGINS[n]["accent"]}">Soul {n}</span>'
             f'<em>{C.PLUGINS[n]["kind"]}</em></a></li>' for n in names)
         chapters.append(f'''
 <section class="part" id="{part_key}">
@@ -292,8 +292,8 @@ def build_html(page_numbers):
             chapters.append(f'''
 <section class="chapter" id="{key}" style="--accent:{meta["accent"]}">
   {marker("ch:" + key)}
-  <div class="eyebrow">FANCY <b>{html.escape(name.upper())}</b></div>
-  <h2>Fancy {html.escape(name)}</h2>
+  <div class="eyebrow">SOUL <b>{html.escape(name.upper())}</b></div>
+  <h2>Soul {html.escape(name)}</h2>
   <p class="lede">{html.escape(meta["kind"])}</p>
   {palette_bar(meta)}
   <div class="figures {"pair" if narrow else ""}">{figures}</div>
@@ -306,20 +306,20 @@ def build_html(page_numbers):
   <p class="note">Every control, by the name your host shows for automation. Defaults are those of a new instance.</p>
   {reference_table(name)}
 </section>''')
-            toc_items.append(("plugin", key, f"Fancy {name}", meta["kind"], sections))
+            toc_items.append(("plugin", key, f"Soul {name}", meta["kind"], sections))
 
     # Glossary and credits.
     gl = "".join(f"<dt>{html.escape(t)}</dt><dd>{html.escape(d)}</dd>" for t, d in C.GLOSSARY)
     chapters.append(f'''
 <section class="chapter plain" id="glossary">
   {marker("ch:glossary")}
-  <div class="eyebrow">FANCY PLUGS</div>
+  <div class="eyebrow">SOUL PLUGS</div>
   <h2>Glossary</h2>
   <p class="lede">The words this manual uses, in plain terms.</p>
   <div class="bar"><i style="background:#00A985;width:46mm"></i></div>
   <dl class="gloss">{gl}</dl>
   <h3 id="credits">Credits</h3>
-  <p>Fancy Plugs are original effects built with JUCE. The user-interface design is based on "ReaPlugs (vst GUI)" by Eugene Reznik, licensed CC BY 4.0, and modified from the original. Type is Inter, by Rasmus Andersson, under the SIL Open Font License.</p>
+  <p>Soul Plugs are original effects built with JUCE. The user-interface design is based on "ReaPlugs (vst GUI)" by Eugene Reznik, licensed CC BY 4.0, and modified from the original. Type is Inter, by Rasmus Andersson, under the SIL Open Font License.</p>
 </section>''')
     toc_items.append(("chapter", "glossary", "Glossary and credits", "", []))
 
@@ -329,7 +329,7 @@ def build_html(page_numbers):
         if kind == "part":
             toc_rows.append(f'<div class="toc-part"><a href="#{key}">{html.escape(title)}</a><span>{num("ch:" + key)}</span></div>')
             continue
-        accent = C.PLUGINS[title.replace("Fancy ", "")]["accent"] if kind == "plugin" else "#00A985"
+        accent = C.PLUGINS[title.replace("Soul ", "")]["accent"] if kind == "plugin" else "#00A985"
         subs = " · ".join(f'<a href="#{a}">{html.escape(t)}</a>' for t, a in sections)
         toc_rows.append(
             f'<div class="toc-row"><a class="t" href="#{key}"><i style="background:{accent}"></i>{html.escape(title)}'
@@ -346,8 +346,8 @@ def build_html(page_numbers):
   {marker("cover")}
   <div class="cover-knob">{knob_svg(260, 0.72, C.COVER_ARC)}</div>
   <div class="cover-text">
-    <div class="eyebrow">FANCY PLUGS · MANUAL</div>
-    <h1>Fancy Plugs</h1>
+    <div class="eyebrow">SOUL PLUGS · MANUAL</div>
+    <h1>Soul Plugs</h1>
     <p class="cover-sub">Fourteen effects, every control explained.</p>
     <p class="cover-ver">Version {C.VERSION} · VST3 and Audio Unit · Windows and macOS</p>
   </div>
@@ -357,7 +357,7 @@ def build_html(page_numbers):
     toc = f'''
 <section class="toc" id="contents">
   {marker("toc")}
-  <div class="eyebrow">FANCY PLUGS</div>
+  <div class="eyebrow">SOUL PLUGS</div>
   <h2>Contents</h2>
   <div class="toc-list">{"".join(toc_rows)}</div>
 </section>'''
@@ -366,7 +366,7 @@ def build_html(page_numbers):
         f"@font-face{{font-family:Inter;src:url('file:///{os.path.join(FONTS, f).replace(os.sep, '/')}');font-weight:{w}}}"
         for f, w in [("Inter-Regular.ttf", 400), ("Inter-Medium.ttf", 500), ("Inter-SemiBold.ttf", 600)])
     css = open(os.path.join(os.path.dirname(__file__), "manual.css"), encoding="utf-8").read()
-    return f"<!doctype html><html><head><meta charset='utf-8'><title>Fancy Plugs manual</title><style>{font_face}{css}</style></head><body>{cover}{toc}{''.join(chapters)}</body></html>"
+    return f"<!doctype html><html><head><meta charset='utf-8'><title>Soul Plugs manual</title><style>{font_face}{css}</style></head><body>{cover}{toc}{''.join(chapters)}</body></html>"
 
 
 def render(html_text, name):
@@ -434,7 +434,7 @@ def finish(pdf, pages):
             c.setFillColor(HexColor(SECONDARY))
             c.setFont("Inter", 7.5)
             c.drawRightString(float(w) - 51, 26, str(i))
-            c.drawString(51, 26, f"Fancy Plugs {C.VERSION} manual")
+            c.drawString(51, 26, f"Soul Plugs {C.VERSION} manual")
         c.showPage()
     c.save()
 
@@ -486,10 +486,10 @@ def finish(pdf, pages):
     for part_title, _, names in C.PARTS:
         parent = writer.add_outline_item(part_title, pages["ch:part-" + slug(part_title)] - 1)
         for name in names:
-            writer.add_outline_item(f"Fancy {name}", pages["ch:" + slug(name)] - 1, parent=parent)
+            writer.add_outline_item(f"Soul {name}", pages["ch:" + slug(name)] - 1, parent=parent)
     writer.add_outline_item("Glossary and credits", pages["ch:glossary"] - 1)
-    writer.add_metadata({"/Title": f"Fancy Plugs {C.VERSION}: manual", "/Author": "Fancy Plugs",
-                         "/Subject": f"User manual for the {NUMBER_WORDS.get(len(ORDER), len(ORDER))} Fancy Plugs effects"})
+    writer.add_metadata({"/Title": f"Soul Plugs {C.VERSION}: manual", "/Author": "Soul Plugs",
+                         "/Subject": f"User manual for the {NUMBER_WORDS.get(len(ORDER), len(ORDER))} Soul Plugs effects"})
     writer.page_mode = "/UseOutlines"
     with open(OUT, "wb") as f:
         writer.write(f)

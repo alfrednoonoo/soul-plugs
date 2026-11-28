@@ -1,4 +1,4 @@
-# Fancy FIR: manual
+# Soul FIR: manual
 
 A spectral processor. It splits the sound into thousands of narrow frequency bands, works on each, and puts them back together. The Mode switch picks what it does to them.
 
@@ -17,7 +17,7 @@ EQ, Gate and Compressor each keep their own curve, so changing mode doesn't lose
 
 ## The graph
 
-The grey fill is the input's spectrum, and the orange line is the output's, read the same way as Fancy EQ's analyzer. A -12 dBFS sine reads -12 dB.
+The grey fill is the input's spectrum, and the orange line is the output's, read the same way as Soul EQ's analyzer. A -12 dBFS sine reads -12 dB.
 
 The coloured line is the mode's curve, or the noise profile in Subtract. In Compressor, yellow below the 0 dB line shows the gain reduction at each frequency, and the green line is the ratio curve (see Ratio curve). The legend at the top right names each line.
 
@@ -171,7 +171,7 @@ The Gain fader sets the output level, from -24 to +24 dB.
 
 To type a value, click it, or Ctrl-click anywhere on a knob or fader. Enter or clicking away applies it, and Esc cancels. Units are optional. Text with no number in it changes nothing, and a number past the limits stops at the limit.
 
-- Ratio accepts `3`, `3:1`, `0.5:1` and `1:2`. Here `a:b` means `a / b`, as in Fancy MultiComp.
+- Ratio accepts `3`, `3:1`, `0.5:1` and `1:2`. Here `a:b` means `a / b`, as in Soul MultiComp.
 - Curve points: right-click one to type its frequency and gain (a ratio on the ratio curve, a percentage on Resonance's depth curve).
 - The graph's range: double-click the top or bottom number.
 

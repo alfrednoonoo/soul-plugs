@@ -1,6 +1,6 @@
-# Fancy Comp manual
+# Soul Comp manual
 
-Fancy Comp is a compressor with a sidechain input, detector filters, lookahead and an output limiter.
+Soul Comp is a compressor with a sidechain input, detector filters, lookahead and an output limiter.
 
 ## Main controls
 
@@ -91,7 +91,7 @@ The curve at the top draws the detector's response: Highpass and Lowpass dimmer,
 
 ### Character
 
-A saturation stage inside the compressor, using Fancy Sature's curves.
+A saturation stage inside the compressor, using Soul Sature's curves.
 
 | Control | Default | What it does |
 |---|---|---|
@@ -103,7 +103,7 @@ The graph shows the curve for the current Type and Drive, input against output. 
 
 ### Upward
 
-Upward compression raises quiet passages, as in Fancy MultiComp: below **Up threshold** the level is raised by **Up ratio** (1:2 lifts a signal 10 dB under the Up threshold by 5 dB), up to **Max lift**. Below **Floor** nothing is raised, and the lift fades out over the 8 dB above it, so noise and silence stay where they are. Up threshold is held at or below Threshold. The lift uses Attack and Release (and Auto release) like the downward part.
+Upward compression raises quiet passages, as in Soul MultiComp: below **Up threshold** the level is raised by **Up ratio** (1:2 lifts a signal 10 dB under the Up threshold by 5 dB), up to **Max lift**. Below **Floor** nothing is raised, and the lift fades out over the 8 dB above it, so noise and silence stay where they are. Up threshold is held at or below Threshold. The lift uses Attack and Release (and Auto release) like the downward part.
 
 The graph draws the whole static curve, downward in teal and upward in green, with a dot at the current level. The GR meter still shows only the reduction.
 
@@ -136,7 +136,7 @@ Pre-comp, Oversampling and Limit output change the latency. After you stop chang
 
 ## Presets and window size
 
-Use the dropdown to load a preset and **+ New** to save your own. User presets are stored in `%APPDATA%\Fancy Plugs\Fancy Comp\Presets`.
+Use the dropdown to load a preset and **+ New** to save your own. User presets are stored in `%APPDATA%\Soul Plugs\Soul Comp\Presets`.
 
 **Parameter** lists the parameters, sets the UI size (100, 125, 150 or 200 %) and has the About box.
 
