@@ -5,6 +5,8 @@
 #include <fancy/ui/Meter.h>
 #include <fancy/ui/ShellEditor.h>
 
+#include <array>
+#include <optional>
 #include <vector>
 
 // Fancy Harmony's window: reference/phase5/78__harmony_mockup.png (docs/harmony.md).
@@ -18,8 +20,10 @@ public:
     std::vector<PopupOpener> getPopupOpeners() override;
 
     // For rendered screenshots: the mockup's values (key A natural minor), optionally with the
-    // EDIT drawer open.
+    // EDIT drawer open. showModePreview shows MIDI mode (A3 C4 E4 held, as mockup 78's panel 2)
+    // or Fixed mode instead of Scale.
     void showPreview (bool drawerOpen);
+    void showModePreview (int mode);
 
     // The three voices' shades of the accent: Soprano, Alto, Tenor.
     static juce::Colour voiceColour (int voice);
@@ -62,6 +66,7 @@ private:
 
     void onTick (float seconds) override;
     void updateLocks();
+    void showPreview (bool drawerOpen, int mode);
 
     HarmonyProcessor& harmonyProcessor() noexcept;
 
@@ -92,6 +97,7 @@ private:
     fancy::ui::Knob lagKnob, vibRateKnob, outputKnob;
 
     int lastMode = -1;
+    std::optional<std::array<int, HarmonyDsp::numVoices>> previewHeld;   // screenshots' held notes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonyEditor)
 };

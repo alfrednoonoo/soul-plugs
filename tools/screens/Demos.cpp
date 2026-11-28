@@ -14,6 +14,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -70,6 +71,9 @@
 #if FANCY_HAS_CHORUS
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyProcessor.h"
+#endif
 
 namespace
 {
@@ -87,6 +91,7 @@ struct Mix
 {
     float kick = 1.0f, snare = 1.0f, hats = 1.0f, ess = 0.0f, bass = 1.0f, pad = 1.0f;
     float ring = 0.0f; // a snare that rings at 740 Hz and 2.9 kHz, for FIR's Resonance mode
+    float voice = 0.0f; // a sung line, A3 C4 E4 D4 on an "ah", one note a beat, for Harmony
 };
 
 class Noise
@@ -222,6 +227,49 @@ juce::AudioBuffer<float> makeBar (const Mix& mix)
 
         const auto b = bassLow * 0.55f * bassEnv * mix.bass;
         add (n, b + padLowL * 0.07f * mix.pad, b + padLowR * 0.07f * mix.pad);
+    }
+
+    // A sung line on an "ah": harmonics shaped by three formants, vibrato after the onset, and a
+    // short breath between notes, where Harmony's voices drop out.
+    if (mix.voice > 0.0f)
+    {
+        const double notes[] { 220.0, 261.63, 329.63, 293.66 };
+        const double formants[][2] { { 700.0, 1.0 }, { 1150.0, 0.5 }, { 2600.0, 0.18 } };
+        const double width[] { 130.0, 160.0, 250.0 };
+
+        for (int note = 0; note < 4; ++note)
+        {
+            double phase = 0.0;
+            const auto sung = 0.44;
+
+            for (int i = 0; i < (int) (sampleRate * sung); ++i)
+            {
+                const auto n = (int) (note * beat * sampleRate) + i;
+                const auto t = i / sampleRate;
+                const auto vibrato = 0.25 * juce::jlimit (0.0, 1.0, (t - 0.12) / 0.1) * std::sin (twoPi * 5.5 * t);
+                const auto f0 = notes[note] * std::exp2 (vibrato / 12.0);
+                phase += twoPi * f0 / sampleRate;
+
+                double acc = 0.0;
+
+                for (int k = 1; k * f0 < 6000.0; ++k)
+                {
+                    double gain = 0.0;
+
+                    for (int f = 0; f < 3; ++f)
+                    {
+                        const auto d = (k * f0 - formants[f][0]) / width[f];
+                        gain += formants[f][1] / (1.0 + d * d);
+                    }
+
+                    acc += gain / k * std::sin (k * phase);
+                }
+
+                const auto env = std::min ({ 1.0, t / 0.025, (sung - t) / 0.05 });
+                const auto v = (float) (acc * env * 0.4) * mix.voice;
+                add (n, v, v);
+            }
+        }
     }
 
     // Peaks at -6 dBFS.
@@ -653,6 +701,22 @@ std::vector<Script> scripts()
    #if FANCY_HAS_CHORUS
     // A pad and bass up front, so the voices' lines swing wider in the display as Depth goes up.
     s.push_back ({ "chorus", maker<ChorusProcessor>(), Mix { 0.4f, 0.4f, 0.3f, 0.0f, 0.6f, 1.2f }, { { "depth", outAndBack (15.0f, 85.0f), false } } });
+   #endif
+   #if FANCY_HAS_HARMONY
+    {
+        // A sung line alone, in A natural minor, so the piano roll shows the lead and its three
+        // voices; Soprano's Interval goes from a third up to a fifth up and back.
+        Mix singing { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+        singing.voice = 1.0f;
+        Script harmony { "harmony", maker<HarmonyProcessor>(), singing, { { "sopSteps", outAndBack (2.0f, 4.0f), false } } };
+        harmony.setup = [] (juce::AudioProcessor& p, juce::AudioProcessorEditor&)
+        {
+            for (const auto& [id, value] : { std::pair { "key", 9.0f }, std::pair { "scale", 1.0f } })
+                if (auto* parameter = findParameter (p, id))
+                    parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+        };
+        s.push_back (harmony);
+    }
    #endif
 
     return s;

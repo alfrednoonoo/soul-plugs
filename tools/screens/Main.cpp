@@ -917,6 +917,19 @@ int main (int argc, char** argv)
    #if FANCY_HAS_HARMONY
     ok = renderPlugin<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir) && ok;
     ok = renderListening<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir) && ok;
+
+    // The other two modes: each card's first knob changes, and Key, Scale and Snap are dimmed.
+    for (const auto& [view, mode] : { std::pair { "harmony-midi", (int) HarmonyDsp::midiMode }, std::pair { "harmony-fixed", (int) HarmonyDsp::fixedMode } })
+    {
+        HarmonyProcessor processor;
+        const std::unique_ptr<juce::AudioProcessorEditor> base (processor.createEditorAndMakeActive());
+
+        if (auto* editor = dynamic_cast<HarmonyEditor*> (base.get()))
+        {
+            editor->showModePreview (mode);
+            ok = writeBothScales (*editor, view, outputDir) && ok;
+        }
+    }
    #endif
    #if FANCY_HAS_ROOM
     ok = renderPlugin<RoomProcessor, RoomEditor> ("room", outputDir) && ok;

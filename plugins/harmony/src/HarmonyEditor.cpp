@@ -501,7 +501,7 @@ void HarmonyEditor::updateLocks()
     // MIDI mode: the held notes, lowest first.
     if (mode == HarmonyDsp::midiMode)
     {
-        const auto held = harmonyProcessor().getDsp().getHeldAssignment();
+        const auto held = previewHeld.value_or (harmonyProcessor().getDsp().getHeldAssignment());
         juce::StringArray names;
 
         for (int i = 0; i < 3; ++i)
@@ -533,14 +533,31 @@ void HarmonyEditor::onTick (float seconds)
 
 void HarmonyEditor::showPreview (bool drawerOpen)
 {
+    showPreview (drawerOpen, HarmonyDsp::scaleMode);
+}
+
+void HarmonyEditor::showModePreview (int mode)
+{
+    showPreview (false, mode);
+}
+
+void HarmonyEditor::showPreview (bool drawerOpen, int mode)
+{
     stopUpdates();
 
     // The mockup's key, A natural minor; everything else at its defaults.
-    for (const auto& [id, value] : { std::pair { "key", 9.0f }, std::pair { "scale", 1.0f } })
+    for (const auto& [id, value] : { std::pair { "key", 9.0f }, std::pair { "scale", 1.0f }, std::pair { "mode", (float) mode } })
     {
         auto& p = parameter (id);
         p.setValueNotifyingHost (p.convertTo0to1 (value));
     }
+
+    // MIDI mode: A3 C4 E4 held, so Tenor A3, Alto C4, Soprano E4 (mockup 78, panel 2).
+    const std::array<int, HarmonyDsp::numVoices> held { 57, 60, 64 };
+    previewHeld.reset();
+
+    if (mode == HarmonyDsp::midiMode)
+        previewHeld = held;
 
     const auto targets = harmonyProcessor().readTargets();
 
@@ -567,9 +584,18 @@ void HarmonyEditor::showPreview (bool drawerOpen)
 
             for (int v = 0; v < HarmonyDsp::numVoices; ++v)
             {
-                const auto target = juce::jlimit (0, chooser.count - 1, index + targets.steps[(size_t) v]);
-                point.voices[(size_t) v] = (float) (chooser.notes[(size_t) target] + drift);
-                point.active[(size_t) v] = true;
+                const auto vi = (size_t) v;
+                double voice;
+
+                if (mode == HarmonyDsp::midiMode)
+                    voice = held[(size_t) (HarmonyDsp::numVoices - 1 - v)] + 12 * targets.octaves[vi];   // Soprano takes the top note
+                else if (mode == HarmonyDsp::fixedMode)
+                    voice = lead[note] + targets.semis[vi];
+                else
+                    voice = chooser.notes[(size_t) juce::jlimit (0, chooser.count - 1, index + targets.steps[vi])];
+
+                point.voices[vi] = (float) (voice + drift);
+                point.active[vi] = true;
             }
         }
 
