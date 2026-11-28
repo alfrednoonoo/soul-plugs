@@ -1,6 +1,6 @@
 # Soul Plugs
 
-Sixteen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.2**.
+Sixteen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.3**.
 
 | Plugin | What it does |
 |---|---|
@@ -21,7 +21,11 @@ Sixteen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel a
 | Soul TS | New in 1.7.0: transient shaper that turns each hit's attack and sustain up or down, whatever the level, with Pump, a sidechain and a soft clipper |
 | Soul Chorus | New in 1.7.0: chorus with five modes (Classic, Ensemble, Dimension, Doubler, Flange), 1 to 6 voices, Tempo sync, Age and ducking |
 
-## What's new in 1.7.2
+## What's new in 1.7.3
+
+The suite is now called **Soul Plugs**. Your DAW lists the plugins as Soul Comp, Soul EQ and so on, by Soul Plugs, and each window's title strip says SOUL. Nothing else changed: the files keep their names (`Fancy Comp.vst3`), so this version replaces the old one, projects saved with 1.0 to 1.7.2 load and sound exactly as before, and your user presets are copied to the new `Soul Plugs` folder the first time each plugin opens (see "Updating from Fancy Plugs").
+
+## What was new in 1.7.2
 
 Something new in seven plugins (each plugin's manual has the details):
 
