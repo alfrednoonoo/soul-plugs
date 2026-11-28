@@ -1,14 +1,14 @@
 {
   "name": "Compressor, 4:1 at -20 dB",
-  "notes": "Fancy Comp against TDR Kotelnikov (free; parameter names checked on 9 November 2026) and FabFilter Pro-C 3 (30-day trial from fabfilter.com/download; names checked on 17 November 2026 with 3.0.2; skipped if not installed). Pro-C 3's defaults that would differ from Fancy Comp's are set: Auto Gain off (on by default) and its side-chain EQ's 85 Hz low cut off (on by default), so its detector hears the bass as Fancy Comp's does.",
+  "notes": "Soul Comp against TDR Kotelnikov (free; parameter names checked on 9 November 2026) and FabFilter Pro-C 3 (30-day trial from fabfilter.com/download; names checked on 17 November 2026 with 3.0.2; skipped if not installed). Pro-C 3's defaults that would differ from Soul Comp's are set: Auto Gain off (on by default) and its side-chain EQ's 85 Hz low cut off (on by default), so its detector hears the bass as Soul Comp's does.",
   "sampleRate": 48000,
   "blockSizes": [
     128
   ],
   "plugins": [
     {
-      "label": "Fancy Comp",
-      "path": "%FANCY_VST3%/Fancy Comp.vst3",
+      "label": "Soul Comp",
+      "path": "%FANCY_VST3%/Soul Comp.vst3",
       "params": {
         "Threshold": "-20",
         "Ratio": "4",

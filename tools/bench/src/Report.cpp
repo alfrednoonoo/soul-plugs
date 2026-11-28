@@ -270,9 +270,9 @@ void cpu (Writer& w)
     const auto hasReference = w.reference.isObject() && w.reference.hasProperty ("cpu");
 
     if (hasReference)
-        w.line ("The last column is a ratio to Fancy Comp at its defaults, timed the same way in this session, which compares across PCs and with CI.\n");
+        w.line ("The last column is a ratio to Soul Comp at its defaults, timed the same way in this session, which compares across PCs and with CI.\n");
 
-    w.line (juce::String ("| Plugin | Block | Mean % | 99th percentile % | Worst block % | All threads % |") + (hasReference ? " × Fancy Comp |" : ""));
+    w.line (juce::String ("| Plugin | Block | Mean % | 99th percentile % | Worst block % | All threads % |") + (hasReference ? " × Soul Comp |" : ""));
     w.line (juce::String ("|---|---|---|---|---|---|") + (hasReference ? "---|" : ""));
 
     juce::StringArray rows { "plugin,block,mean_percent,p99_percent,worst_percent,all_threads_percent,ratio_to_fancy_comp" };

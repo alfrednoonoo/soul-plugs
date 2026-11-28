@@ -77,7 +77,7 @@ private:
 // Every test in the file on one plugin. Returns the result object written to the child's JSON.
 juce::var measurePlugin (const TestSpec& spec, const PluginEntry& entry, const RunOptions& options, const Log& log);
 
-// CPU only, at the plugin's defaults: the Fancy Comp reference that every CPU figure is a ratio to.
+// CPU only, at the plugin's defaults: the Soul Comp reference that every CPU figure is a ratio to.
 juce::var measureReference (const TestSpec& spec, const juce::File& bundle, const RunOptions& options, const Log& log);
 
 // Individual measurements, for the CI smoke checks.

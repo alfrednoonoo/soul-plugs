@@ -59,7 +59,7 @@ A plugin that isn't installed is skipped and listed as such. A plugin that crash
   "blockSizes": [128],
   "tempo": 120,
   "plugins": [
-    { "label": "Fancy Comp", "path": "%FANCY_VST3%/Fancy Comp.vst3",
+    { "label": "Soul Comp", "path": "%FANCY_VST3%/Soul Comp.vst3",
       "params": { "Threshold": "-20", "Ratio": "4" } },
     { "label": "TDR Kotelnikov", "path": "%COMMONPROGRAMFILES%/VST3/TDR Kotelnikov.vst3",
       "params": { "Threshold": "-20", "Ratio": "4" } }

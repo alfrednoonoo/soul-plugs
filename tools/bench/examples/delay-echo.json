@@ -8,8 +8,8 @@
   "tempo": 120,
   "plugins": [
     {
-      "label": "Fancy Delay",
-      "path": "%FANCY_VST3%/Fancy Delay.vst3",
+      "label": "Soul Delay",
+      "path": "%FANCY_VST3%/Soul Delay.vst3",
       "params": {
         "Tap 1 Length": "375",
         "Tap 1 Feedback": "0",

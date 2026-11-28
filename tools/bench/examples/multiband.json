@@ -1,14 +1,14 @@
 {
   "name": "Multiband, 4 bands, 4:1 at -20 dB",
-  "notes": "Fancy MultiComp against Convergence Free (Cut Through Recordings, free, four bands). The same four bands on each: crossovers at 120 Hz, 1.2 kHz and 6 kHz, every band 4:1 at -20 dB, attack 10 ms, release 100 ms. Convergence's per-band settings are set one by one: its global Threshold, Ratio, Attack and Release only reach the bands through its own window, not from the host. KolinMB, which has no threshold or ratio, is in multiband-kolin.json. FabFilter Pro-MB (30-day trial from fabfilter.com/download; skipped if not installed) has the same four bands as edges of LR 24 band-passes (its Low and High Crossover per band; band 1 starts at its lowest, band 4 ends at its highest), knee 6 dB like Fancy MultiComp's default, lookahead off, and Range wide open (it starts at 0 dB, which would stop any compression). Its attack and release are in percent, not ms, so they stay at its defaults (20 %) and don't match.",
+  "notes": "Soul MultiComp against Convergence Free (Cut Through Recordings, free, four bands). The same four bands on each: crossovers at 120 Hz, 1.2 kHz and 6 kHz, every band 4:1 at -20 dB, attack 10 ms, release 100 ms. Convergence's per-band settings are set one by one: its global Threshold, Ratio, Attack and Release only reach the bands through its own window, not from the host. KolinMB, which has no threshold or ratio, is in multiband-kolin.json. FabFilter Pro-MB (30-day trial from fabfilter.com/download; skipped if not installed) has the same four bands as edges of LR 24 band-passes (its Low and High Crossover per band; band 1 starts at its lowest, band 4 ends at its highest), knee 6 dB like Soul MultiComp's default, lookahead off, and Range wide open (it starts at 0 dB, which would stop any compression). Its attack and release are in percent, not ms, so they stay at its defaults (20 %) and don't match.",
   "sampleRate": 48000,
   "blockSizes": [
     128
   ],
   "plugins": [
     {
-      "label": "Fancy MultiComp",
-      "path": "%FANCY_VST3%/Fancy MultiComp.vst3",
+      "label": "Soul MultiComp",
+      "path": "%FANCY_VST3%/Soul MultiComp.vst3",
       "params": {
         "Bands": "4",
         "Band 1 Top frequency": "120",

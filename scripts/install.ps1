@@ -20,6 +20,16 @@ $target = Join-Path $env:USERPROFILE 'VST3-Dev'
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
 foreach ($bundle in $bundles) {
+    # Up to 1.7.3 the bundles were named "Fancy Comp.vst3"; the same plugin under both names
+    # would show twice in a host, with one ID. Remove the old one.
+    if ($bundle.Name -like 'Soul *') {
+        $oldBundle = Join-Path $target ('Fancy ' + $bundle.Name.Substring(5))
+        if (Test-Path $oldBundle) {
+            Remove-Item -Recurse -Force -Path $oldBundle
+            Write-Host "Removed the old $(Split-Path -Leaf $oldBundle)"
+        }
+    }
+
     $destination = Join-Path $target $bundle.Name
     New-Item -ItemType Directory -Force -Path $destination | Out-Null
     Copy-Item -Path (Join-Path $bundle.FullName '*') -Destination $destination -Recurse -Force

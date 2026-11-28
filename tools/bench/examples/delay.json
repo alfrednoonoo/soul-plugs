@@ -1,6 +1,6 @@
 {
   "name": "Delay, 375 ms with 40 % feedback",
-  "notes": "CPU, latency and clicks while the delay time changes. Fancy Delay against Valhalla Freq Echo and Deelay (both free; names checked on 9 November 2026) and TAL-Dub-X. Each plugin names its own delay-time parameter for the clicks test. Valhalla only displays its current value, so FancyBench applies and reads back its values. Distortion and aliasing are in delay-echo.json, because echoes still arriving make them meaningless here.",
+  "notes": "CPU, latency and clicks while the delay time changes. Soul Delay against Valhalla Freq Echo and Deelay (both free; names checked on 9 November 2026) and TAL-Dub-X. Each plugin names its own delay-time parameter for the clicks test. Valhalla only displays its current value, so FancyBench applies and reads back its values. Distortion and aliasing are in delay-echo.json, because echoes still arriving make them meaningless here.",
   "sampleRate": 48000,
   "blockSizes": [
     128
@@ -8,8 +8,8 @@
   "tempo": 120,
   "plugins": [
     {
-      "label": "Fancy Delay",
-      "path": "%FANCY_VST3%/Fancy Delay.vst3",
+      "label": "Soul Delay",
+      "path": "%FANCY_VST3%/Soul Delay.vst3",
       "params": {
         "Tap 1 Length": "375",
         "Tap 1 Feedback": "40"

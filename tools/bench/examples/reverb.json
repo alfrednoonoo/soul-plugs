@@ -1,6 +1,6 @@
 {
   "name": "Convolution reverb, a 2 s hall, wet only",
-  "notes": "Fancy Verb against MConvolutionEZ (MeldaProduction, free), 100 % wet. A convolution reverb's cost follows its IR's length, so match the lengths: MConvolutionEZ plays its 'Large 01' IR (set by parameter); Fancy Verb's IR isn't a host parameter, so it loads a preset saved from REAPER: File module > Library > Halls, the IR closest in length, Wet 0 dB, Dry off, then the FX window's + menu > Export VST preset, as examples/presets/fancy-verb-hall.vstpreset. Distortion and aliasing aren't measured: convolution is linear.",
+  "notes": "Soul Verb against MConvolutionEZ (MeldaProduction, free), 100 % wet. A convolution reverb's cost follows its IR's length, so match the lengths: MConvolutionEZ plays its 'Large 01' IR (set by parameter); Soul Verb's IR isn't a host parameter, so it loads a preset saved from REAPER: File module > Library > Halls, the IR closest in length, Wet 0 dB, Dry off, then the FX window's + menu > Export VST preset, as examples/presets/fancy-verb-hall.vstpreset. Distortion and aliasing aren't measured: convolution is linear.",
   "sampleRate": 48000,
   "blockSizes": [
     128,
@@ -8,8 +8,8 @@
   ],
   "plugins": [
     {
-      "label": "Fancy Verb",
-      "path": "%FANCY_VST3%/Fancy Verb.vst3",
+      "label": "Soul Verb",
+      "path": "%FANCY_VST3%/Soul Verb.vst3",
       "todo": "export examples/presets/fancy-verb-hall.vstpreset from REAPER first (see notes)",
       "preset": "%USERPROFILE%/VST3-Dev-Tools/examples/presets/fancy-verb-hall.vstpreset",
       "params": {

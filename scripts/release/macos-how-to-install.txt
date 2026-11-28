@@ -29,16 +29,16 @@ Installing by hand instead
 Copy the contents of VST3 and Components into the folders above (in Finder: Go menu, hold
 Option, Library, then Audio > Plug-Ins). Then open Terminal, paste this line and press Return:
 
-  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Fancy* ~/Library/Audio/Plug-Ins/Components/Fancy*
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Soul* ~/Library/Audio/Plug-Ins/Components/Soul*
 
 Uninstall
 ---------
 
-Delete the "Fancy ..." plugins from those two folders.
+Delete the "Soul ..." plugins from those two folders.
 
-Your DAW lists the plugins as Soul Comp, Soul EQ and so on, but their files keep their
-first names (Fancy Comp.vst3, Fancy Comp.component ...), so projects saved with an earlier
-version still find them.
+Updating from 1.7.3 or earlier: the script removes the old "Fancy ..." plugins for you. If you
+install by hand, delete them first: they are the same plugins under their old names, and with
+both installed your DAW would list each one twice.
 
 More
 ----

@@ -11,6 +11,9 @@ Install
    If the VST3 folder isn't there, create it in C:\Program Files\Common Files.
 4. Paste (Ctrl+V). Windows asks for administrator permission: click Continue.
    When updating, choose "Replace the files in the destination".
+   Updating from 1.7.3 or earlier: first delete the old "Fancy ... .vst3" folders there
+   (Fancy Comp.vst3 ...). The plugins are the same ones under their new names, and with
+   both installed your DAW would list each one twice.
 5. Start your DAW and rescan its plug-ins.
    REAPER: Options > Preferences > Plug-ins > VST > Re-scan.
 
@@ -19,11 +22,7 @@ Every Windows DAW looks in that folder by default, so there's nothing else to se
 Uninstall
 ---------
 
-Delete the "Fancy ... .vst3" folders from C:\Program Files\Common Files\VST3.
-
-Your DAW lists the plugins as Soul Comp, Soul EQ and so on, but their files keep
-their first names (Fancy Comp.vst3 ...), so projects saved with an earlier version
-still find them.
+Delete the "Soul ... .vst3" folders from C:\Program Files\Common Files\VST3.
 
 More
 ----

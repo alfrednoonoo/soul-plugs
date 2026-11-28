@@ -1,14 +1,14 @@
 {
   "name": "Spectral noise reduction, 18 dB",
-  "notes": "Fancy FIR in Subtract mode, tracking the noise itself (Adaptive), against Bertom Denoiser Classic (free, pay what you want). Denoiser Classic is not FFT-based, so it has no latency; expect FIR's latency and its artifacts to be the difference. Both reduce by 18 dB below their threshold.",
+  "notes": "Soul FIR in Subtract mode, tracking the noise itself (Adaptive), against Bertom Denoiser Classic (free, pay what you want). Denoiser Classic is not FFT-based, so it has no latency; expect FIR's latency and its artifacts to be the difference. Both reduce by 18 dB below their threshold.",
   "sampleRate": 48000,
   "blockSizes": [
     128
   ],
   "plugins": [
     {
-      "label": "Fancy FIR",
-      "path": "%FANCY_VST3%/Fancy FIR.vst3",
+      "label": "Soul FIR",
+      "path": "%FANCY_VST3%/Soul FIR.vst3",
       "params": {
         "Mode": "Subtract",
         "Profile source": "Adaptive",

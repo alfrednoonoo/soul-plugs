@@ -310,7 +310,7 @@ TEST_CASE ("Bench: test files", "[bench]")
         "sampleRate": 44100,
         "blockSizes": [ 64, 256 ],
         "plugins": [
-            { "label": "Ours", "path": "%FANCY_VST3%/Fancy Comp.vst3", "params": { "Ratio": "4" } },
+            { "label": "Ours", "path": "%FANCY_VST3%/Soul Comp.vst3", "params": { "Ratio": "4" } },
             { "label": "Paid", "path": "C:/x.vst3", "disabled": true },
             { "path": "C:/Some Plugin.vst3", "todo": "check the names" }
         ],
@@ -333,11 +333,11 @@ TEST_CASE ("Bench: test files", "[bench]")
     if (juce::SystemStats::getEnvironmentVariable ("FANCY_VST3", {}).isEmpty())
     {
        #if JUCE_MAC
-        CHECK (expandPath ("%FANCY_VST3%/Fancy Comp.vst3")
-               == juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + "/Library/Audio/Plug-Ins/VST3/Fancy Comp.vst3");
+        CHECK (expandPath ("%FANCY_VST3%/Soul Comp.vst3")
+               == juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + "/Library/Audio/Plug-Ins/VST3/Soul Comp.vst3");
        #else
-        CHECK (expandPath ("%FANCY_VST3%/Fancy Comp.vst3")
-               == juce::SystemStats::getEnvironmentVariable ("USERPROFILE", {}) + "\\VST3-Dev\\Fancy Comp.vst3");
+        CHECK (expandPath ("%FANCY_VST3%/Soul Comp.vst3")
+               == juce::SystemStats::getEnvironmentVariable ("USERPROFILE", {}) + "\\VST3-Dev\\Soul Comp.vst3");
        #endif
     }
 

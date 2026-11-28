@@ -37,6 +37,18 @@ install_bundle() {
 
     # Replace, never merge: a merged bundle can hold files from two builds.
     rm -rf "${target_dir:?}/$name"
+
+    # Up to 1.7.3 the bundles were named "Fancy Comp.vst3"; the same plugin under both names
+    # would show twice in a host, with one ID. Remove the old one.
+    case "$name" in
+        "Soul "*)
+            local old="Fancy ${name#Soul }"
+            if [ -e "$target_dir/$old" ]; then
+                rm -rf "${target_dir:?}/$old"
+                echo "  removed the old $old"
+            fi
+            ;;
+    esac
     cp -R "$bundle" "$target_dir/"
     # GitHub's build artifacts don't keep the executable bit; release zips do. Set it either way.
     chmod +x "$target_dir/$name"/Contents/MacOS/* 2>/dev/null || true

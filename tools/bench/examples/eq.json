@@ -1,14 +1,14 @@
 {
   "name": "EQ, +6 dB bell at 1 kHz",
-  "notes": "Fancy EQ against TDR Nova (free; parameter names checked on 9 November 2026) and FabFilter Pro-Q 4 (30-day trial from fabfilter.com/download; names checked on 17 November 2026 with 4.1.3; skipped if not installed). Nova's EQ Auto Gain is off, so the EQs are compared at the same level.",
+  "notes": "Soul EQ against TDR Nova (free; parameter names checked on 9 November 2026) and FabFilter Pro-Q 4 (30-day trial from fabfilter.com/download; names checked on 17 November 2026 with 4.1.3; skipped if not installed). Nova's EQ Auto Gain is off, so the EQs are compared at the same level.",
   "sampleRate": 48000,
   "blockSizes": [
     128
   ],
   "plugins": [
     {
-      "label": "Fancy EQ",
-      "path": "%FANCY_VST3%/Fancy EQ.vst3",
+      "label": "Soul EQ",
+      "path": "%FANCY_VST3%/Soul EQ.vst3",
       "params": {
         "Band 2 Freq": "1000",
         "Band 2 Gain": "6",

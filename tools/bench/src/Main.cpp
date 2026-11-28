@@ -53,7 +53,7 @@ juce::File argumentFile (const juce::String& path)
 
 juce::File fancyCompBundle()
 {
-    return juce::File (expandPath ("%FANCY_VST3%\\Fancy Comp.vst3"));
+    return juce::File (expandPath ("%FANCY_VST3%\\Soul Comp.vst3"));
 }
 
 juce::var resultObject (const juce::String& label, const juce::String& path, const juce::String& status, const juce::String& reason)
@@ -254,12 +254,12 @@ int runFile (const juce::File& testFile, juce::File folder, bool quick, std::vec
     {
         if (fancyCompBundle().exists())
         {
-            print ("Fancy Comp at its defaults, as the CPU reference");
-            reference = runChild (testFile, "reference", "Fancy Comp reference", logs, quick);
+            print ("Soul Comp at its defaults, as the CPU reference");
+            reference = runChild (testFile, "reference", "Soul Comp reference", logs, quick);
         }
         else
         {
-            print ("note: Fancy Comp isn't installed at " + fancyCompBundle().getFullPathName() + ", so CPU figures have no reference ratio");
+            print ("note: Soul Comp isn't installed at " + fancyCompBundle().getFullPathName() + ", so CPU figures have no reference ratio");
         }
     }
 
@@ -376,7 +376,7 @@ int smoke (const juce::StringArray& args)
     {
         std::vector<PluginEntry> configurations { entryFor (file) };
 
-        if (file.getFileNameWithoutExtension() == "Fancy FIR")
+        if (file.getFileNameWithoutExtension() == "Soul FIR")
             configurations.push_back (entryFor (file, { { "FFT size", "1024" } }));
 
         for (const auto& entry : configurations)
@@ -402,7 +402,7 @@ int smoke (const juce::StringArray& args)
     const auto text = measurements.loadFileAsString();
     const auto lines = juce::StringArray::fromLines (text);
 
-    // 2. Fancy EQ's bell, against its own design's response from the Catch2 measurements.
+    // 2. Soul EQ's bell, against its own design's response from the Catch2 measurements.
     {
         std::vector<std::pair<double, double>> reference;
 
@@ -418,11 +418,11 @@ int smoke (const juce::StringArray& args)
         }
 
         juce::String error;
-        auto rig = smokeRig (entryFor (bundle ("Fancy EQ"), { { "Band 2 Freq", "1000" }, { "Band 2 Gain", "6" }, { "Band 2 Q", "1" } }), false, error);
+        auto rig = smokeRig (entryFor (bundle ("Soul EQ"), { { "Band 2 Freq", "1000" }, { "Band 2 Gain", "6" }, { "Band 2 Q", "1" } }), false, error);
 
         if (reference.empty() || rig == nullptr)
         {
-            checks.report ("Fancy EQ bell: response against its design", false, reference.empty() ? "no reference in " + measurements.getFileName() : error);
+            checks.report ("Soul EQ bell: response against its design", false, reference.empty() ? "no reference in " + measurements.getFileName() : error);
         }
         else
         {
@@ -447,13 +447,13 @@ int smoke (const juce::StringArray& args)
                 }
             }
 
-            checks.report ("Fancy EQ bell, +6 dB at 1 kHz, Q 1: measured response within 0.1 dB of its design", compared > 200 && worst <= 0.1,
+            checks.report ("Soul EQ bell, +6 dB at 1 kHz, Q 1: measured response within 0.1 dB of its design", compared > 200 && worst <= 0.1,
                           juce::String (compared) + " points, worst " + juce::String (worst, 4) + " dB at " + juce::String (worstHz, 1) + " Hz");
         }
     }
 
     // 3. Neutral settings null.
-    for (const auto& entry : { entryFor (bundle ("Fancy EQ")), entryFor (bundle ("Fancy Comp"), { { "Wet", "=0" }, { "Dry", "0" } }) })
+    for (const auto& entry : { entryFor (bundle ("Soul EQ")), entryFor (bundle ("Soul Comp"), { { "Wet", "=0" }, { "Dry", "0" } }) })
     {
         juce::String error;
         auto rig = smokeRig (entry, false, error);
@@ -465,11 +465,11 @@ int smoke (const juce::StringArray& args)
         }
 
         const auto result = measureNull (*rig, 128, true);
-        checks.report (entry.label + (entry.label == "Fancy EQ" ? " at defaults" : " with Wet off and Dry at 0 dB") + ": nulls against its input",
+        checks.report (entry.label + (entry.label == "Soul EQ" ? " at defaults" : " with Wet off and Dry at 0 dB") + ": nulls against its input",
                       result.rmsDbfs < -120.0, juce::String (result.rmsDbfs, 1) + " dBFS RMS");
     }
 
-    // 4. CPU ratios to Fancy Comp agree with the Catch2 measurements' ratios in the same run.
+    // 4. CPU ratios to Soul Comp agree with the Catch2 measurements' ratios in the same run.
     {
         std::map<juce::String, double> testRatios;
 
@@ -479,11 +479,6 @@ int smoke (const juce::StringArray& args)
                 continue;
 
             auto name = line.fromFirstOccurrenceOf ("workflow cpu: ", false, false).upToFirstOccurrenceOf (" default", false, false).trim();
-
-            // The tests print each plugin's shown name (Soul Comp); the bench names them by bundle
-            // file, which stays Fancy Comp (AGENTS.md, "Names").
-            if (name.startsWith ("Soul "))
-                name = "Fancy " + name.fromFirstOccurrenceOf ("Soul ", false, false);
 
             const auto ratio = line.fromFirstOccurrenceOf ("% (", false, false).upToFirstOccurrenceOf (" x Comp", false, false).getDoubleValue();
 
@@ -510,23 +505,23 @@ int smoke (const juce::StringArray& args)
         };
 
         juce::String error;
-        const auto reference = timeCpu (entryFor (bundle ("Fancy Comp")), error);
+        const auto reference = timeCpu (entryFor (bundle ("Soul Comp")), error);
 
-        for (const auto* name : { "Fancy Comp", "Fancy EQ", "Fancy MultiComp", "Fancy Delay" })
+        for (const auto* name : { "Soul Comp", "Soul EQ", "Soul MultiComp", "Soul Delay" })
         {
             const auto mean = timeCpu (entryFor (bundle (name)), error);
             const auto found = testRatios.find (name);
 
             if (reference <= 0.0 || mean <= 0.0 || found == testRatios.end())
             {
-                checks.report (juce::String (name) + ": CPU ratio to Fancy Comp", false,
+                checks.report (juce::String (name) + ": CPU ratio to Soul Comp", false,
                               found == testRatios.end() ? "no Catch2 figure in " + measurements.getFileName() : error);
                 continue;
             }
 
             const auto ratio = mean / reference;
             const auto agreement = ratio / found->second;
-            checks.report (juce::String (name) + ": CPU ratio to Fancy Comp within 50 % of the Catch2 figure", std::abs (agreement - 1.0) <= 0.5,
+            checks.report (juce::String (name) + ": CPU ratio to Soul Comp within 50 % of the Catch2 figure", std::abs (agreement - 1.0) <= 0.5,
                           "bench " + juce::String (ratio, 2) + " x (" + juce::String (mean, 3) + " %), Catch2 " + juce::String (found->second, 2) + " x");
         }
     }

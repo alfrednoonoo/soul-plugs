@@ -18,7 +18,7 @@ struct Machine
 
 Machine thisMachine();
 
-// `results` holds one object per plugin, in the file's order; `reference` is the Fancy Comp
+// `results` holds one object per plugin, in the file's order; `reference` is the Soul Comp
 // reference, or void if it wasn't run.
 void writeReport (const juce::File& folder, const TestSpec& spec, const std::vector<juce::var>& results,
                   const juce::var& reference, const Machine& machine);

@@ -787,7 +787,7 @@ juce::var measurePlugin (const TestSpec& spec, const PluginEntry& entry, const R
 juce::var measureReference (const TestSpec& spec, const juce::File& bundle, const RunOptions& options, const Log& log)
 {
     PluginEntry entry;
-    entry.label = "Fancy Comp at its defaults (reference)";
+    entry.label = "Soul Comp at its defaults (reference)";
     entry.path = bundle.getFullPathName();
 
     auto result = makeObject();

@@ -41,13 +41,14 @@ function(fancy_add_plugin target)
         set(au_main_type kAudioUnitType_Effect)
     endif()
 
-    # The suite shows as Soul Plugs (user, 27 November 2026): hosts see "Soul Comp", while
-    # PRODUCT_NAME, the bundle's file name, stays "Fancy Comp", so saved projects, which record
-    # the file name, still find it. Codes, IDs and file names stay Fancy (AGENTS.md, "Names").
+    # The suite is Soul Plugs (user, 27 November 2026). Since 28 November 2026 (user) the
+    # bundle's file name says Soul too ("Soul Comp.vst3"), so no host shows Fancy anywhere.
+    # Plugin codes, the manufacturer code and bundle IDs stay Fancy, so the VST3 class IDs and
+    # AU codes are unchanged (AGENTS.md, "Names").
     string(REGEX REPLACE "^Fancy " "Soul " plugin_name "${ARG_PRODUCT_NAME}")
 
     juce_add_plugin(${target}
-        PRODUCT_NAME "${ARG_PRODUCT_NAME}"
+        PRODUCT_NAME "${plugin_name}"
         PLUGIN_NAME "${plugin_name}"
         COMPANY_NAME "Soul Plugs"
         BUNDLE_ID "${ARG_BUNDLE_ID}"
