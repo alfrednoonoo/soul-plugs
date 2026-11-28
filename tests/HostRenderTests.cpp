@@ -84,6 +84,9 @@
 #if FANCY_HAS_CHORUS
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyProcessor.h"
+#endif
 #if FANCY_HAS_ROOM
  #include "RoomProcessor.h"
 #endif
@@ -554,6 +557,16 @@ TEST_CASE ("Chorus: an offline render matches playback", "[host][offline]")
     checkRenders<ChorusProcessor> ("Chorus", { { { "feedback", 40.0f }, { "age", 60.0f }, { "ducking", 50.0f } },
                                                join ({ alternate ("voices", 2.0f, 6.0f), alternate ("delay", 5.0f, 20.0f, 301),
                                                        alternate ("mode", 0.0f, 4.0f, 701) }), {} });
+}
+#endif
+
+#if FANCY_HAS_HARMONY
+TEST_CASE ("Harmony: an offline render matches playback", "[host][offline]")
+{
+    // Mode, Formant and Humanize change while the detector and the shifters run.
+    checkRenders<HarmonyProcessor> ("Harmony", { { { "vibrato", 40.0f }, { "sensitivity", 90.0f } },
+                                                 join ({ alternate ("mode", 0.0f, 2.0f), alternate ("formant", -3.0f, 4.0f, 301),
+                                                         alternate ("humanize", 0.0f, 80.0f, 701) }), {} });
 }
 #endif
 

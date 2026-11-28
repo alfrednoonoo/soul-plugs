@@ -46,6 +46,10 @@
  #include "ChorusEditor.h"
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyEditor.h"
+ #include "HarmonyProcessor.h"
+#endif
 #if FANCY_HAS_ROOM
  #include "RoomEditor.h"
  #include "RoomProcessor.h"
@@ -298,6 +302,13 @@ TEST_CASE ("TS: Listen to change is temporary (§0.3)", "[listen][ts]")
 TEST_CASE ("Chorus: Listen to wet is temporary (§0.3)", "[listen][chorus]")
 {
     checkListenSwitch<ChorusProcessor> ("listen", true);
+}
+#endif
+
+#if FANCY_HAS_HARMONY
+TEST_CASE ("Harmony: Listen to voices is temporary (§0.3)", "[listen][harmony]")
+{
+    checkListenSwitch<HarmonyProcessor> ("listen", true);
 }
 #endif
 

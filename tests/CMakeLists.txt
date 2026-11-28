@@ -79,6 +79,10 @@ if("FANCY_HAS_CHORUS=1" IN_LIST fancy_screen_defs)
     target_sources(fancy-tests PRIVATE ChorusTests.cpp)
 endif()
 
+if("FANCY_HAS_HARMONY=1" IN_LIST fancy_screen_defs)
+    target_sources(fancy-tests PRIVATE HarmonyTests.cpp)
+endif()
+
 if("FANCY_HAS_ROOM=1" IN_LIST fancy_screen_defs)
     target_sources(fancy-tests PRIVATE RoomTests.cpp RoomW1Tests.cpp RoomW2Tests.cpp RoomW3Tests.cpp LegacyRoomDsp.cpp LegacyRoomW1Dsp.cpp LegacyRoomW2Dsp.cpp)
 endif()

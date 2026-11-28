@@ -68,6 +68,9 @@
 #if FANCY_HAS_CHORUS
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyProcessor.h"
+#endif
 #if FANCY_HAS_ROOM
  #include "RoomProcessor.h"
 #endif
@@ -124,6 +127,9 @@ void forEachPlugin (Callback&& callback)
    #endif
    #if FANCY_HAS_CHORUS
     { ChorusProcessor p; callback (p); }
+   #endif
+   #if FANCY_HAS_HARMONY
+    { HarmonyProcessor p; callback (p); }
    #endif
    #if FANCY_HAS_ROOM
     { RoomProcessor p; callback (p); }
@@ -685,6 +691,9 @@ TEST_CASE ("A/B: a version 1 state loads with B as a copy of A, and renders bit-
        #endif
        #if FANCY_HAS_CHORUS
         FANCY_CHECK_FRESH (ChorusProcessor)
+       #endif
+       #if FANCY_HAS_HARMONY
+        FANCY_CHECK_FRESH (HarmonyProcessor)
        #endif
        #if FANCY_HAS_ROOM
         FANCY_CHECK_FRESH (RoomProcessor)

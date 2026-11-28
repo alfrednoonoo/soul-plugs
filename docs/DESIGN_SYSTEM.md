@@ -85,8 +85,9 @@ These hold in every plugin, so a new plugin keeps them:
 | Sature (new) | orange `#E77E23` (`accentOrange`) |
 | TS (Phase 4) | orange `#E77E23` (`accentOrange`), shared with Sature (user, 22 November 2026) |
 | Chorus (Phase 4) | pink `#E0559A` (`accentPink`), a new eighth accent (user, 22 November 2026) |
+| Harmony (Phase 5) | indigo `#6F6CF2` (`accentIndigo`), a new ninth accent (user, 27 November 2026); its voices in three shades: Soprano `#6F6CF2`, Alto `#9C9AF6`, Tenor `#C6C5FA` |
 
-The palette has eight accents (`accentYellow`, `accentOrange`, `accentRed`, `accentPurple`, `accentBlue`, `accentTeal`, `accentGreen`, and `accentPink` for Fancy Chorus). Orange and green were the last two of the first seven to be used; two plugins may share an accent when they're the same kind of effect (Verb and Room).
+The palette has nine accents (`accentYellow`, `accentOrange`, `accentRed`, `accentPurple`, `accentBlue`, `accentTeal`, `accentGreen`, `accentPink` for Fancy Chorus, and `accentIndigo` for Fancy Harmony). Orange and green were the last two of the first seven to be used; two plugins may share an accent when they're the same kind of effect (Verb and Room).
 
 ## 3. Header
 

@@ -87,6 +87,10 @@
  #include "ChorusEditor.h"
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyEditor.h"
+ #include "HarmonyProcessor.h"
+#endif
 #if FANCY_HAS_ROOM
  #include "RoomEditor.h"
  #include "RoomProcessor.h"
@@ -531,6 +535,9 @@ bool renderAllHostScales (const juce::File& outputDir)
    #if FANCY_HAS_CHORUS
     ok = renderHostScales<ChorusProcessor, ChorusEditor> ("chorus", outputDir, plain) && ok;
    #endif
+   #if FANCY_HAS_HARMONY
+    ok = renderHostScales<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir, plain) && ok;
+   #endif
    #if FANCY_HAS_ROOM
     ok = renderHostScales<RoomProcessor, RoomEditor> ("room", outputDir, plain) && ok;
    #endif
@@ -598,6 +605,9 @@ bool renderAllPopups (const juce::File& outputDir)
    #endif
    #if FANCY_HAS_CHORUS
     ok = renderPopups<ChorusProcessor, ChorusEditor> ("chorus", outputDir, plain) && ok;
+   #endif
+   #if FANCY_HAS_HARMONY
+    ok = renderPopups<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir, plain) && ok;
    #endif
    #if FANCY_HAS_ROOM
     ok = renderPopups<RoomProcessor, RoomEditor> ("room", outputDir, plain) && ok;
@@ -903,6 +913,10 @@ int main (int argc, char** argv)
    #if FANCY_HAS_CHORUS
     ok = renderPlugin<ChorusProcessor, ChorusEditor> ("chorus", outputDir) && ok;
     ok = renderListening<ChorusProcessor, ChorusEditor> ("chorus", outputDir) && ok;
+   #endif
+   #if FANCY_HAS_HARMONY
+    ok = renderPlugin<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir) && ok;
+    ok = renderListening<HarmonyProcessor, HarmonyEditor> ("harmony", outputDir) && ok;
    #endif
    #if FANCY_HAS_ROOM
     ok = renderPlugin<RoomProcessor, RoomEditor> ("room", outputDir) && ok;

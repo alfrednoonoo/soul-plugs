@@ -21,7 +21,7 @@ on:
         description: Plugin to build
         type: choice
         default: all
-        options: [all, kicker, exciter, comp, eq, verb, delay, multicomp, fir, gate, limit, ds, dsmini, sature, room, ts, chorus]
+        options: [all, kicker, exciter, comp, eq, verb, delay, multicomp, fir, gate, limit, ds, dsmini, sature, room, ts, chorus, harmony]
 
 concurrency:
   group: build-${{ github.ref }}

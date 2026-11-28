@@ -1,0 +1,47 @@
+#pragma once
+
+#include "HarmonyDsp.h"
+
+#include <fancy/plugin/FancyProcessor.h>
+
+class HarmonyProcessor final : public fancy::FancyProcessor
+{
+public:
+    HarmonyProcessor();
+
+    bool acceptsMidi() const override { return true; }   // MIDI mode (docs/harmony.md, decision 3A)
+
+    void prepareAudio (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    void reset() override;
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+
+    HarmonyDsp::Targets readTargets() const;
+    HarmonyDsp& getDsp() noexcept { return dsp; }
+
+    float read (const char* parameterId) const;
+
+    // The voices' parameter IDs, Soprano, Alto, Tenor.
+    static constexpr const char* voiceNames[HarmonyDsp::numVoices] { "Soprano", "Alto", "Tenor" };
+    static juce::String voiceId (int voice, const char* suffix);
+
+    // Interval labels: intervals in seven-note scales ("+3rd"), notes in pentatonic ones ("+2 notes").
+    static juce::String stepsText (int steps, int scale);
+    static juce::String noteName (int midiNote);         // "A3"
+    static juce::String pitchClassName (int pitchClass); // "A"
+
+    static constexpr float lowCutOffHz = 20.0f, lowCutMaxHz = 1000.0f;
+    static constexpr float highCutMinHz = 1000.0f, highCutOffHz = 20000.0f;
+    static constexpr float mixFloorDb = -60.0f;
+
+private:
+    bool isOn (const char* parameterId) const;
+    void updateLatency();
+
+    HarmonyDsp dsp;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonyProcessor)
+};

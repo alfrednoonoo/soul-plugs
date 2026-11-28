@@ -166,3 +166,17 @@ Before code, `docs/research/harmony-model.py` (detector, marks, shifter, note ch
 ## Build order
 
 Approval of this note, then the Python model and its pre-push check, then one push: `accentIndigo`, `plugins/harmony/` (detector and shifter in `fancy-core`'s `fancy::dsp` if they stay plugin-neutral), MIDI input and `aumf` in CI, the display, presets, tests, the CI screenshot against mockup 78; then manual and checklist, the CPU measurement and the REAPER check.
+
+## As built
+
+First build, 28 November 2026 (not yet green in CI, not yet checked in REAPER). `plugins/harmony/` (plugin code `FHar`, an AU music effect taking MIDI), `tests/HarmonyTests.cpp`, accent `accentIndigo`. Where the C++ differs from the model, and why:
+
+- **Streaming.** The model sees the whole signal; the plugin sees only the latency's worth of future. Each grain is placed as soon as its marks and input have arrived, or, at the latest, when its first output sample is due. Near the range's lowest note (a period above about 0.4 of the latency), a grain can fall due before the next mark or the far end of its input is known: it then reads only what has arrived, and takes the next mark from the last gap. The tests stay above that: 110 Hz and up at Mid.
+- **A run's first period.** The pitch at a sample interpolates between two hops; at a voiced run's edge one of them is unvoiced (0), and the model interpolates towards 0, which stretches the first period's search. The plugin uses the voiced hop's pitch there.
+- **Where the code lives.** The detector and shifter stay in `plugins/harmony/` (the note's build order allowed `fancy-core` if they stayed plugin-neutral; nothing else uses them yet).
+- **Range, Quality and Input** fade the output out over 10 ms, reset the analysis with the new sizes (and latency), and fade back in once the new latency's output is real, so nothing cuts in mid-waveform.
+- **Lag and Humanize's timing** are set on the 2 ms hop clock, so any block size renders the same (the shared offline-render test).
+- **Snap lead to scale** shifts the lead's left and right with the shared marks, whatever Input says, so the lead keeps its stereo. On a mono bus, Pan is ignored.
+- **MIDI mode:** a voice is active while it has a held note, voiced or not (the model left unvoiced hops active), so with no note held the breaths path is silent too.
+
+Tests 1 to 8 are in `tests/HarmonyTests.cpp`; test 9 runs from the shared tests (state, automation, bypass, offline render, pop-ups, presets, Listen, host harness with Lead voice range's latency change). Still to do after the first green run: the screenshot against mockup 78, the manual and REAPER checklist, the CPU measurement (decision 3A) and the REAPER check.

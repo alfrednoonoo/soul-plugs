@@ -79,6 +79,10 @@
  #include "ChorusEditor.h"
  #include "ChorusProcessor.h"
 #endif
+#if FANCY_HAS_HARMONY
+ #include "HarmonyEditor.h"
+ #include "HarmonyProcessor.h"
+#endif
 #if FANCY_HAS_ROOM
  #include "RoomEditor.h"
  #include "RoomProcessor.h"
@@ -584,6 +588,9 @@ TEST_CASE ("TS: every pop-up opens on the editor", "[popups]") { checkEveryPopup
 #endif
 #if FANCY_HAS_CHORUS
 TEST_CASE ("Chorus: every pop-up opens on the editor", "[popups]") { checkEveryPopup<ChorusProcessor, ChorusEditor> (plainPreview); }
+#endif
+#if FANCY_HAS_HARMONY
+TEST_CASE ("Harmony: every pop-up opens on the editor", "[popups]") { checkEveryPopup<HarmonyProcessor, HarmonyEditor> (plainPreview); }
 #endif
 #if FANCY_HAS_ROOM
 TEST_CASE ("Room: every pop-up opens on the editor", "[popups]") { checkEveryPopup<RoomProcessor, RoomEditor> (plainPreview); }

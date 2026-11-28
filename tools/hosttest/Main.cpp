@@ -426,6 +426,7 @@ const LatencySetting latencySettings[] {
     { "Soul Sature", "Oversampling", 0.0f, 0.67f },
     { "Soul TS", "Lookahead", 0.0f, 1.0f },
     { "Soul Verb", "Latency mode", 0.0f, 1.0f },
+    { "Soul Harmony", "Lead voice range", 0.0f, 1.0f },
 };
 
 void latencyNotices (const Loaded& plugin)
