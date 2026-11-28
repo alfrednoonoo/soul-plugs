@@ -273,7 +273,7 @@ Click the preset name in the header to open the preset browser. It works the sam
 - The star marks a favourite without loading the preset.
 - The ‹ › arrows on the preset name step to the previous or next preset without opening the browser.
 
-**The full manual**, with every control of all sixteen plugins, quick starts and a glossary, is [`docs/manual/Fancy-Plugs-Manual-1.7.2.pdf`](docs/manual/Fancy-Plugs-Manual-1.7.2.pdf). Each plugin also has a manual and a REAPER checklist in `docs/`. `docs/PROGRESS.md` has the full history, test results and measurements.
+**The full manual**, with every control of all sixteen plugins, quick starts and a glossary, is [`docs/manual/Soul-Plugs-Manual-1.7.3.pdf`](docs/manual/Soul-Plugs-Manual-1.7.3.pdf). Each plugin also has a manual and a REAPER checklist in `docs/`. `docs/PROGRESS.md` has the full history, test results and measurements.
 
 ## How builds work
 

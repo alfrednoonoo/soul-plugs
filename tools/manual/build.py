@@ -232,7 +232,7 @@ def build_html(page_numbers):
     # Shared chapters.
     for key, title, md_text, lede in [
         ("first-steps", "First steps", C.FIRST_STEPS, "What a plugin is, how to install these, and how to read their levels."),
-        ("the-window", "Every plugin's window", C.WINDOW, "The header, the gestures and the switches all fourteen plugins share."),
+        ("the-window", "Every plugin's window", C.WINDOW, f"The header, the gestures and the switches all {NUMBER_WORDS.get(len(ORDER), len(ORDER))} plugins share."),
     ]:
         sections = []
         body = markdown.markdown(md_text, extensions=["tables", "sane_lists"])
@@ -348,7 +348,7 @@ def build_html(page_numbers):
   <div class="cover-text">
     <div class="eyebrow">SOUL PLUGS · MANUAL</div>
     <h1>Soul Plugs</h1>
-    <p class="cover-sub">Fourteen effects, every control explained.</p>
+    <p class="cover-sub">{NUMBER_WORDS.get(len(ORDER), len(ORDER)).capitalize()} effects, every control explained.</p>
     <p class="cover-ver">Version {C.VERSION} · VST3 and Audio Unit · Windows and macOS</p>
   </div>
   <div class="cover-roster">{" ".join(accents)}</div>
