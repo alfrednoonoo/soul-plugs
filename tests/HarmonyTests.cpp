@@ -789,7 +789,31 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
     set (slowest, "range", 0.0f);
     const auto lowHighSnap = cpu (slowest);
 
+    // Where the time goes: the detector alone (every voice off), one voice, Quality High alone and
+    // Snap alone, each at otherwise default settings.
+    HarmonyProcessor detectorOnly;
+    set (detectorOnly, "sopOn", 0.0f);
+    set (detectorOnly, "altoOn", 0.0f);
+    set (detectorOnly, "tenOn", 0.0f);
+    const auto detector = cpu (detectorOnly);
+
+    HarmonyProcessor oneVoice;
+    set (oneVoice, "altoOn", 0.0f);
+    set (oneVoice, "tenOn", 0.0f);
+    const auto single = cpu (oneVoice);
+
+    HarmonyProcessor highOnly;
+    set (highOnly, "quality", 1.0f);
+    const auto high = cpu (highOnly);
+
+    HarmonyProcessor snapOnly;
+    set (snapOnly, "snapLead", 1.0f);
+    const auto snap = cpu (snapOnly);
+
     const auto ratio = [reference] (double value) { return reference > 0.0 ? value / reference : 0.0; };
+
+    std::printf ("harmony cpu parts (x Comp): voices off %.2f, one voice %.2f, three voices %.2f, Quality High %.2f, Snap %.2f\n",
+                 ratio (detector), ratio (single), ratio (plain), ratio (high), ratio (snap));
 
     std::printf ("harmony cpu (median of 5, 48 kHz, 128 samples, stereo, a sung A3): Fancy Comp default %.3f %%; "
                  "Harmony default %.3f %% (%.2f x Comp, target < 2 x); High + Snap %.3f %% (%.2f x Comp, target < 4 x); "

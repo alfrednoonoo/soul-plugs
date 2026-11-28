@@ -1192,16 +1192,27 @@ void HarmonyDsp::placeGrains (int index, long long outputTime) noexcept
             const auto gain = std::sqrt (timeFactor / ratio);
             const auto oldest = (double) (available - ringSize + 4);
 
-            for (auto k = std::max (first, outputTime); k <= lastSample; ++k)
+            // The Hann window's cos (pi u) by rotation: u steps by 1 / half each sample, so four
+            // trig calls per grain instead of one per sample (the error stays near 1e-13).
+            const auto start = std::max (first, outputTime);
+            const auto step = pi / half;
+            const auto cosStep = std::cos (step), sinStep = std::sin (step);
+            auto cosine = std::cos (pi * ((double) start - ts) / half);
+            auto sine = std::sin (pi * ((double) start - ts) / half);
+
+            for (auto k = start; k <= lastSample; ++k)
             {
                 const auto offset = (double) k - ts;
-                const auto u = offset / half;
                 const auto source = analysisMark + offset * timeFactor;
+                const auto w = gain * 0.5 * (1.0 + cosine);
+
+                const auto nextCosine = cosine * cosStep - sine * sinStep;
+                sine = sine * cosStep + cosine * sinStep;
+                cosine = nextCosine;
 
                 if (source < 0.0 || source >= (double) available || source < oldest)
                     continue;
 
-                const auto w = gain * 0.5 * (1.0 + std::cos (pi * u));
                 const auto slot = (size_t) (k & ringMask);
 
                 if (stereo)
@@ -1392,13 +1403,14 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         double wetSum[2] { 0.0, 0.0 };
         const auto writeSlot = (size_t) (lagWrite & lagMask);
+        const auto frameIndex = roundHalfEven ((double) outputTime / (double) hop);
+        const auto frameReady = outputTime >= 0 && frameKnown (frameIndex);
 
         for (int v = 0; v < numVoices; ++v)
         {
             const auto vi = (size_t) v;
             auto& shifter = shifters[vi];
-            const auto frameIndex = roundHalfEven ((double) outputTime / (double) hop);
-            const auto active = outputTime < 0 || ! frameKnown (frameIndex) ? activeEnvelope[vi] >= 0.5 : frames[(size_t) (frameIndex & frameMask)].active[vi];
+            const auto active = ! frameReady ? activeEnvelope[vi] >= 0.5 : frames[(size_t) (frameIndex & frameMask)].active[vi];
             activeEnvelope[vi] = active ? std::min (1.0, activeEnvelope[vi] + activeStep) : std::max (0.0, activeEnvelope[vi] - activeStep);
 
             const auto gain = levels[vi].next() * activeEnvelope[vi];
@@ -1445,10 +1457,17 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
             }
             else
             {
-                // Constant power.
-                const auto angle = (pan + 1.0) * pi / 4.0;
-                wetSum[0] += voice[0] * std::cos (angle);
-                wetSum[1] += voice[1] * std::sin (angle);
+                // Constant power, its gains worked out again only when Pan moves.
+                if (pan != panAt[vi])
+                {
+                    const auto angle = (pan + 1.0) * pi / 4.0;
+                    panLeft[vi] = std::cos (angle);
+                    panRight[vi] = std::sin (angle);
+                    panAt[vi] = pan;
+                }
+
+                wetSum[0] += voice[0] * panLeft[vi];
+                wetSum[1] += voice[1] * panRight[vi];
             }
         }
 

@@ -290,6 +290,7 @@ private:
     fancy::dsp::Smoother lowCutFreq, highCutFreq, lowCutBlend, highCutBlend;
     std::array<bool, numShifters> silent {};
     std::array<fancy::dsp::Smoother, numVoices> levels, pans, lags;
+    std::array<double, numVoices> panAt { 2.0, 2.0, 2.0 }, panLeft {}, panRight {};   // cos and sin, kept until Pan moves
     std::array<std::array<std::vector<float>, 2>, numVoices> lagLines;
     int lagSize = 1, lagMask = 0, lagWrite = 0;
 
