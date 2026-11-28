@@ -819,4 +819,50 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
                  "Harmony default %.3f %% (%.2f x Comp, target < 2 x); High + Snap %.3f %% (%.2f x Comp, target < 4 x); "
                  "Low range + High + Snap %.3f %% (%.2f x Comp)\n",
                  reference, plain, ratio (plain), highSnap, ratio (highSnap), lowHighSnap, ratio (lowHighSnap));
+
+    // The detector's input stage alone, inside HarmonyDsp: the decimation filter, then the filter
+    // and the NSDF frames, at Quality Normal and High (Mid range). The same five-run median.
+    const auto detectorCpu = [&sung] (bool highQuality, bool withFrames)
+    {
+        std::vector<double> runs;
+
+        for (int pass = 0; pass < 5; ++pass)
+        {
+            HarmonyDsp dsp;
+            HarmonyDsp::Targets t;
+            t.highQuality = highQuality;
+            dsp.setTargets (t);
+            dsp.prepare (rate);
+
+            std::vector<float> block ((size_t) measureBlock);
+            std::chrono::duration<double> spent {};
+            size_t read = 0;
+
+            for (int done = 0; done < (int) (seconds * rate); done += measureBlock)
+            {
+                for (auto& x : block)
+                {
+                    x = sung[read];
+                    read = (read + 1) % sung.size();
+                }
+
+                const auto start = std::chrono::steady_clock::now();
+                dsp.runDetectorOnly (block.data(), measureBlock, withFrames);
+                spent += std::chrono::steady_clock::now() - start;
+            }
+
+            runs.push_back (100.0 * spent.count() / seconds);
+        }
+
+        std::sort (runs.begin(), runs.end());
+        return runs[2];
+    };
+
+    const auto filterNormal = detectorCpu (false, false), framesNormal = detectorCpu (false, true);
+    const auto filterHigh = detectorCpu (true, false), framesHigh = detectorCpu (true, true);
+
+    std::printf ("harmony cpu detector (x Comp): Normal: decimation filter %.3f %% (%.2f x), filter + NSDF frames %.3f %% (%.2f x); "
+                 "High: input copy %.3f %% (%.2f x), copy + NSDF frames %.3f %% (%.2f x)\n",
+                 filterNormal, ratio (filterNormal), framesNormal, ratio (framesNormal),
+                 filterHigh, ratio (filterHigh), framesHigh, ratio (framesHigh));
 }

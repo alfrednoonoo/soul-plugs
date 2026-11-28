@@ -212,6 +212,7 @@ void HarmonyDsp::prepare (double sampleRate)
     decimated.assign ((size_t) ringSize, 0.0f);
     decimatedMask = ringMask;
     antiAlias.assign ((size_t) (32 * maxDecimation + 1), 0.0f);
+    filterScratch.assign ((size_t) (32 * maxDecimation + 1), 0.0f);
 
     for (auto& shifter : shifters)
         for (auto& channel : shifter.output)
@@ -230,6 +231,7 @@ void HarmonyDsp::prepare (double sampleRate)
         ffts[(size_t) order].prepare (order);
 
     fftReal.assign ((size_t) 1 << maxOrder, 0.0f);
+    fftLags.assign ((size_t) 1 << maxOrder, 0.0f);
     fftBins.assign (((size_t) 1 << (maxOrder - 1)) + 1, {});
     segment.assign ((size_t) maxWindow + 2, 0.0);
     nsdfValues.assign ((size_t) maxWindow + 2, 0.0);
@@ -290,6 +292,8 @@ void HarmonyDsp::configure() noexcept
 
     while ((1 << fftOrder) < window + lagCount)
         ++fftOrder;
+
+    std::fill (fftReal.begin(), fftReal.end(), 0.0f);   // computeFrame() writes only the window
 
     // The model's lowpass_fir(): a windowed sinc, cut-off 0.45 of the new Nyquist, Blackman window.
     std::fill (antiAlias.begin(), antiAlias.end(), 0.0f);
@@ -458,20 +462,69 @@ void HarmonyDsp::decimate() noexcept
         return;
     }
 
-    // y[k] = sum h[i] x[k d - 16 d + i]: centred, so it's ready 16 d samples later.
+    // y[k] = sum h[i] x[k d - 16 d + i]: centred, so it's ready 16 d samples later. h is symmetric,
+    // so each pair of taps either side of the centre shares a multiply. The input is read straight
+    // from the ring, or through filterScratch where it starts before 0 or wraps; the sum is the same
+    // either way. Four running sums, in float.
     const auto offset = 16LL * decimation;
-    const auto taps = 32 * decimation + 1;
+    const auto halfTaps = 16 * decimation;
+    const auto taps = 2 * halfTaps + 1;
+    const auto* h = antiAlias.data();
+    const auto* mono = input[2].data();
 
     while (decimatedCount * decimation + offset <= n)
     {
         const auto first = decimatedCount * decimation - offset;
-        double sum = 0.0;
+        const float* x;
 
-        for (int i = 0; i < taps; ++i)
-            sum += (double) antiAlias[(size_t) i] * (double) inputSample (2, first + i);
+        if (first >= 0 && (first & ringMask) + taps <= ringSize)
+        {
+            x = mono + (first & ringMask);
+        }
+        else
+        {
+            for (int i = 0; i < taps; ++i)
+                filterScratch[(size_t) i] = inputSample (2, first + i);
 
-        decimated[(size_t) (decimatedCount & decimatedMask)] = (float) sum;
+            x = filterScratch.data();
+        }
+
+        float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+        const auto* end = x + taps - 1;
+        auto i = 0;
+
+        for (; i + 4 <= halfTaps; i += 4)
+        {
+            s0 += h[i] * (x[i] + end[-i]);
+            s1 += h[i + 1] * (x[i + 1] + end[-i - 1]);
+            s2 += h[i + 2] * (x[i + 2] + end[-i - 2]);
+            s3 += h[i + 3] * (x[i + 3] + end[-i - 3]);
+        }
+
+        for (; i < halfTaps; ++i)
+            s0 += h[i] * (x[i] + end[-i]);
+
+        decimated[(size_t) (decimatedCount & decimatedMask)] = (s0 + s1) + (s2 + s3) + h[halfTaps] * x[halfTaps];
         ++decimatedCount;
+    }
+}
+
+void HarmonyDsp::runDetectorOnly (const float* mono, int numSamples, bool withFrames) noexcept
+{
+    if (! prepared)
+        return;
+
+    juce::ScopedNoDenormals noDenormals;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        writeInput (mono[i], mono[i]);
+        decimate();
+
+        if (withFrames)
+            computeFrames();
+
+        ++n;
     }
 }
 
@@ -505,38 +558,43 @@ void HarmonyDsp::computeFrame (long long h) noexcept
 
     double sumSquares = 0.0, mean = 0.0;
 
-    for (int j = 0; j < length; ++j)
+    // The window ends before decimatedCount (computeFrames()), so only its start can be out of range.
+    const auto before = (int) std::clamp (-first, 0LL, (long long) length);
+
+    for (int j = 0; j < before; ++j)
+        segment[(size_t) j] = 0.0;
+
+    for (int j = before; j < length; ++j)
     {
-        const auto index = first + j;
-        const auto value = (index < 0 || index >= decimatedCount) ? 0.0 : (double) decimated[(size_t) (index & decimatedMask)];
+        const auto value = (double) decimated[(size_t) ((first + j) & decimatedMask)];
         segment[(size_t) j] = value;
         sumSquares += value * value;
         mean += value;
     }
 
-    const auto rms = std::sqrt (sumSquares / (double) length);
-
-    if (20.0 * std::log10 (std::max (rms, 1.0e-12)) < levelGateDb)
+    // The level gate, levelGateDb on the window's RMS, as a mean square.
+    if (sumSquares < (double) length * std::pow (10.0, levelGateDb / 10.0))
         return;
 
+    // Remove the mean, and keep the running energy for the NSDF's m(tau) as it goes.
     mean /= (double) length;
-    double energy = 0.0;
+    prefix[0] = 0.0;
 
     for (int j = 0; j < length; ++j)
     {
-        segment[(size_t) j] -= mean;
-        energy += segment[(size_t) j] * segment[(size_t) j];
+        const auto value = segment[(size_t) j] - mean;
+        segment[(size_t) j] = value;
+        fftReal[(size_t) j] = (float) value;
+        prefix[(size_t) j + 1] = prefix[(size_t) j] + value * value;
     }
+
+    const auto energy = prefix[(size_t) length];
 
     if (energy <= 1.0e-20)
         return;
 
-    // The autocorrelation by FFT, normalised so its lag 0 is the energy.
+    // The autocorrelation by FFT, normalised so its lag 0 is the energy. fftReal is zero past the window.
     const auto size = 1 << fftOrder;
-
-    for (int i = 0; i < size; ++i)
-        fftReal[(size_t) i] = i < length ? (float) segment[(size_t) i] : 0.0f;
-
     auto& fft = ffts[(size_t) fftOrder];
     fft.forward (fftReal.data(), fftBins.data());
 
@@ -546,24 +604,19 @@ void HarmonyDsp::computeFrame (long long h) noexcept
         fftBins[(size_t) k] = { c.real() * c.real() + c.imag() * c.imag(), 0.0f };
     }
 
-    fft.inverse (fftBins.data(), fftReal.data());
+    fft.inverse (fftBins.data(), fftLags.data());
 
-    const auto zero = (double) fftReal[0];
+    const auto zero = (double) fftLags[0];
 
     if (std::abs (zero) <= 0.0)
         return;
 
     const auto scale = energy / zero;
 
-    prefix[0] = 0.0;
-
-    for (int i = 0; i < length; ++i)
-        prefix[(size_t) i + 1] = prefix[(size_t) i] + segment[(size_t) i] * segment[(size_t) i];
-
     for (int tau = 0; tau < lagCount; ++tau)
     {
         const auto m = prefix[(size_t) (length - tau)] + (prefix[(size_t) length] - prefix[(size_t) tau]);
-        nsdfValues[(size_t) tau] = m > 1.0e-12 ? 2.0 * (double) fftReal[(size_t) tau] * scale / m : 0.0;
+        nsdfValues[(size_t) tau] = m > 1.0e-12 ? 2.0 * (double) fftLags[(size_t) tau] * scale / m : 0.0;
     }
 
     // McLeod's peak choice: the first positive-lobe maximum above 0.9 x the highest one,

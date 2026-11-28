@@ -133,6 +133,10 @@ public:
     };
 
     long long getFramesDone() const noexcept { return framesDone; }
+
+    // For the CPU measurement: the detector's input stage alone on a mono signal, the decimation
+    // filter with or without the NSDF frames, nothing after them. Call after prepare().
+    void runDetectorOnly (const float* mono, int numSamples, bool withFrames) noexcept;
     const Frame& frameAt (long long hop) const noexcept { return frames[(size_t) (hop & frameMask)]; }
     int getHop() const noexcept { return hop; }
 
@@ -232,10 +236,11 @@ private:
     std::array<std::vector<float>, 3> input;   // left, right, mono sum
     std::vector<float> decimated;
     int decimatedMask = 0;
-    std::vector<float> antiAlias;
+    std::vector<float> antiAlias;           // symmetric, 32 d + 1 taps
+    std::vector<float> filterScratch;       // the taps' input where it starts before 0 or wraps the ring
 
     std::vector<fancy::dsp::RealFft> ffts;     // by order
-    std::vector<float> fftReal;
+    std::vector<float> fftReal, fftLags;    // fftReal's tail past the window stays zero
     std::vector<juce::dsp::Complex<float>> fftBins;
     std::vector<double> segment, nsdfValues, prefix;
 
