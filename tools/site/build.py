@@ -348,7 +348,7 @@ def band():
     return f'''<div class="wrap"><div class="band">
   <div>
     <h2>Download Soul Plugs {E(REL["version"])}</h2>
-    <p>All sixteen plugins, free to download and use. VST3 for Windows 10 and 11 (x64); VST3 and Audio Unit for macOS 11 or later, Intel and Apple silicon.</p>
+    <p>All seventeen plugins, free to download and use. VST3 for Windows 10 and 11 (x64); VST3 and Audio Unit for macOS 11 or later, Intel and Apple silicon.</p>
   </div>
   <div class="actions">
     <a class="btn btn-main" href="{w["url"]}">Windows <small>{E(REL["version"])} · {w["size_mb"]} MB zip</small></a>
@@ -426,8 +426,8 @@ def home():
   <div class="hero">
     <div>
       <h1>Free effects for the whole mix: dynamics, tone and space.</h1>
-      <p class="lede">Sixteen plugins for Windows and Mac that all work the same way. Learn one window and you know them all.</p>
-      <div class="actions"><a class="btn btn-main" href="{R}download/">Download {E(REL["version"])}</a><a class="link" href="#plugins">See all sixteen</a></div>
+      <p class="lede">Seventeen plugins for Windows and Mac that all work the same way. Learn one window and you know them all.</p>
+      <div class="actions"><a class="btn btn-main" href="{R}download/">Download {E(REL["version"])}</a><a class="link" href="#plugins">See all seventeen</a></div>
     </div>
     <figure>
       <span class="hero-shot">{img("comp", "Soul Comp, compressor", "(max-width: 1040px) 100vw, 620px", cls="window", lazy=False)}{demo("comp") or '<video class="demo" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>'}</span>
@@ -441,7 +441,7 @@ def home():
 {groups}</div>
 
 <section class="wrap shared">
-  <h2><a href="{R}guide/#the-window">One window, sixteen times</a></h2>
+  <h2><a href="{R}guide/#the-window">One window, seventeen times</a></h2>
   <p class="lede">Every plugin opens with the same strip and header, so what you learn in one works in the rest.</p>
   <div class="spots">
     {img("header", "The header of Soul Comp: preset name, New, Parameter, input and output count, undo, redo, A and B, Compare, the output knob and the ON switch", "(max-width: 1168px) 100vw, 1120px", cls="window", extra=' style="width: 100%"')}
@@ -616,7 +616,7 @@ def download():
     return f'''<div class="wrap">
   <div class="page-head"><div>
     <h1>Download</h1>
-    <p class="lede">All sixteen plugins, free to download and use, in one zip for Windows and one for Mac. Each zip has a <code>How to install.txt</code>. They’re open source under the <a href="{GH}/blob/main/LICENSE">GNU AGPL v3</a>, and the source is <a href="{GH}">on GitHub</a>.</p>
+    <p class="lede">All seventeen plugins, free to download and use, in one zip for Windows and one for Mac. Each zip has a <code>How to install.txt</code>. They’re open source under the <a href="{GH}/blob/main/LICENSE">GNU AGPL v3</a>, and the source is <a href="{GH}">on GitHub</a>.</p>
   </div></div>
   <div class="dl">
     <div id="windows">
@@ -659,7 +659,7 @@ def download():
   </section>
   <section>
     <h2>Next</h2>
-    <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all sixteen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. Projects saved with any earlier version load and sound exactly as before.</p>
+    <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all seventeen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. Projects saved with any earlier version load and sound exactly as before.</p>
   </section>
   <section>
     <h2>Updating from Fancy Plugs</h2>
@@ -688,13 +688,13 @@ def guide(manual_pages, n_pages, mb):
     return f'''<div class="wrap">
   <div class="page-head"><div>
     <h1>Guide</h1>
-    <p class="lede">Everything the sixteen plugins share, from installing them to the header every window has. Each plugin’s own controls are on its page, and every one of them is in the manual.</p>
+    <p class="lede">Everything the seventeen plugins share, from installing them to the header every window has. Each plugin’s own controls are on its page, and every one of them is in the manual.</p>
   </div></div>
   <div class="guide">
     <aside class="toc" aria-label="On this page"><p>On this page</p><nav>{nav}</nav></aside>
     <div class="prose">{h}
       <a class="manual-link" href="{R}manual.pdf"><svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true"><rect x="1" y="1" width="42" height="54" rx="4" fill="#141414" stroke="#434343" stroke-width="2"/><path d="M10 14h24M10 22h24M10 30h16" stroke="#8D8D8D" stroke-width="2.4" stroke-linecap="round"/></svg>
-        <div><b>The Soul Plugs manual</b><span>Version {E(MANUAL.VERSION)} · {n_pages} pages · PDF, {mb} MB. A quick start, every control of all sixteen plugins with its range and default, and a glossary.</span></div></a>
+        <div><b>The Soul Plugs manual</b><span>Version {E(MANUAL.VERSION)} · {n_pages} pages · PDF, {mb} MB. A quick start, every control of all seventeen plugins with its range and default, and a glossary.</span></div></a>
     </div>
   </div>
 </div>'''
@@ -743,7 +743,7 @@ def about():
     return f'''<div class="wrap">
   <div class="page-head"><div>
     <h1>About</h1>
-    <p class="lede">Sixteen original effects with one shared design, built for personal use and given away free. There are no accounts, licence keys, automatic updates or tracking, and this site sets no cookies.</p>
+    <p class="lede">Seventeen original effects with one shared design, built for personal use and given away free. There are no accounts, licence keys, automatic updates or tracking, and this site sets no cookies.</p>
   </div></div>
   <div class="about-grid">
     <section>
@@ -793,7 +793,7 @@ def main():
     og_default = og_image("fancy-plugs", "Soul Plugs", "Free effects for the whole mix: dynamics, tone and space.", "#00A985", "comp")
     # The strip and body need R, which render() sets first, so pages pass callables.
     render("", "Soul Plugs: free effects for the whole mix",
-           "Sixteen free VST3 and Audio Unit effects for Windows and Mac: compressors, EQs, reverbs, a delay, a chorus and more, all with the same window.",
+           "Seventeen free VST3 and Audio Unit effects for Windows and Mac: compressors, EQs, reverbs, a delay, a chorus, a harmonizer and more, all with the same window.",
            lambda: strip_html("Plugs", f'<span>Version {E(REL["version"])}</span>'), home, og=og_default)
     for g in GROUPS:
         og = og_image(g["slug"], g["name"], dict((x[0], x[1]) for x in MANUAL.PARTS)[g["name"]], "#00A985", PLUG[g["plugins"][0]]["views"][0]["image"])

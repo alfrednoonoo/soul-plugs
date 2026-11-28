@@ -8,8 +8,8 @@ PARTS = [
      ["Comp", "MultiComp", "Gate", "Limit", "DS", "DS-Mini", "TS"]),
     ("Tone", "Plugins that change the colour of a sound: which frequencies are loud, and what the sound is made of.",
      ["EQ", "FIR", "Exciter", "Sature", "Kicker"]),
-    ("Space and time", "Plugins that add echoes, rooms and movement around a sound.",
-     ["Delay", "Verb", "Room", "Chorus"]),
+    ("Space and time", "Plugins that add echoes, rooms, movement and extra voices around a sound.",
+     ["Delay", "Verb", "Room", "Chorus", "Harmony"]),
 ]
 
 # Accent: the plugin's own accent (docs/DESIGN_SYSTEM.md section 2). Plugins whose accent follows a
@@ -95,6 +95,11 @@ PLUGINS = {
                    quick=["Put Soul Chorus on a guitar, pad, synth or vocal.",
                           "Pick a **Mode**: Ensemble (the default) for shimmer, Classic for the familiar two-voice chorus, Dimension for steady width, Doubler for a second take, Flange for jet sweeps.",
                           "Set **Rate** and **Depth** for how fast and how far the voices move, **Voices** and **Width** for how many and how wide, and balance **Wet** against **Dry**."]),
+    "Harmony": dict(file="harmony", accent="#6F6CF2", kind="Vocal harmonizer",
+                    images=[("harmony", "Soul Harmony")],
+                    quick=["Put Soul Harmony on a dry, solo lead vocal.",
+                           "In **Scale** mode, set **Key** and **Scale** to the song's. The three voices sing a third above, a third below and a sixth below; turn each voice's **Interval** to change its part.",
+                           "Balance the voices with each card's **Level** and **Pan**, and the whole harmony with **Wet** against **Dry**. For natural backing, raise **Humanize**; for chords you play, choose **MIDI**."]),
 }
 
 # Screens: from the release build's screens-<sha> artifact, @2x. MORE goes under "More views".
@@ -153,6 +158,9 @@ MORE = {
              ("room-shimmer", "The EDIT drawer with Shimmer at 50 %, Octave up", "Shimmer (Phase 4)")],
     "TS": [("ts-edit", "The EDIT drawer", "EDIT drawer"), ("ts-listening", "Listen to change on", "Listen to change")],
     "Chorus": [("chorus-edit", "The EDIT drawer", "EDIT drawer"), ("chorus-listening", "Listen to wet on", "Listen to wet")],
+    "Harmony": [("harmony-midi", "MIDI mode: A3, C4 and E4 held, each card's first knob now Octave", "MIDI mode"),
+                ("harmony-fixed", "Fixed mode: each card's Interval in semitones; Key, Scale and Snap dimmed", "Fixed mode"),
+                ("harmony-edit", "The EDIT drawer", "EDIT drawer"), ("harmony-listening", "Listen to voices on", "Listen to voices")],
 }
 
 # The cover knob's lit arc: the suite's band colours, as on EQ's bands.
@@ -292,7 +300,7 @@ FIRST_STEPS = r"""
 
 A plugin is an effect that runs inside your recording software, which is called a **host** or **DAW** (digital audio workstation): REAPER, Logic Pro, Ableton Live, Cubase and so on. You put a plugin on a track, the track's sound goes through it, and you hear the result. Nothing is changed permanently: switch the plugin off and the track sounds as it did.
 
-Soul Plugs is a set of sixteen plugins that share one design, so once you know one, the others feel familiar.
+Soul Plugs is a set of seventeen plugins that share one design, so once you know one, the others feel familiar.
 
 ## Installing
 
@@ -755,3 +763,49 @@ for _plugin, _values in {
     },
 }.items():
     DESC.setdefault(_plugin, {}).update(_values)
+
+# Soul Harmony (Phase 5): every range and description written out, as its design note's table groups
+# the three voices in one row and puts units in a column of their own.
+RANGE.setdefault("Harmony", {}).update({
+    "Harmony from": "Scale, MIDI, Fixed", "Key": "C, C♯, D … B",
+    "Scale": "Major, Natural minor, Harmonic minor, Melodic minor, Dorian, Mixolydian, Major pentatonic, Minor pentatonic",
+    "Formant": "-12 to +12 st", "Humanize": "0–100 %", "Glide": "0–500 ms", "Vibrato": "0–100 %", "Sensitivity": "0–100 %",
+    "Breaths": "0–100 %", "Low cut": "Off, 20–1000 Hz", "High cut": "1–20 kHz, Off", "Keep formants": "off/on",
+    "Snap lead to scale": "off/on", "Lead voice range": "Low (from 60 Hz), Mid (from 80 Hz), High (from 150 Hz)",
+    "Input": "Mono sum, Stereo", "MIDI channel": "Any, 1–16", "Quality": "Normal, High", "Lag": "0–50 ms", "Vib. rate": "3–8 Hz",
+    "Wet": "-inf to +12 dB", "Dry": "-inf to +12 dB", "Output": "-24 to +12 dB", "Bypass": "off/on"})
+DESC.setdefault("Harmony", {}).update({
+    "Harmony from": "Where the voices' notes come from: the key and scale, MIDI notes held, or a fixed number of semitones.",
+    "Key": "The key Scale mode harmonises in. Dimmed in MIDI and Fixed modes.",
+    "Scale": "The scale Scale mode harmonises in. Dimmed in MIDI and Fixed modes.",
+    "Formant": "Moves the voices' vowel colour down (deeper, larger) or up (smaller, brighter) without changing their notes.",
+    "Humanize": "Lets each voice drift a little in timing and pitch on its own. 0 % is exact.",
+    "Glide": "How long each voice takes to slide to a new note. 0 jumps.",
+    "Vibrato": "Adds vibrato to the voices, up to ±50 cents, each out of step with the others. The singer's own is always kept.",
+    "Sensitivity": "How sure the detector must be before the voices sing: higher follows breathy and quiet notes, lower ignores more noise.",
+    "Breaths": "What the voices play where there's no note (breaths, s, t, f): silent at 0 %, the unshifted sound at the voice's Level at 100 %.",
+    "Low cut": "Takes lows out of the three voices together, 12 dB/oct. Off at the bottom.",
+    "High cut": "Takes highs out of the three voices together, 12 dB/oct. Off at the top.",
+    "Keep formants": "Keeps the voices' vowels where the singer's are. Off, they move with the pitch, as in a plain pitch shifter.",
+    "Snap lead to scale": "Gently corrects the lead's own tuning to the nearest scale note, keeping its vibrato. Scale mode only.",
+    "Lead voice range": "The lowest note the detector looks for, which sets the latency: Low 35 ms, Mid 27 ms, High 15 ms.",
+    "Input": "Mono sum shifts one voice and places it with Pan; Stereo shifts left and right, and Pan works as a balance.",
+    "MIDI channel": "The channel MIDI mode listens to.",
+    "Quality": "High tracks pitch more finely, at about twice the detector's CPU.",
+    "Lag": "How far behind the lead the voices come in: Soprano 0.8 ×, Alto 1 ×, Tenor 1.2 × this. Adds no latency.",
+    "Vib. rate": "The speed of the Vibrato knob's added vibrato.",
+    "Wet": "The three voices.",
+    "Dry": "The lead. Listen to voices mutes it while ticked.",
+})
+for _voice in ("Soprano", "Alto", "Tenor"):
+    RANGE["Harmony"].update({f"{_voice} on": "off/on", f"{_voice} interval (Scale)": "-14 to +14 steps",
+                             f"{_voice} interval (Fixed)": "-24 to +24 st", f"{_voice} octave (MIDI)": "-2 to +2",
+                             f"{_voice} level": "-inf, -60 to +6 dB", f"{_voice} pan": "100 L to 100 R"})
+    DESC["Harmony"].update({
+        f"{_voice} on": f"Turns the {_voice} voice on or off.",
+        f"{_voice} interval (Scale)": "In Scale mode, how many scale steps from the sung note the voice sings: +2 is a third up in a seven-note scale.",
+        f"{_voice} interval (Fixed)": "In Fixed mode, how many semitones from the sung note the voice sings.",
+        f"{_voice} octave (MIDI)": "In MIDI mode, how many octaves the voice moves its held note.",
+        f"{_voice} level": "The voice's level in the Wet mix.",
+        f"{_voice} pan": "Where the voice sits between left and right.",
+    })
