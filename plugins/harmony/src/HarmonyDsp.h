@@ -1,6 +1,6 @@
 #pragma once
 
-#include <fancy/dsp/ComplexFft.h>
+#include <fancy/dsp/RealFft.h>
 #include <fancy/dsp/Smoother.h>
 #include <fancy/dsp/Svf.h>
 
@@ -218,7 +218,7 @@ private:
     int hop = 96, latency = 1296, decimation = 2, window = 600, halfWindow = 300;
     double decimatedRate = 24000.0, tauMin = 22.9, tauMax = 315.0, hopMsActual = 2.0;
     int centreHops = 100;
-    int fftOrder = 11;
+    int fftOrder = 10, lagCount = 318;   // lags 0 to lagCount - 1 are all the peak search reads
     double maxGrainHalf = 4800.0;
 
     // Analysis clock.
@@ -234,8 +234,9 @@ private:
     int decimatedMask = 0;
     std::vector<float> antiAlias;
 
-    std::vector<fancy::dsp::ComplexFft> ffts;  // by order
-    std::vector<juce::dsp::Complex<float>> fftIn, fftOut;
+    std::vector<fancy::dsp::RealFft> ffts;     // by order
+    std::vector<float> fftReal;
+    std::vector<juce::dsp::Complex<float>> fftBins;
     std::vector<double> segment, nsdfValues, prefix;
 
     std::array<Frame, frameCapacity> frames {};

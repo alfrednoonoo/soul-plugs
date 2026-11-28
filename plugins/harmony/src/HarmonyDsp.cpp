@@ -229,8 +229,8 @@ void HarmonyDsp::prepare (double sampleRate)
     for (int order = 4; order <= maxOrder; ++order)
         ffts[(size_t) order].prepare (order);
 
-    fftIn.assign ((size_t) 1 << maxOrder, {});
-    fftOut.assign ((size_t) 1 << maxOrder, {});
+    fftReal.assign ((size_t) 1 << maxOrder, 0.0f);
+    fftBins.assign (((size_t) 1 << (maxOrder - 1)) + 1, {});
     segment.assign ((size_t) maxWindow + 2, 0.0);
     nsdfValues.assign ((size_t) maxWindow + 2, 0.0);
     prefix.assign ((size_t) maxWindow + 3, 0.0);
@@ -283,9 +283,12 @@ void HarmonyDsp::configure() noexcept
     tauMax = periodMax * searchMargin;
     centreHops = (int) roundHalfEven (centreMs / hopMsActual);
 
+    // The peak search reads lags up to tauMax + 3 only. A circular autocorrelation of size N has no
+    // wrap-around at lag tau while N >= window + tau + 1, so N covers window + lagCount, not 2 window.
+    lagCount = std::min (window, (int) tauMax + 3);
     fftOrder = 4;
 
-    while ((1 << fftOrder) < 2 * window)
+    while ((1 << fftOrder) < window + lagCount)
         ++fftOrder;
 
     // The model's lowpass_fir(): a windowed sinc, cut-off 0.45 of the new Nyquist, Blackman window.
@@ -532,20 +535,20 @@ void HarmonyDsp::computeFrame (long long h) noexcept
     const auto size = 1 << fftOrder;
 
     for (int i = 0; i < size; ++i)
-        fftIn[(size_t) i] = { i < length ? (float) segment[(size_t) i] : 0.0f, 0.0f };
+        fftReal[(size_t) i] = i < length ? (float) segment[(size_t) i] : 0.0f;
 
     auto& fft = ffts[(size_t) fftOrder];
-    fft.perform (fftIn.data(), fftOut.data(), false);
+    fft.forward (fftReal.data(), fftBins.data());
 
-    for (int i = 0; i < size; ++i)
+    for (int k = 0; k <= size / 2; ++k)
     {
-        const auto& c = fftOut[(size_t) i];
-        fftIn[(size_t) i] = { c.real() * c.real() + c.imag() * c.imag(), 0.0f };
+        const auto& c = fftBins[(size_t) k];
+        fftBins[(size_t) k] = { c.real() * c.real() + c.imag() * c.imag(), 0.0f };
     }
 
-    fft.perform (fftIn.data(), fftOut.data(), true);
+    fft.inverse (fftBins.data(), fftReal.data());
 
-    const auto zero = (double) fftOut[0].real();
+    const auto zero = (double) fftReal[0];
 
     if (std::abs (zero) <= 0.0)
         return;
@@ -557,10 +560,10 @@ void HarmonyDsp::computeFrame (long long h) noexcept
     for (int i = 0; i < length; ++i)
         prefix[(size_t) i + 1] = prefix[(size_t) i] + segment[(size_t) i] * segment[(size_t) i];
 
-    for (int tau = 0; tau < length; ++tau)
+    for (int tau = 0; tau < lagCount; ++tau)
     {
         const auto m = prefix[(size_t) (length - tau)] + (prefix[(size_t) length] - prefix[(size_t) tau]);
-        nsdfValues[(size_t) tau] = m > 1.0e-12 ? 2.0 * (double) fftOut[(size_t) tau].real() * scale / m : 0.0;
+        nsdfValues[(size_t) tau] = m > 1.0e-12 ? 2.0 * (double) fftReal[(size_t) tau] * scale / m : 0.0;
     }
 
     // McLeod's peak choice: the first positive-lobe maximum above 0.9 x the highest one,
@@ -568,10 +571,10 @@ void HarmonyDsp::computeFrame (long long h) noexcept
     const auto* d = nsdfValues.data();
     auto start = 0;
 
-    while (start < length && d[start] > 0.0)
+    while (start < lagCount && d[start] > 0.0)
         ++start;
 
-    if (start >= length)
+    if (start >= lagCount)
         return;
 
     const auto limit = std::min (length - 1, (int) tauMax + 2);

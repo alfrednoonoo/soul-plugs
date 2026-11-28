@@ -2,6 +2,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <fancy/dsp/ComplexFft.h>
+#include <fancy/dsp/RealFft.h>
 
 #include <algorithm>
 #include <chrono>
@@ -111,6 +112,72 @@ TEST_CASE ("ComplexFft: forward and inverse match a double-precision FFT at ever
         fft.perform (inPlace.data(), inPlace.data(), inverse);
         CHECK (inPlace == output);
     }
+}
+
+TEST_CASE ("RealFft: forward and inverse match a double-precision FFT, unscaled both ways", "[fft][harmony]")
+{
+    // Harmony's detector uses orders 4 to 15 (docs/harmony.md); 7 is the own engine's first half size.
+    const auto order = GENERATE (4, 5, 7, 10, 11, 12, 13, 15);
+    const auto size = 1 << order;
+
+    fancy::dsp::RealFft fft;
+    fft.prepare (order);
+    REQUIRE (fft.getSize() == size);
+
+    std::mt19937 random ((unsigned) order);
+    std::uniform_real_distribution<float> value (-1.0f, 1.0f);
+    std::vector<float> input ((size_t) size);
+
+    for (auto& x : input)
+        x = value (random);
+
+    std::vector<Complex> bins ((size_t) size / 2 + 1);
+    fft.forward (input.data(), bins.data());
+
+    std::vector<std::complex<double>> expected (input.begin(), input.end());
+    referenceFft (expected, false);
+
+    auto worst = 0.0, largest = 0.0;
+
+    for (int k = 0; k <= size / 2; ++k)
+    {
+        worst = std::max (worst, std::abs (std::complex<double> (bins[(size_t) k]) - expected[(size_t) k]));
+        largest = std::max (largest, std::abs (expected[(size_t) k]));
+    }
+
+    CAPTURE (order, worst, largest);
+    CHECK (worst < 1.0e-5 * largest);
+
+    // The inverse of the forward is size times the input.
+    std::vector<float> back ((size_t) size);
+    fft.inverse (bins.data(), back.data());
+    auto backWorst = 0.0;
+
+    for (int i = 0; i < size; ++i)
+        backWorst = std::max (backWorst, std::abs ((double) back[(size_t) i] / (double) size - (double) input[(size_t) i]));
+
+    CAPTURE (backWorst);
+    CHECK (backWorst < 1.0e-5);
+
+    // A power spectrum's inverse is the circular autocorrelation, as Harmony's NSDF reads it.
+    for (auto& b : bins)
+        b = { std::norm (b), 0.0f };
+
+    fft.inverse (bins.data(), back.data());
+    auto lagWorst = 0.0;
+
+    for (int tau = 0; tau < size; tau += std::max (1, size / 64))
+    {
+        auto r = 0.0;
+
+        for (int i = 0; i < size; ++i)
+            r += (double) input[(size_t) i] * (double) input[(size_t) ((i + tau) % size)];
+
+        lagWorst = std::max (lagWorst, std::abs ((double) back[(size_t) tau] / (double) size - r));
+    }
+
+    CAPTURE (lagWorst);
+    CHECK (lagWorst < 1.0e-4 * (double) size);
 }
 
 TEST_CASE ("complex fft cpu measurement", "[.measure]")
