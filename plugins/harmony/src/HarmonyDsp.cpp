@@ -195,6 +195,7 @@ HarmonyDsp::HarmonyDsp()
 void HarmonyDsp::prepare (double sampleRate)
 {
     rate = sampleRate;
+    (void) scaleSteps (0);   // builds the scale table here, never on the audio thread
 
     // The worst case: Low range, Quality High.
     const auto periodMax = rate / rangeFloorHz (lowRange) * searchMargin;

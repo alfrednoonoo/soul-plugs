@@ -529,7 +529,9 @@ TEST_CASE ("Harmony latency follows Lead voice range, and the Dry path lands on 
 TEST_CASE ("Harmony Fixed 0 matches the dry signal", "[harmony]")
 {
     const auto x = vowel (steadyTrack (150.0, 2.0));
-    const auto result = render (voiceOnly(), x);
+    auto t = voiceOnly();
+    t.semis = { 0, 0, 0 };   // Soprano's default is +4
+    const auto result = render (t, x);
     const auto y = result.aligned (result.voice());
 
     const auto from = (int) (0.25 * rate), to = (int) (1.75 * rate);

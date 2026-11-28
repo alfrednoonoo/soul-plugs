@@ -238,6 +238,18 @@ HarmonyProcessor::HarmonyProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
                       createLayout(), createPresets())
 {
+    for (int v = 0; v < HarmonyDsp::numVoices; ++v)
+    {
+        auto& apvts = getApvts();
+        auto& p = voiceParameters[(size_t) v];
+        p.on = apvts.getRawParameterValue (voiceId (v, "On"));
+        p.steps = apvts.getRawParameterValue (voiceId (v, "Steps"));
+        p.semis = apvts.getRawParameterValue (voiceId (v, "Semis"));
+        p.octave = apvts.getRawParameterValue (voiceId (v, "Oct"));
+        p.level = apvts.getRawParameterValue (voiceId (v, "Level"));
+        p.pan = apvts.getRawParameterValue (voiceId (v, "Pan"));
+        jassert (p.on != nullptr && p.steps != nullptr && p.semis != nullptr && p.octave != nullptr && p.level != nullptr && p.pan != nullptr);
+    }
 }
 
 float HarmonyProcessor::read (const char* parameterId) const
@@ -264,12 +276,13 @@ HarmonyDsp::Targets HarmonyProcessor::readTargets() const
     for (int v = 0; v < HarmonyDsp::numVoices; ++v)
     {
         const auto vi = (size_t) v;
-        targets.on[vi] = isOn (voiceId (v, "On").toRawUTF8());
-        targets.steps[vi] = juce::roundToInt (read (voiceId (v, "Steps").toRawUTF8()));
-        targets.semis[vi] = juce::roundToInt (read (voiceId (v, "Semis").toRawUTF8()));
-        targets.octaves[vi] = juce::roundToInt (read (voiceId (v, "Oct").toRawUTF8()));
-        targets.levels[vi] = fancy::levelToGain (read (voiceId (v, "Level").toRawUTF8()), -60.0f);
-        targets.pans[vi] = (double) read (voiceId (v, "Pan").toRawUTF8()) * 0.01;
+        const auto& p = voiceParameters[vi];
+        targets.on[vi] = p.on->load (std::memory_order_relaxed) >= 0.5f;
+        targets.steps[vi] = juce::roundToInt (p.steps->load (std::memory_order_relaxed));
+        targets.semis[vi] = juce::roundToInt (p.semis->load (std::memory_order_relaxed));
+        targets.octaves[vi] = juce::roundToInt (p.octave->load (std::memory_order_relaxed));
+        targets.levels[vi] = fancy::levelToGain (p.level->load (std::memory_order_relaxed), -60.0f);
+        targets.pans[vi] = (double) p.pan->load (std::memory_order_relaxed) * 0.01;
     }
 
     targets.formant = (double) read ("formant");

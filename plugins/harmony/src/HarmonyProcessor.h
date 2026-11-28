@@ -4,6 +4,9 @@
 
 #include <fancy/plugin/FancyProcessor.h>
 
+#include <array>
+#include <atomic>
+
 class HarmonyProcessor final : public fancy::FancyProcessor
 {
 public:
@@ -40,6 +43,10 @@ public:
 private:
     bool isOn (const char* parameterId) const;
     void updateLatency();
+
+    // The voices' parameters, looked up once: building their IDs per block would allocate.
+    struct VoiceParameters { std::atomic<float>* on {}, * steps {}, * semis {}, * octave {}, * level {}, * pan {}; };
+    std::array<VoiceParameters, HarmonyDsp::numVoices> voiceParameters;
 
     HarmonyDsp dsp;
 
