@@ -4006,5 +4006,335 @@
    "unit": "VST3 soft bypass",
    "desc": null
   }
+ ],
+ "Harmony": [
+  {
+   "name": "Harmony from",
+   "default": "Scale",
+   "repeat": false,
+   "range": "Scale, MIDI, Fixed",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Key",
+   "default": "C",
+   "repeat": false,
+   "range": "C, C♯, D … B",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Scale",
+   "default": "Major",
+   "repeat": false,
+   "range": "Major, Natural minor, Harmonic minor, Melodic minor, Dorian, Mixolydian, Major pentatonic, Minor pentatonic",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Soprano on",
+   "default": "On",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto on",
+   "default": "On",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor on",
+   "default": "On",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Soprano interval (Scale)",
+   "default": "+2 steps",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto interval (Scale)",
+   "default": "−2 steps",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor interval (Scale)",
+   "default": "−5 steps",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Soprano interval (Fixed)",
+   "default": "+4 st",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto interval (Fixed)",
+   "default": "−3 st",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor interval (Fixed)",
+   "default": "−8 st",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Soprano octave (MIDI)",
+   "default": "0",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto octave (MIDI)",
+   "default": "0",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor octave (MIDI)",
+   "default": "0",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Soprano level",
+   "default": "-6.0 dB",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto level",
+   "default": "-6.0 dB",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor level",
+   "default": "-8.0 dB",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Soprano pan",
+   "default": "40 R",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Alto pan",
+   "default": "40 L",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Tenor pan",
+   "default": "C",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Formant",
+   "default": "0.0 st",
+   "repeat": false,
+   "range": "−12 to +12",
+   "unit": "semitones, linear",
+   "desc": null
+  },
+  {
+   "name": "Humanize",
+   "default": "30 %",
+   "repeat": false,
+   "range": "0 to 100",
+   "unit": "%",
+   "desc": null
+  },
+  {
+   "name": "Glide",
+   "default": "40 ms",
+   "repeat": false,
+   "range": "0 to 500",
+   "unit": "ms, log above 0",
+   "desc": null
+  },
+  {
+   "name": "Vibrato",
+   "default": "0 %",
+   "repeat": false,
+   "range": "0 to 100",
+   "unit": "%",
+   "desc": null
+  },
+  {
+   "name": "Sensitivity",
+   "default": "50 %",
+   "repeat": false,
+   "range": "0 to 100",
+   "unit": "%",
+   "desc": null
+  },
+  {
+   "name": "Breaths",
+   "default": "60 %",
+   "repeat": false,
+   "range": "0 to 100",
+   "unit": "%",
+   "desc": null
+  },
+  {
+   "name": "Low cut",
+   "default": "120 Hz",
+   "repeat": false,
+   "range": "Off, 20 to 1000",
+   "unit": "Hz, log",
+   "desc": null
+  },
+  {
+   "name": "High cut",
+   "default": "12 kHz",
+   "repeat": false,
+   "range": "1 k to 20 k, Off",
+   "unit": "Hz, log",
+   "desc": null
+  },
+  {
+   "name": "Keep formants",
+   "default": "On",
+   "repeat": false,
+   "range": "off, on",
+   "unit": "toggle",
+   "desc": null
+  },
+  {
+   "name": "Snap lead to scale",
+   "default": "Off",
+   "repeat": false,
+   "range": "off, on",
+   "unit": "toggle",
+   "desc": null
+  },
+  {
+   "name": "Lead voice range",
+   "default": "Mid (from 80 Hz)",
+   "repeat": false,
+   "range": "Low, Mid, High",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Input",
+   "default": "Mono sum",
+   "repeat": false,
+   "range": "Mono sum, Stereo",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "MIDI channel",
+   "default": "Any",
+   "repeat": false,
+   "range": "Any, 1 to 16",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Quality",
+   "default": "Normal",
+   "repeat": false,
+   "range": "Normal, High",
+   "unit": "choice",
+   "desc": null
+  },
+  {
+   "name": "Lag",
+   "default": "15 ms",
+   "repeat": false,
+   "range": "0 to 50",
+   "unit": "ms",
+   "desc": null
+  },
+  {
+   "name": "Vib. rate",
+   "default": "5.5 Hz",
+   "repeat": false,
+   "range": "3 to 8",
+   "unit": "Hz",
+   "desc": null
+  },
+  {
+   "name": "Wet",
+   "default": "-3.0 dB",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Dry",
+   "default": "0.0 dB",
+   "repeat": false,
+   "range": null,
+   "unit": "",
+   "desc": null
+  },
+  {
+   "name": "Output",
+   "default": "0.0 dB",
+   "repeat": false,
+   "range": "−24 to +12",
+   "unit": "dB",
+   "desc": null
+  },
+  {
+   "name": "Bypass",
+   "default": "Off",
+   "repeat": false,
+   "range": "",
+   "unit": "VST3 soft bypass",
+   "desc": null
+  }
  ]
 }

@@ -428,9 +428,9 @@ def finish(pdf, pages):
             c.setFont("Inter-SemiBold", 7)
             c.setFillColor(HexColor(SECONDARY))
             x = 51
-            c.drawString(x, float(h) - 13, "F A N C Y")
+            c.drawString(x, float(h) - 13, "S O U L")
             c.setFillColor(HexColor(colour))
-            c.drawString(x + pdfmetrics.stringWidth("F A N C Y", "Inter-SemiBold", 7) + 6, float(h) - 13, " ".join(name))
+            c.drawString(x + pdfmetrics.stringWidth("S O U L", "Inter-SemiBold", 7) + 6, float(h) - 13, " ".join(name))
             c.setFillColor(HexColor(SECONDARY))
             c.setFont("Inter", 7.5)
             c.drawRightString(float(w) - 51, 26, str(i))
