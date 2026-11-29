@@ -41,8 +41,9 @@ MANUAL = load(os.path.join(REPO, "tools/manual/content.py"))
 assert [p[0] for p in MANUAL.PARTS] == [g["name"] for g in GROUPS], "groups differ from the manual's PARTS"
 
 # Purple fails 4.5:1 as small text on #141414, so small text on purple pages uses a lighter purple
-# (the user's choice, 16 November 2026). Shapes keep the plugin's own colour.
-TEXT_ACCENT = {"#9A59B5": "#A970C2"}
+# (the user's choice, 16 November 2026). Shapes keep the plugin's own colour. Harmony's indigo is
+# 4.48:1, so it gets the same treatment, lightened to about purple's margin (5.1:1).
+TEXT_ACCENT = {"#9A59B5": "#A970C2", "#6F6CF2": "#7B78F4"}
 
 
 # --- Contrast: every text colour pair the CSS uses, checked on each build ------------------------

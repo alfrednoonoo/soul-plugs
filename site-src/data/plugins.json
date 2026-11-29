@@ -5331,92 +5331,92 @@
           "alt": "Soul Harmony’s main view",
           "points": [
             [
-              24.3,
+              36.8,
               17.6,
               "Harmony from",
               "Scale takes the voices' notes from the key and scale, MIDI from the notes you hold, Fixed from set intervals in semitones."
             ],
             [
-              45.4,
+              50.3,
               17.6,
               "Key",
               "The song's key, for Scale mode. Dimmed in MIDI and Fixed modes."
             ],
             [
-              60.5,
+              71.7,
               17.6,
               "Scale",
               "Major, the three minors, Dorian, Mixolydian or a pentatonic, for Scale mode."
             ],
             [
-              43.4,
+              31.7,
               34.9,
               "Piano roll",
               "The last 4 s: the sung pitch in grey and each voice in its own shade, over the key's notes."
             ],
             [
-              73.7,
+              61.2,
               23.5,
               "Notes now",
               "The note being sung, how many cents it's off, and each voice's note."
             ],
             [
-              3.9,
-              49.2,
+              15.9,
+              49.3,
               "Voice on",
               "Turns Soprano, Alto or Tenor on or off."
             ],
             [
-              6.1,
-              59.8,
+              2.6,
+              55.8,
               "Interval",
               "How far the voice is from the sung note: scale steps in Scale mode, semitones in Fixed. In MIDI mode it's Octave."
             ],
             [
-              14.7,
-              59.8,
+              11.2,
+              55.8,
               "Level",
               "The voice's level in the Wet mix."
             ],
             [
-              23.4,
-              59.8,
+              19.7,
+              55.8,
               "Pan",
               "Where the voice sits between left and right."
             ],
             [
-              5.8,
-              82.6,
+              2.2,
+              78.4,
               "Formant",
               "Moves the voices' vowel colour down (deeper) or up (brighter) without changing their notes."
             ],
             [
-              13.6,
-              82.6,
+              9.9,
+              78.4,
               "Humanize",
               "Lets each voice drift a little in timing and pitch, as real singers do."
             ],
             [
-              21.7,
-              82.6,
+              18.0,
+              78.4,
               "Glide",
               "How long each voice takes to slide to a new note."
             ],
             [
-              29.7,
-              82.6,
+              26.1,
+              78.4,
               "Vibrato",
               "Adds vibrato to the voices; the singer's own is always kept."
             ],
             [
-              39.7,
-              82.6,
+              36.1,
+              78.4,
               "Sensitivity",
               "How sure the detector must be before the voices sing."
             ],
             [
-              49.7,
-              82.6,
+              46.1,
+              78.4,
               "Breaths",
               "What the voices play in breaths and on s, t and f: nothing, up to the unshifted sound."
             ],
@@ -5427,25 +5427,25 @@
               "Filter the three voices together; the lead isn't filtered."
             ],
             [
-              8.4,
+              17.4,
               96.0,
               "Keep formants",
               "Keeps the voices' vowels where the singer's are. Off, they move with the pitch."
             ],
             [
-              28.3,
+              37.2,
               96.0,
               "Snap lead to scale",
               "Gently tunes the lead to the scale, keeping its vibrato. Scale mode only."
             ],
             [
-              47.1,
+              56.6,
               96.0,
               "Listen to voices",
               "Hear the voices without the lead. It turns off when you close the window."
             ],
             [
-              80.5,
+              76.0,
               96.0,
               "EDIT",
               "Opens the drawer: range, input, MIDI channel, quality, lag, vibrato rate and output."
@@ -5465,14 +5465,14 @@
           "alt": "Soul Harmony in MIDI mode, with A3, C4 and E4 held",
           "points": [
             [
-              24.3,
+              36.8,
               17.6,
               "MIDI",
               "The voices sing the notes you hold, lowest to Tenor, highest to Soprano."
             ],
             [
-              6.1,
-              59.8,
+              2.6,
+              55.8,
               "Octave",
               "In MIDI mode each card's first knob moves its voice's note by whole octaves."
             ],
@@ -5483,7 +5483,7 @@
               "The notes the voices have now. With none held, the voices fade out."
             ],
             [
-              55.3,
+              50.3,
               17.6,
               "Key, Scale and Snap",
               "Dimmed: MIDI mode doesn't use them."
@@ -5497,19 +5497,19 @@
           "alt": "Soul Harmony in Fixed mode",
           "points": [
             [
-              31.6,
+              36.8,
               17.6,
               "Fixed",
               "Each voice keeps a set distance from the singer, whatever note is sung."
             ],
             [
-              6.1,
-              59.8,
+              2.6,
+              55.8,
               "Interval",
               "In semitones, -24 to +24: +12 is an octave, +7 a fifth, 0 a double."
             ],
             [
-              55.3,
+              50.3,
               17.6,
               "Key, Scale and Snap",
               "Dimmed: Fixed mode doesn't use them."
@@ -5523,49 +5523,49 @@
           "alt": "Soul Harmony’s EDIT drawer",
           "points": [
             [
-              34.9,
+              47.4,
               33.2,
               "Lead voice range",
               "The lowest note looked for, which sets the latency: Low 35 ms, Mid 27 ms, High 15 ms."
             ],
             [
-              34.9,
+              47.4,
               40.2,
               "Input",
               "Mono sum, or Stereo to keep a stereo vocal's image, with Pan as a balance."
             ],
             [
-              34.9,
+              47.4,
               47.2,
               "MIDI channel",
               "Any, or the one channel MIDI mode listens to."
             ],
             [
-              34.9,
+              47.4,
               54.1,
               "Quality",
               "High tracks pitch more finely, at about twice the detector's CPU."
             ],
             [
-              57.6,
-              39.1,
+              54.0,
+              35.0,
               "Lag",
               "How far behind the lead the voices come in, a little more for each lower voice."
             ],
             [
-              68.2,
-              39.1,
+              64.5,
+              35.0,
               "Vib. rate",
               "The speed of the Vibrato knob's added vibrato."
             ],
             [
-              78.7,
-              39.1,
+              75.1,
+              35.0,
               "Output",
               "The output level, the same as the header's knob."
             ],
             [
-              80.1,
+              74.7,
               25.1,
               "Done",
               "Close the drawer."
@@ -5579,13 +5579,13 @@
           "alt": "Soul Harmony with Listen to voices on",
           "points": [
             [
-              20.4,
+              26.0,
               1.7,
               "LISTENING",
               "Shown in the title strip while Listen to voices is on."
             ],
             [
-              41.1,
+              56.6,
               96.0,
               "Listen to voices",
               "Hear only the voices. It turns off when you close the window, and is never saved."
