@@ -1,24 +1,24 @@
 {
   "_note": "Update at each release (docs/PROGRESS.md, release recipe). Newer What's new entries are read from README.md; this file holds the downloads and the releases before 1.3.0.",
-  "version": "1.7.3",
-  "date": "2026-11-28",
+  "version": "1.7.4",
+  "date": "2026-11-29",
   "windows": {
-    "file": "SoulPlugs-1.7.3-win64.zip",
-    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.3/SoulPlugs-1.7.3-win64.zip",
-    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.3",
-    "size_mb": 51
+    "file": "SoulPlugs-1.7.4-win64.zip",
+    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.4/SoulPlugs-1.7.4-win64.zip",
+    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.4",
+    "size_mb": 54
   },
   "mac": {
     "beta": false,
-    "version": "1.7.3",
-    "date": "2026-11-28",
-    "file": "SoulPlugs-1.7.3-macos.zip",
-    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.3/SoulPlugs-1.7.3-macos.zip",
-    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.3",
-    "size_mb": 188
+    "version": "1.7.4",
+    "date": "2026-11-29",
+    "file": "SoulPlugs-1.7.4-macos.zip",
+    "url": "https://github.com/alfrednoonoo/soul-plugs/releases/download/v1.7.4/SoulPlugs-1.7.4-macos.zip",
+    "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.4",
+    "size_mb": 197
   },
-  "tests": {"count": 835, "run": "46089746674", "commit": "9b1363c"},
-  "dates": {"1.7.3": "2026-11-28", "1.7.2": "2026-11-27", "1.7.1": "2026-11-25", "1.7.0": "2026-11-22", "1.6.0": "2026-11-15", "1.5.0": "2026-11-15", "1.4.0": "2026-11-14", "1.3.0": "2026-11-13"},
+  "tests": {"count": 853, "run": "46234531998", "commit": "98d877f"},
+  "dates": {"1.7.4": "2026-11-29", "1.7.3": "2026-11-28", "1.7.2": "2026-11-27", "1.7.1": "2026-11-25", "1.7.0": "2026-11-22", "1.6.0": "2026-11-15", "1.5.0": "2026-11-15", "1.4.0": "2026-11-14", "1.3.0": "2026-11-13"},
   "older": [
     {"version": "1.2.0", "date": "2026-11-09", "items": [
       "**Soul Gate**, a gate, ducker and trigger.",

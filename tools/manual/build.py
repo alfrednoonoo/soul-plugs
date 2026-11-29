@@ -73,7 +73,7 @@ def clean_manual(md_text, plugin):
             out.append(line)
     text = "\n".join(out)
     # Developer references don't belong in a user manual.
-    text = re.sub(r"\s*Design: `docs/[^`]+`\.", "", text)
+    text = re.sub(r"\s*Design(?: note)?: `docs/[^`]+`\.", "", text)
     text = re.sub(r"\s*\((?:see |in )?`docs/[^`]+`[^)]*\)", "", text)
     text = re.sub(r"`docs/[^`]+`", "the design notes", text)
     return text

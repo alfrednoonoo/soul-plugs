@@ -4,7 +4,7 @@
 
 ## What this is
 
-Sixteen original effects with a shared UI library, for personal use: VST3 on Windows 10/11 x64, and VST3 and AU on macOS 11 and later (`docs/mac.md`). Five came in Phase 1, three in Phase 2, Fancy Gate in Phase 2.0.1, five in Phase 3 (Limit, DS, DS-Mini, Sature, Room) and two in Phase 4 (TS, Chorus). No installers beyond the Mac zip's install script, no paid signing (Mac builds are ad-hoc signed), no licensing, updates or telemetry. Never copy or reference Cockos binaries or source. Bundle IDs are `com.fancyplugs.*`.
+Seventeen original effects with a shared UI library, for personal use: VST3 on Windows 10/11 x64, and VST3 and AU on macOS 11 and later (`docs/mac.md`). Five came in Phase 1, three in Phase 2, Fancy Gate in Phase 2.0.1, five in Phase 3 (Limit, DS, DS-Mini, Sature, Room), two in Phase 4 (TS, Chorus) and one in Phase 5 (Harmony). No installers beyond the Mac zip's install script, no paid signing (Mac builds are ad-hoc signed), no licensing, updates or telemetry. Never copy or reference Cockos binaries or source. Bundle IDs are `com.fancyplugs.*`.
 
 ## Names: Soul on screen, Fancy inside
 
@@ -14,7 +14,7 @@ The repo is `alfrednoonoo/soul-plugs` (user, 27 November 2026), a full copy of `
 
 ## Build order
 
-Done: Phase 1 (Kicker, Exciter, Comp, EQ, Verb), Phase 2 (Delay, MultiComp, FIR), Phase 2.0.1 (Gate), Phase 2.1 (S, H, W, D, U, A) and, from Phase 3, the benchmark host, the preset browser, the design rules and the new plugins (Fancy Limit, Fancy DS, Fancy DS-Mini, Fancy Sature, Kicker's Sub mode, Fancy Room), the Mac build, and from Phase 4 Wave 1, Wave 2 items 1 to 10, Fancy TS and Fancy Chorus (all released as v1.7.0). Wave 2 items 11 to 46 and Kicker's Duck are released as v1.7.1, and Wave 3 as v1.7.2. Now: Phase 5, Fancy Harmony. `docs/PROGRESS.md` lists the releases and the next item.
+Done: Phase 1 (Kicker, Exciter, Comp, EQ, Verb), Phase 2 (Delay, MultiComp, FIR), Phase 2.0.1 (Gate), Phase 2.1 (S, H, W, D, U, A) and, from Phase 3, the benchmark host, the preset browser, the design rules and the new plugins (Fancy Limit, Fancy DS, Fancy DS-Mini, Fancy Sature, Kicker's Sub mode, Fancy Room), the Mac build, and from Phase 4 Wave 1, Wave 2 items 1 to 10, Fancy TS and Fancy Chorus (all released as v1.7.0). Wave 2 items 11 to 46 and Kicker's Duck are released as v1.7.1, and Wave 3 as v1.7.2. Phase 5, Fancy Harmony, is released as v1.7.4. Next: to be chosen with the user. `docs/PROGRESS.md` lists the releases and the next item.
 
 Phase 3 (`docs/BUILD_PROMPT_PHASE3.md`) is finished. Phase 4 is `docs/enhancements.md` (user, 17 November 2026), in the order and release plan written there. Phase 5 is Fancy Harmony (user). Each item gets its design note approved before any code; a new plugin also goes through Q5's design rules (`docs/DESIGN_SYSTEM.md`) and an HTML mockup first. A listen or preview switch is temporary, never a parameter (`FancyProcessor::setListening`, `ListenCheckbox`), per §0.3 of `docs/BUILD_PROMPT_PHASE3_NEW_PLUGINS.md`.
 
