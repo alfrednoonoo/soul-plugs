@@ -334,8 +334,10 @@ HarmonyEditor::HarmonyEditor (HarmonyProcessor& processor)
     keyDropdown.setTooltip ("The song's key, for Scale mode's intervals and Snap lead to scale.");
     scaleDropdown.setTooltip ("The scale the voices keep to in Scale mode.");
 
+    // From just after the Scale dropdown, so the caption never runs onto its chevron (as "MIDI: …"
+    // did, right-aligned in a 150 px box). The lit MIDI segment already names the mode.
     setUpLabel (midiCaption, {}, juce::Justification::centredRight);
-    midiCaption.setBounds (contentRight - 150, rowY, 150, rowHeight);
+    midiCaption.setBounds (scaleDropdown.getRight() + 8, rowY, contentRight - scaleDropdown.getRight() - 8, rowHeight);
 
     roll.setBounds (leftX, displayY, contentRight - leftX, displayHeight);
 
@@ -508,7 +510,7 @@ void HarmonyEditor::updateLocks()
             if (held[(size_t) i] >= 0 && (i == 0 || held[(size_t) i] != held[(size_t) i - 1]))
                 names.add (HarmonyProcessor::noteName (held[(size_t) i]));
 
-        midiCaption.setText (names.isEmpty() ? juce::String ("MIDI: no note held") : "MIDI: " + names.joinIntoString (" ") + " held",
+        midiCaption.setText (names.isEmpty() ? juce::String ("no note held") : names.joinIntoString (" ") + " held",
                              juce::dontSendNotification);
         midiCaption.setVisible (true);
     }

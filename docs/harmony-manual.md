@@ -23,7 +23,7 @@ It is made for one voice singing one note at a time. On chords, a full mix or no
 
 Choose **MIDI** and play or draw notes on the same track as the vocal (in REAPER, a MIDI item on the vocal's track, or a send from a MIDI track). The voices take the held notes from the lowest: one held note goes to all three voices; two go to Tenor (the lower) and to Alto and Soprano (the upper); with three or more, Tenor, Alto and Soprano take the three highest, lowest first. Each voice sings its note moved by its **Octave**, with the singer's vibrato. With no note held the voices fade out. **MIDI channel** in the drawer limits it to one channel. Without MIDI, Scale and Fixed modes work as normal.
 
-In MIDI mode each card's first knob is **Octave** (−2 to +2), **Key**, **Scale** and **Snap lead to scale** are dimmed, and the caption beside Scale reads, for example, "MIDI: A3 C4 E4 held", or "MIDI: no note held". The piano roll lights every semitone dimly, since there's no key.
+In MIDI mode each card's first knob is **Octave** (−2 to +2), **Key**, **Scale** and **Snap lead to scale** are dimmed, and the caption beside Scale reads, for example, "A3 C4 E4 held", or "no note held". The piano roll lights every semitone dimly, since there's no key.
 
 ## Fixed mode
 
