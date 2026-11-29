@@ -664,7 +664,7 @@ def download():
   </section>
   <section>
     <h2>Updating from Fancy Plugs</h2>
-    <p class="lede">Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, but their files keep their first names (<code>Fancy Comp.vst3</code>), so the new ones replace the old and saved projects still find them. The first time each plugin opens, it copies your user presets from the old <code>Fancy Plugs</code> folder to <code>Soul Plugs</code>.</p>
+    <p class="lede">Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, and from 1.7.4 their files are named Soul too (<code>Soul Comp.vst3</code>). Hosts find a plugin by its ID, which hasn’t changed, so saved projects still find them. When you update from 1.7.3 or earlier, delete the old <code>Fancy ….vst3</code> folders on Windows; on a Mac the install script removes the old bundles for you. The first time each plugin opens, it copies your user presets from the old <code>Fancy Plugs</code> folder to <code>Soul Plugs</code>.</p>
   </section>
 </div>'''
 

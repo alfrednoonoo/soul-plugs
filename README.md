@@ -1,6 +1,6 @@
 # Soul Plugs
 
-Sixteen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.3**.
+Seventeen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.4**.
 
 | Plugin | What it does |
 |---|---|
@@ -20,10 +20,16 @@ Sixteen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel a
 | Soul Room | New in 1.3.0: algorithmic reverb from small room to long hall, with Freeze, tempo-synced pre-delay, a send mode and ducking; new in 1.7.1, Low decay, Attack and sidechain ducking; new in 1.7.2, Shimmer |
 | Soul TS | New in 1.7.0: transient shaper that turns each hit's attack and sustain up or down, whatever the level, with Pump, a sidechain and a soft clipper |
 | Soul Chorus | New in 1.7.0: chorus with five modes (Classic, Ensemble, Dimension, Doubler, Flange), 1 to 6 voices, Tempo sync, Age and ducking |
+| Soul Harmony | New in 1.7.4: three extra voices (Soprano, Alto, Tenor) sung from one lead vocal, in key from a scale, from MIDI notes or fixed in semitones, keeping the vowels' colour and the singer's vibrato |
 
-## What's new in 1.7.3
+## What's new in 1.7.4
 
-The suite is now called **Soul Plugs**. Your DAW lists the plugins as Soul Comp, Soul EQ and so on, by Soul Plugs, and each window's title strip says SOUL. Nothing else changed: the files keep their names (`Fancy Comp.vst3`), so this version replaces the old one, projects saved with 1.0 to 1.7.2 load and sound exactly as before, and your user presets are copied to the new `Soul Plugs` folder the first time each plugin opens (see "Updating from Fancy Plugs").
+- **A new plugin: Soul Harmony.** Three extra voices, Soprano, Alto and Tenor, sung from one lead vocal. Each follows the singer at an interval taken from a key and scale, from MIDI notes you play, or fixed in semitones, and keeps the singer's vibrato and timing; the vowels keep their colour, so a voice a fifth up doesn't sound like a cartoon. A scrolling piano roll shows the sung pitch and each voice. It's made for one voice singing one note at a time.
+- **The plugin files are named Soul too:** `Soul Comp.vst3` and `Soul Comp.component` in place of `Fancy Comp.vst3` and `Fancy Comp.component`. Hosts find a plugin by its ID, which hasn't changed, so projects saved with any earlier version still find the plugins and sound exactly as before. Delete the old `Fancy …` files when you install (see "Updating from Fancy Plugs"); the Mac install script does it for you.
+
+## What was new in 1.7.3
+
+The suite is now called **Soul Plugs**. Your DAW lists the plugins as Soul Comp, Soul EQ and so on, by Soul Plugs, and each window's title strip says SOUL. Nothing else changed: the files kept their names (`Fancy Comp.vst3`) until 1.7.4, so this version replaced the old one, projects saved with 1.0 to 1.7.2 load and sound exactly as before, and your user presets are copied to the new `Soul Plugs` folder the first time each plugin opens (see "Updating from Fancy Plugs").
 
 ## What was new in 1.7.2
 
@@ -235,6 +241,12 @@ Three bands, each limited on its own before the final limiter:
 
 <img src="docs/images/chorus.png" width="760" alt="Soul Chorus">
 
+### Soul Harmony
+
+<img src="docs/images/harmony.png" width="760" alt="Soul Harmony">
+
+<img src="docs/images/harmony-midi.png" width="760" alt="Soul Harmony in MIDI mode">
+
 ## Installing
 
 Download your system's zip from the [latest release](https://github.com/alfrednoonoo/soul-plugs/releases/latest). Each has a `How to install.txt`.
@@ -245,7 +257,7 @@ Download your system's zip from the [latest release](https://github.com/alfredno
 2. Drag the `.vst3` folders from its `VST3` folder into `C:\Program Files\Common Files\VST3`, the folder every Windows DAW looks in. Windows asks once for administrator approval: click **Continue**.
 3. Open your DAW and rescan its plugins (REAPER: Options > Preferences > Plug-ins > VST > Re-scan).
 
-To update, close the DAW first and copy the new folders over the old ones.
+To update, close the DAW first and copy the new folders over the old ones. Coming from 1.7.3 or earlier, also delete the old `Fancy ….vst3` folders (see "Updating from Fancy Plugs").
 
 ### Mac (Intel and Apple silicon)
 
@@ -257,7 +269,9 @@ If the script can't run, `How to install.txt` explains the manual way: drag the 
 
 ### Updating from Fancy Plugs
 
-Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, by Soul Plugs, but their files keep their first names (`Fancy Comp.vst3`, `Fancy Comp.component`), so the new ones replace the old, and projects saved with an earlier version find them and sound the same. The first time each plugin opens, it copies your user presets from the old `Fancy Plugs` folder to `Soul Plugs`, and leaves the old folder as it was.
+Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, by Soul Plugs. From 1.7.4 their files are named Soul too (`Soul Comp.vst3`, `Soul Comp.component`). Hosts find a plugin by its ID, which hasn't changed, so projects saved with an earlier version still find them and sound the same.
+
+When you update from 1.7.3 or earlier, remove the old files so each plugin isn't installed twice: on Windows, close your DAW and delete the `Fancy ….vst3` folders from `C:\Program Files\Common Files\VST3` after copying the new ones in; on a Mac, `Install Soul Plugs.command` removes the old `Fancy …` bundles for you. Then rescan. The first time each plugin opens, it copies your user presets from the old `Fancy Plugs` folder to `Soul Plugs`, and leaves the old folder as it was.
 
 ### The newest CI build (for development)
 
@@ -273,7 +287,7 @@ Click the preset name in the header to open the preset browser. It works the sam
 - The star marks a favourite without loading the preset.
 - The ‹ › arrows on the preset name step to the previous or next preset without opening the browser.
 
-**The full manual**, with every control of all sixteen plugins, quick starts and a glossary, is [`docs/manual/Soul-Plugs-Manual-1.7.3.pdf`](docs/manual/Soul-Plugs-Manual-1.7.3.pdf). Each plugin also has a manual and a REAPER checklist in `docs/`. `docs/PROGRESS.md` has the full history, test results and measurements.
+**The full manual**, with every control of all seventeen plugins, quick starts and a glossary, is [`docs/manual/Soul-Plugs-Manual-1.7.4.pdf`](docs/manual/Soul-Plugs-Manual-1.7.4.pdf). Each plugin also has a manual and a REAPER checklist in `docs/`. `docs/PROGRESS.md` has the full history, test results and measurements.
 
 ## How builds work
 
