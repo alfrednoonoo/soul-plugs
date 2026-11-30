@@ -106,17 +106,31 @@ Who is most used: 2026 roundups of transient shapers name SPL Transient Designer
 
 **P6-TS-1. Hold the level envelope for 25 ms before it releases.** Kind: quality / correctness. Priority: high. Effort: S. **Changes output** (detection on any material); old projects keep today's envelope through the DSP revision (P6-CORE-1). No parameter. Model §2: THD on steady 20-60 Hz sines from −14 to −47 dB today to under −100 dB, kick onsets unchanged. Test: a 25 Hz sine at Attack +12, Sensitivity 100 %, Dead band 0: THD < −80 dB; the existing kick tests (Attack +6 within the first 10 ms, the two levels within 1.2 dB) still pass; a v1.7.4 state renders bit-identical.
 
+*Not in step 3* (30 November 2026): a quality item that changes the sound; step 5.
+
 **P6-TS-2. History in the linear domain, column length per chunk.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. §3 a, b. Expected: 20-30 % of TS at defaults. Test: the history values compared bit for bit with the old code; legacy renders identical.
+
+*As built* (30 November 2026, every revision): the history's input and output columns keep their linear peaks and convert to dB once per column (the conversion never falls as the level rises, so the values are the same to the bit); the column length once per chunk. Test: `tests/TsP6Tests.cpp` compares audio and every column with a frozen v1.7.4 copy (`tests/LegacyTsV174Dsp.*`), ten settings sets, stereo and mono, one or two sidechain channels, still and moved half-way. CPU (`ts p6 cpu`, run 46530982345, Windows, median of five, 48 kHz, 128 samples, Attack +6, Sustain −6 dB, the frozen v1.7.4 engine against a new instance in the same run; with TS-3, 4 and 5): stereo 0.576 % to 0.343 % (−40 %), a mono bus 0.556 % to 0.325 % (−42 %), the Mid detector 0.577 % to 0.334 % (−42 %).
 
 **P6-TS-3. One `pow` when linked; skip the Sustain window when it can't matter.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** No approval. §3 c, d. Expected: 1 `pow` and 1 `exp` or `cos` per sample while shaping drums. Test: legacy renders at each Contour, Link on and off.
 
+*As built* (30 November 2026, every revision): linked, the right channel takes the left's gain (the same dB, so the same `pow`); the Sustain window isn't worked out past Length (every Contour gives exactly 0 there) or with Sustain at 0. Test: as P6-TS-2.
+
 **P6-TS-4. Mono and Mid/Side detection computed once; one ring.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** No approval. §3 f, g, h. Expected: about half of the detection cost on mono tracks. Test: mono-bus test and legacy renders identical.
+
+*As built* (30 November 2026, every revision): while both detectors have heard the same since the last reset (Mid, Side, a mono bus or a mono sidechain), one is filtered and the other takes its state; they part for good on the first chunk that differs. One input ring, read at Lookahead for the shaped path and at the full latency for Dry. Test: as P6-TS-2, mono and mono sidechain included.
 
 **P6-TS-5. Skip the off detector filters.** Kind: performance. Priority: medium. Effort: S. Bit-exact while off (shared P6-CORE-8). Test: legacy renders; Highpass switched on mid-file without a click.
 
+*As built* (30 November 2026, TS's **revision 1**, = P6-CORE-8): a detector cut whose blend is exactly 0 doesn't run and restarts from rest when it leaves 0. Test: Highpass switched on half-way: identical to v1.7.4 before, different after, finite throughout; revision 1 with no cut switched on renders as v1.7.4.
+
 **P6-TS-6. Measure, and if needed fix, the Dry phase with Clip at 2x/4x.** Kind: correctness (verification first). Priority: low. Effort: S for the test. A sweep through Wet 0 dB + Dry 0 dB with Clip on at 2x and 4x: if the sum dips more than 0.5 dB below 20 kHz, delay Dry through the same all-pass phase (or use the linear-phase FIR half-bands when Dry is up). Changes output only then, old path kept.
 
+*Measured* (30 November 2026, `ts p6 dry phase`, run 46530982345, Windows): Wet 0 dB + Dry 0 dB, Clip on under the knee, against the +6.02 dB of an exact sum. Oversampling off: 0.00 dB everywhere. 2x: −0.12 dB at 10 kHz, −1.94 at 15 kHz, −10.48 at 18 kHz, −8.10 at 20 kHz. 4x: −0.28 dB at 15 kHz, −2.37 at 18 kHz, −11.34 at 20 kHz. Over the 0.5 dB limit, so the fix is due (Dry through the same phase, or the linear-phase half-bands while Dry is up); it changes the sound, so it moves to step 5, for new instances only.
+
 **P6-TS-7. Two-band mode.** Kind: feature. Priority: low. Effort: M. **Needs parameters and a layout change** (approval); the survey's decision 3 already put it later. LR 24 split (`MinPhaseCrossover`), the same engine per band. Default one band keeps old output. Test: model first; the split sums flat at Attack and Sustain 0.
+
+*Deferred to step 6* (parameter and layout).
 
 ## 7. Sources
 

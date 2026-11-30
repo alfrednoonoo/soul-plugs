@@ -109,3 +109,16 @@ First push on 22 November 2026: `plugins/ts/` (`TsDsp`, `TsProcessor`, `TsEditor
 - Test 7 is written as a low thump over steady bright noise: the detector is level-independent, so filtering a lone thump only lowers it and its onset still counts. With Highpass 500 Hz the thump sits under the noise and no hit is found.
 - Green first time in run 44980548512 (Windows and Mac), screenshots matching mockup 50. CPU in that run's workflow measurement: 0.265 % at its defaults, **0.60 x Fancy Comp** (target under 1 x, Decision 4 A); that workflow figure is already §0.4's median of five runs in one build. Clip output at 4x is measured by `TS CPU measurement` in `tests/TsTests.cpp` (same method): in run 45036995817 (commit `2df83c5`), Comp 0.697 %, TS at its defaults 0.409 % (**0.59 x**, target under 1 x), Clip output at 4x 0.840 % (**1.21 x**, target under 1.5 x). Both targets met; the workflow test in the same run gave 0.64 x at the defaults.
 - REAPER check passed by the user on 22 November 2026.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/ts.md`.
+
+- **Same sound everywhere (every project):** P6-TS-2 (history in dB once per column), P6-TS-3 (one `pow` when linked; no Sustain window where it gives 0), P6-TS-4 (one detector when both hear the same; one input ring).
+- **DSP revision 1, new instances only** (`TsDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`). For the v1.7.5 manual, the fix only new instances get:
+  - P6-TS-5 (= P6-CORE-8): a detector filter (Highpass or Lowpass) switched on after being off starts from rest.
+- **Measured:** P6-TS-6. With Clip oversampled, Wet + Dry dips at the top (2x: −10.5 dB at 18 kHz; 4x: −11.3 dB at 20 kHz), as the oversampler's phase meets the plain delay on Dry. The fix changes the sound and goes to step 5.
+- **Not in step 3:** P6-TS-1 (quality, step 5), P6-TS-7 (parameters and layout, step 6).
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **Tests:** `tests/TsP6Tests.cpp` against `tests/LegacyTsV174Dsp.*`, a frozen v1.7.4 copy.
+- **CPU** (`ts p6 cpu`, run 46530982345, Windows, Attack +6, Sustain −6 dB, v1.7.4 against a new instance in the same run): stereo −40 %, a mono bus −42 %, the Mid detector −42 %.
