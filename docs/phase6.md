@@ -28,7 +28,7 @@ Most of the suite already uses the best known method for its main blocks (TPT fi
 ## 2. Order of work
 
 1. **P6-CORE-1, the per-plugin DSP revision.** Every *changes* item depends on it, so it goes first, alone, with the legacy-state tests.
-2. **The shared, bit-exact speed-ups and fixes in `fancy-core`** (one push or two): CORE-2 (`Smoother`), CORE-4 (crossover stage 0), CORE-5 (the limiter: no `%`, phases together), CORE-7 (FTZ around Compare), CORE-8 (detector cuts), CORE-10 (wet ducker and gate). They speed up up to eight plugins at once and change no sound.
+2. **The shared, bit-exact speed-ups and fixes in `fancy-core`** (one push or two): CORE-2 (`Smoother`), CORE-4 (crossover stage 0), CORE-5 (the limiter: no `%`, phases together), CORE-7 (FTZ around Compare), CORE-10 (wet ducker and gate). CORE-8 (detector cuts) moved to step 3 on 30 November 2026: it changes the sound at switch-on, so it needs each plugin's revision. They speed up up to eight plugins at once and change no sound.
 3. **Each plugin's bit-exact items and its correctness items**, plugin by plugin, in the order of section 3 (largest gains first). Bit-exact items can be batched per plugin; the legacy render tests prove them.
 4. **The shared FFT and convolution path** (CORE-3, with FIR-1, FIR-2, EQ-5, VERB-1, MULTICOMP-8): the largest single change, *changes* on Windows only.
 5. **Output-changing quality items**, plugin by plugin.

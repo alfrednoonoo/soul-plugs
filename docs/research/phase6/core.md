@@ -118,21 +118,33 @@ Instead of plugins (brief: allowed for this file), the shared blocks were compar
 
 **P6-CORE-2. `Smoother`: settle when a step makes no progress, and a block API.** Kind: correctness and performance. Priority: high. Effort: S. **Bit-exact** for every smoother that settles today; the stuck ones (Harmony's cut frequencies, Verb's pre-delay) land on their target, a change of under 2e-9. No approval. Add `if (current == previous) current = target;` and a `skip(n)` / "smoothing in this block" query so loops can take a settled fast path per block. Test: the model's cases (0 to 20000 at 20 ms, 0 to 10000 at 30 ms at 48 and 384 kHz) settle; every legacy render identical.
 
+*As built* (30 November 2026): `next()` lands on the target when a step leaves the value unchanged (a smoother that still moves is untouched); `skip(n)`, `isSmoothing()` and `getTarget()` added. A stuck smoother lands within 1.7e-9 of where it stopped at 48 kHz, 1.4e-8 at 384 kHz (the model: 0 to 20000 at 20 ms). Since each plugin's legacy copies use the same header, Verb's pre-delay and Harmony's cuts move by that much in saved projects too, as the plan accepted. Test: `tests/CoreSpeedTests.cpp` against the v1.7.4 `next()`.
+
 **P6-CORE-3. One convolution and STFT path on the suite's own FFT.** Kind: performance and real-time correctness. Priority: high. Effort: L. **Changes output** on Windows by float rounding (old paths kept through P6-CORE-1); bit-exact on the Mac if vDSP stays behind it. No new dependency. A uniformly partitioned overlap-save engine on `ComplexFft` / `RealFft`, with split-complex spectra and no scratch allocation, used by Verb's convolver (P6-VERB-1), EQ's linear phase (P6-EQ-5), `LinearCrossover` (P6-MULTICOMP-8) and `StftFrames`' single-channel path (FIR). Fixes the heap allocation at 32768 and the spin lock. Test: each user nulls against today's output below −120 dB; an allocation-counting test around FIR's process at 32768; CPU rows of the four plugins.
 
 **P6-CORE-4. Shared stage 0 in `MinPhaseCrossover`.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. (= P6-MULTICOMP-3.) Test: crossover tests and the legacy renders of MultiComp, Gate and Limit, bit-identical.
 
+*As built* (30 November 2026): the low path's first stage gives both outputs; `highs[j][0]` is unused, and the section index has no `%`. Test: `tests/CoreSpeedTests.cpp` against a frozen v1.7.4 copy (`tests/LegacyMinPhaseCrossoverV174.h`), 2 to 8 bands, mixed slopes, moving frequencies, to the bit (the plugins' legacy renders share the header, so they can't catch a change).
+
 **P6-CORE-5. `TruePeakLimiter`: no `%`, phases computed together.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. (= P6-COMP-2, P6-COMP-4, P6-LIMIT-2, P6-LIMIT-5: one change.) Test: limiter bit-identity tests; CPU rows of Limit, Comp, MultiComp.
+
+*As built* (30 November 2026): no `%` in the limiter (history, delay, gain delay, sliding minimum, moving average); the centred sample is read from the doubled history with no wrap; the 16- or 32-sample scan is replaced by a per-channel count of consecutive quiet samples (the same test, sample by sample); every phase is computed in one pass over a tap-major copy of the taps (padded to 1, 2, 4 or 8 phases, each sum in the old order); `pow` is skipped when a channel's gain already equals the linked gain (`pow (1, x)` is exactly 1). Test: `tests/CoreSpeedTests.cpp` against a frozen v1.7.4 copy (`tests/LegacyTruePeakLimiterV174.h`), sixteen settings sets with a change mid-stream, to the bit. CPU rows still to read from the run's FancyBench.
 
 **P6-CORE-6. `OutputCeiling` at Limit's true-peak settings.** Kind: correctness. Priority: medium. Effort: S. **Changes output** while the ceiling is on (Delay, DS, Exciter, Gate, Kicker); old path kept. No approval. 32 taps, 8x, the aligned sample check and a 0.05 dB margin, as `LimitDsp.cpp:42-61`. Cost: about 0.3-0.4 % more while the ceiling is on and limiting (the guard's cost in `limit.md` §3 a, before P6-CORE-5). Test: Limit's 8x reference meter on the dense test mix through each plugin's ceiling at −1 dBTP: ≤ −1 dBTP + 0.01 dB.
 
 **P6-CORE-7. FTZ/DAZ around the Compare stage.** Kind: correctness. Priority: medium. Effort: S. Changes only denormal-sized values in the compare path. One `juce::ScopedNoDenormals` in `FancyProcessor::processBlock` (`FancyProcessor.cpp:33-42`). Test: Compare on, 60 s of silence after a tone: no CPU rise; every legacy render identical (Compare off).
 
+*As built* (30 November 2026): one `juce::ScopedNoDenormals` at the top of `FancyProcessor::processBlock`.
+
 **P6-CORE-8. Skip the cut filters of `DetectorFilter` while blended out.** Kind: performance. Priority: medium. Effort: S. **Bit-exact** while off; resets the state at switch-on (changes output then, through P6-CORE-1). (= P6-COMP-3's cut part; also Gate and TS.) Test: legacy renders; a Highpass switch-on mid-file without a click.
+
+*Moved to step 3* (30 November 2026): skipping the cuts leaves their state stale, so a cut switched on later sounds different from v1.7.4. It needs each plugin's DSP revision, so it goes with P6-COMP-3 and the Gate and TS items, as a *changes* item for new instances.
 
 **P6-CORE-9. Report the tail in every plugin that rings.** Kind: correctness. Priority: low. Effort: S. **Bit-exact.** No approval. Chorus (its longest delay plus feedback decay) and Harmony (P6-HARMONY-6); Delay's and Verb's infinite cases are P6-DELAY-10 and P6-VERB-4. Test: `getTailLengthSeconds` > 0 for both; an offline render in the host harness keeps the tail.
 
 **P6-CORE-10. `WetDucker` and `WetGate` without per-sample `log10` while idle.** Kind: performance. Priority: low. Effort: S. **Bit-exact** (§3 d, e). Test: Verb legacy renders with Duck and Gate on.
+
+*As built* (30 November 2026): `smallestLevelOverDb` finds, by bisection over the doubles, the smallest level whose dB value passes a threshold, so a level compare is the dB test to the bit. The ducker skips `log10` under −50 dB and `pow` at an envelope of 0; the gate finds the level again only when its threshold moves. Test: `tests/CoreSpeedTests.cpp` against the v1.7.4 code, including levels one double either side of each edge.
 
 **P6-CORE-11. SIMD polyphase IIR oversampling.** Kind: performance. Priority: low. Effort: M. **Changes output** (different half-band filters); old path kept through P6-CORE-1. A new dependency if HIIR is used as is (approval), none if written in `fancy-core` from the published design [12]. Measure first: the oversampler's share of Exciter, Kicker and Sature. Test: same stop-band (−100 dB) and pass-band ripple as today's; CPU rows.
 

@@ -35,6 +35,10 @@ void FancyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void FancyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // Compare's K-weighting filters decay into denormals in silence (P6-CORE-7). Each plugin
+    // sets its own in processAudio, so this changes nothing a plugin outputs.
+    juce::ScopedNoDenormals noDenormals;
+
     const auto numSamples = buffer.getNumSamples();
     const auto inputs = juce::jmin (getMainBusNumInputChannels(), buffer.getNumChannels());
     const auto outputs = juce::jmin (getMainBusNumOutputChannels(), buffer.getNumChannels());

@@ -134,12 +134,16 @@ public:
                     const auto& sections = coefficients[(size_t) j];
                     const auto numSections = steep[(size_t) j] ? 2 : 1;
 
-                    auto low = rest, high = rest;
+                    // Two of each Butterworth stage make the Linkwitz-Riley response. The low and
+                    // high paths' first stages see the same input and coefficients, so their
+                    // states are always equal: one filter gives both outputs (P6-CORE-4), and
+                    // highs[j][0] is never used.
+                    const auto first = state.lows[(size_t) j][0].tick (sections[0], rest);
+                    auto low = first.low, high = first.high;
 
-                    // Two of each Butterworth stage make the Linkwitz-Riley response.
-                    for (int stage = 0; stage < numSections * 2; ++stage)
+                    for (int stage = 1; stage < numSections * 2; ++stage)
                     {
-                        const auto& c = sections[(size_t) (stage % numSections)];
+                        const auto& c = sections[(size_t) (numSections == 2 ? (stage & 1) : 0)];
 
                         low = state.lows[(size_t) j][(size_t) stage].tick (c, low).low;
                         high = state.highs[(size_t) j][(size_t) stage].tick (c, high).high;

@@ -120,6 +120,9 @@ public:
         for (auto& channel : history)
             channel.fill (0.0);
 
+        // The cleared history is silence: quiet.
+        quietRun.fill (maxTaps);
+
         for (auto& pipeline : pipelines)
         {
             pipeline.shortMinimum.clear();
@@ -181,7 +184,10 @@ public:
     {
         const auto peakLeft = peakOf (0, left);
         const auto peakRight = peakOf (1, right);
-        historyPosition = (historyPosition + 1) % historySize;
+
+        // Phase 6 (P6-CORE-5): every ring buffer wraps on a compare, not an integer %.
+        if (++historyPosition == historySize)
+            historyPosition = 0;
 
         std::array<double, 2> gains;
 
@@ -200,9 +206,11 @@ public:
 
             // In dB: each channel moves the given fraction of the way to the linked gain. The
             // result never rises above the channel's own gain, so its peaks stay held.
+            // pow (1, link) is exactly 1, so a channel already at the linked gain skips it (a gain
+            // of 0 still takes the old path, whose 0 / 0 gives NaN).
             const auto blend = [this, linked] (double own)
             {
-                return current.link <= 0.0 ? own : own * std::pow (linked / own, current.link);
+                return current.link <= 0.0 || (linked == own && own > 0.0) ? own : own * std::pow (linked / own, current.link);
             };
 
             gains[0] = pipelines[0].smooth (blend (releasingLeft), current.shape);
@@ -217,19 +225,30 @@ public:
         {
             const auto size = maxWindow + 1;
 
+            auto read = gainDelayPosition + size - wait;
+
+            if (read >= size)
+                read -= size;
+
             for (size_t ch = 0; ch < 2; ++ch)
             {
                 gainDelays[ch][(size_t) gainDelayPosition] = gains[ch];
-                gains[ch] = gainDelays[ch][(size_t) ((gainDelayPosition + size - wait) % size)];
+                gains[ch] = gainDelays[ch][(size_t) read];
             }
 
-            gainDelayPosition = (gainDelayPosition + 1) % size;
+            if (++gainDelayPosition >= size)
+                gainDelayPosition = 0;
         }
 
         lastGain = gains;
 
-        const auto delayedLeft = applyDelay (0, left);
-        const auto delayedRight = applyDelay (1, right);
+        auto next = delayPosition + 1;
+
+        if (next > lookahead)
+            next = 0;
+
+        const auto delayedLeft = applyDelay (0, left, next);
+        const auto delayedRight = applyDelay (1, right, next);
 
         if (delayed != nullptr)
         {
@@ -246,7 +265,7 @@ public:
             right = std::clamp (right, -1.0, 1.0);
         }
 
-        delayPosition = (delayPosition + 1) % (lookahead + 1);
+        delayPosition = next;
     }
 
 private:
@@ -271,7 +290,7 @@ private:
         {
             while (head != tail)
             {
-                const auto last = (tail + capacity - 1) % capacity;
+                const auto last = (tail == 0 ? capacity : tail) - 1;
 
                 if (values[(size_t) last] < value)
                     break;
@@ -281,11 +300,14 @@ private:
 
             values[(size_t) tail] = value;
             indices[(size_t) tail] = index;
-            tail = (tail + 1) % capacity;
+
+            if (++tail == capacity)
+                tail = 0;
 
             // A window that shrank can leave more than one stale entry.
             while (index - indices[(size_t) head] > length)
-                head = (head + 1) % capacity;
+                if (++head == capacity)
+                    head = 0;
 
             return values[(size_t) head];
         }
@@ -315,7 +337,9 @@ private:
         {
             sum += value - line[(size_t) position];
             line[(size_t) position] = value;
-            position = (position + 1) % length;
+
+            if (++position >= length)
+                position = 0;
             return sum / (double) length;
         }
 
@@ -426,6 +450,15 @@ private:
             }
         }
 
+        // The same taps tap-major, each tap's phases side by side and padded with zeros, so one
+        // pass over the window computes every phase (P6-CORE-5).
+        for (auto& row : tapsByTap)
+            row.fill (0.0);
+
+        for (int phase = 0; phase < phases; ++phase)
+            for (int tap = 0; tap < historySize; ++tap)
+                tapsByTap[(size_t) tap][(size_t) phase] = taps[(size_t) phase][(size_t) tap];
+
         largestGain = 1.0;
 
         for (int phase = 0; phase < phases; ++phase)
@@ -441,58 +474,75 @@ private:
 
     double peakOf (int channel, double in) noexcept
     {
-        if (current.truePeak)
-            return truePeak (channel, in);
-
-        // The sample the interpolator would centre on, so the timing matches.
+        // Each sample is stored twice, historySize apart, so a window reads in one straight run,
+        // and the sample the interpolator centres on is at historyPosition + historySize -
+        // interpolatorDelay with no wrap.
         auto& samples = history[(size_t) channel];
         samples[(size_t) historyPosition] = samples[(size_t) (historyPosition + historySize)] = in;
-        return std::abs (samples[(size_t) ((historyPosition + historySize - interpolatorDelay) % historySize)]);
-    }
 
-    double truePeak (int channel, double in) noexcept
-    {
-        // Each sample is stored twice, historySize apart, so a window reads in one straight run.
-        auto& samples = history[(size_t) channel];
-        samples[(size_t) historyPosition] = samples[(size_t) (historyPosition + historySize)] = in;
+        // How many of the latest samples, this one included, are quiet: under 1 - 1e-9 once
+        // multiplied by the interpolator's largest gain. Rounded multiplication by a positive
+        // number keeps order, so a run as long as the window is the old scan's test passing.
+        // Counted with True peak off too, so switching it on needs no scan.
+        auto& quiet = quietRun[(size_t) channel];
+        quiet = std::abs (in) * largestGain <= 1.0 - 1.0e-9 ? std::min (quiet + 1, maxTaps) : 0;
+
+        const auto centred = std::abs (samples[(size_t) (historyPosition + historySize - interpolatorDelay)]);
+
+        // True peak off: the sample the interpolator would centre on, so the timing matches.
+        if (! current.truePeak)
+            return centred;
 
         auto peak = std::abs (in);
 
         if (current.alignedSamplePeak)
-            peak = std::max (peak, std::abs (samples[(size_t) ((historyPosition + historySize - interpolatorDelay) % historySize)]));
-
-        const auto* window = samples.data() + historyPosition + 1;
+            peak = std::max (peak, centred);
 
         // No point between these samples can reach 1 if the loudest of them, times the
         // interpolator's largest gain, doesn't. Then the required gain is 1 either way, so
         // skipping the interpolation changes nothing.
-        auto loudest = 0.0;
-
-        for (int tap = 0; tap < historySize; ++tap)
-            loudest = std::max (loudest, std::abs (window[tap]));
-
-        if (loudest * largestGain <= 1.0 - 1.0e-9)
+        if (quiet >= historySize)
             return peak;
 
-        for (int p = 0; p < phases; ++p)
+        const auto* window = samples.data() + historyPosition + 1;
+
+        switch (phases)
         {
-            const auto* phase = taps[(size_t) p].data();
-            double sum = 0.0;
-
-            for (int tap = 0; tap < historySize; ++tap)
-                sum += phase[tap] * window[tap];
-
-            peak = std::max (peak, std::abs (sum));
+            case 1:  return interpolate<1> (window, peak);
+            case 2:  return interpolate<2> (window, peak);
+            case 3:
+            case 4:  return interpolate<4> (window, peak);
+            default: return interpolate<8> (window, peak);
         }
+    }
+
+    // Every phase in one pass over the window, each its own sum with its taps in the same order
+    // as before, so each sum is the same to the bit; the padding phases are never read.
+    template <int padded>
+    double interpolate (const double* window, double peak) const noexcept
+    {
+        double sums[padded] {};
+
+        for (int tap = 0; tap < historySize; ++tap)
+        {
+            const auto* row = tapsByTap[(size_t) tap].data();
+            const auto sample = window[tap];
+
+            for (int p = 0; p < padded; ++p)
+                sums[p] += row[p] * sample;
+        }
+
+        for (int p = 0; p < phases; ++p)
+            peak = std::max (peak, std::abs (sums[p]));
 
         return peak;
     }
 
-    double applyDelay (int channel, double in) noexcept
+    double applyDelay (int channel, double in, int next) noexcept
     {
         auto& line = delayLines[(size_t) channel];
         line[(size_t) delayPosition] = in;
-        return line[(size_t) ((delayPosition + 1) % (lookahead + 1))];
+        return line[(size_t) next];
     }
 
     Settings current;
@@ -506,6 +556,8 @@ private:
     std::array<std::array<double, 2 * maxTaps>, 2> history {};
     double largestGain = 2.0;
     std::array<std::array<double, maxTaps>, maxPhases> taps {};
+    std::array<std::array<double, maxPhases + 1>, maxTaps> tapsByTap {};
+    std::array<int, 2> quietRun { maxTaps, maxTaps };
     std::array<Pipeline, 2> pipelines;
     std::array<double, 2> lastGain { 1.0, 1.0 };
 

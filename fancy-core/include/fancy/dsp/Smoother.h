@@ -35,16 +35,30 @@ public:
     {
         if (current != target)
         {
+            const auto previous = current;
             current += (target - current) * coefficient;
 
-            if (std::abs (target - current) < 1.0e-9)
+            // Far from zero, a step can be smaller than half the spacing between doubles before
+            // the 1e-9 test passes (0 to 20000 Hz at 20 ms stops 1.7e-9 short), and then it never
+            // moves again. Landing there changes the value by under 2e-9 (P6-CORE-2); a smoother
+            // that still moves is untouched, so its output is bit-identical.
+            if (current == previous || std::abs (target - current) < 1.0e-9)
                 current = target;
         }
 
         return current;
     }
 
+    // Advances n samples, exactly as n calls to next() would, and stops early once settled.
+    void skip (int numSamples) noexcept
+    {
+        for (int i = 0; i < numSamples && current != target; ++i)
+            next();
+    }
+
     bool isSettled() const noexcept { return current == target; }
+    bool isSmoothing() const noexcept { return current != target; }
+    double getTarget() const noexcept { return target; }
     double getCurrent() const noexcept { return current; }
 
 private:
