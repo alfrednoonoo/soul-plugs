@@ -23,15 +23,19 @@ public:
     // 2: Phase 2.1 W adds the A/B slots. Version 1 states load with B as a copy of A.
     // 3: Phase 2.1 D adds EQ's dynamic bands. From here on, a parameter missing from a state
     //    takes its default, rather than keeping the value the instance had.
-    static constexpr int stateVersion = 4;
+    // 5: Phase 6 P6-CORE-1 adds the "dspRevision" property. A state without it is revision 0.
+    static constexpr int stateVersion = 5;
 
     using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
 
+    // latestRevision is the plugin's newest DSP revision (P6-CORE-1), which a new instance
+    // takes. A plugin raises it by one with each change that alters the sound of a saved project.
     FancyProcessor (const juce::String& pluginName,
                     const juce::Identifier& stateType,
                     const BusesProperties& buses,
                     Layout layout,
-                    std::vector<FactoryPreset> factoryPresets);
+                    std::vector<FactoryPreset> factoryPresets,
+                    int latestRevision = 0);
 
     const juce::String getName() const override { return name; }
     bool hasEditor() const override { return true; }
@@ -63,8 +67,19 @@ public:
     bool applyState (const juce::ValueTree& tree);
 
     // Runs after a state or preset replaces the parameters. A plugin with state beyond its
-    // parameters checks it here.
+    // parameters checks it here. After a project load, getDspRevision() is already the project's.
     virtual void stateApplied() {}
+
+    // The DSP revision (Phase 6, P6-CORE-1): which version of the plugin's engine this instance
+    // runs. A new instance runs the newest; a project keeps the revision it was saved with, so
+    // its sound never changes (a project from before Phase 6 has none, which is revision 0, the
+    // v1.7.4 engine). Only the host's state sets it: presets, A/B, undo and Compare leave it as
+    // it is, since they change settings, not the engine. Not a parameter and never on screen.
+    // The DSP may read it on any thread; it changes only when the host loads a state.
+    int getDspRevision() const noexcept { return dspRevision.load (std::memory_order_relaxed); }
+    int getLatestDspRevision() const noexcept { return latestDspRevision; }
+
+    static constexpr const char* dspRevisionProperty = "dspRevision";
 
     // The value a parameter takes when a saved state or user preset doesn't mention it. By
     // default its default, so an older state sounds as it was saved; a plugin whose default
@@ -164,6 +179,8 @@ public:
 
 private:
     juce::String name;
+    const int latestDspRevision;
+    std::atomic<int> dspRevision;
     std::atomic<int> edits { 0 };
     std::atomic<bool> listening { false };
     std::atomic<int> listenTarget { 0 };
@@ -171,6 +188,8 @@ private:
     juce::AudioProcessorValueTreeState apvts;
     PresetManager presets;
     std::unique_ptr<Workflow> workflow;
+
+    int readDspRevision (const juce::ValueTree& tree) const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FancyProcessor)
 };

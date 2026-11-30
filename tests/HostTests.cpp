@@ -642,3 +642,37 @@ TEST_CASE ("Every parameter changed every block: no NaN, and no allocation on th
         CHECK (allocationsWhileCounting.load() == 0);
     });
 }
+
+// Phase 6 P6-CORE-1 ------------------------------------------------------------------------
+
+TEST_CASE ("Every plugin saves its DSP revision, and a v1.7.4 state loads as revision 0", "[host][state][revision]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    forEachPlugin ([] (fancy::FancyProcessor& processor)
+    {
+        INFO (processor.getName());
+        CHECK (processor.getDspRevision() == processor.getLatestDspRevision());
+
+        juce::MemoryBlock state;
+        processor.getStateInformation (state);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        REQUIRE (xml != nullptr);
+        CHECK (xml->getIntAttribute (fancy::FancyProcessor::dspRevisionProperty, -1) == processor.getLatestDspRevision());
+
+        // As v1.7.4 saved it: the parameters come back, and the engine is revision 0.
+        xml->removeAttribute (fancy::FancyProcessor::dspRevisionProperty);
+        xml->setAttribute ("stateVersion", 4);
+        juce::MemoryBlock oldState;
+        juce::AudioProcessor::copyXmlToBinary (*xml, oldState);
+        processor.setStateInformation (oldState.getData(), (int) oldState.getSize());
+        CHECK (processor.getDspRevision() == 0);
+        CHECK_FALSE (processor.getApvts().state.hasProperty (fancy::FancyProcessor::dspRevisionProperty));
+
+        juce::MemoryBlock resaved;
+        processor.getStateInformation (resaved);
+        const auto again = juce::AudioProcessor::getXmlFromBinary (resaved.getData(), (int) resaved.getSize());
+        REQUIRE (again != nullptr);
+        CHECK (again->getIntAttribute (fancy::FancyProcessor::dspRevisionProperty, -1) == 0);
+    });
+}

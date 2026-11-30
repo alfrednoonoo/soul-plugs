@@ -9,9 +9,12 @@ FancyProcessor::FancyProcessor (const juce::String& pluginName,
                                 const juce::Identifier& stateType,
                                 const BusesProperties& buses,
                                 Layout layout,
-                                std::vector<FactoryPreset> factoryPresets)
+                                std::vector<FactoryPreset> factoryPresets,
+                                int latestRevision)
     : AudioProcessor (buses),
       name (pluginName),
+      latestDspRevision (juce::jmax (0, latestRevision)),
+      dspRevision (latestDspRevision),
       apvts (*this, nullptr, stateType, std::move (layout)),
       presets (*this, std::move (factoryPresets))
 {
@@ -50,6 +53,7 @@ void FancyProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("stateVersion", stateVersion, nullptr);
+    state.setProperty (dspRevisionProperty, getDspRevision(), nullptr);
     presets.addToState (state);
     addToState (state);
     addProjectData (state);
@@ -75,6 +79,12 @@ void FancyProcessor::setStateInformation (const void* data, int sizeInBytes)
     {
         const auto tree = juce::ValueTree::fromXml (*xml);
 
+        // The project's DSP revision (P6-CORE-1), set before the parameters so stateApplied()
+        // sees it. A state without one predates Phase 6: revision 0. One from a newer build
+        // than this runs the newest engine this build has.
+        if (tree.isValid() && tree.getType() == apvts.state.getType())
+            dspRevision.store (readDspRevision (tree), std::memory_order_relaxed);
+
         if (applyState (tree))
         {
             presets.stateRestored();
@@ -86,12 +96,31 @@ void FancyProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 }
 
+int FancyProcessor::readDspRevision (const juce::ValueTree& tree) const
+{
+    const auto& value = tree.getProperty (dspRevisionProperty);
+
+    if (! (value.isInt() || value.isInt64() || value.isDouble() || value.isString()))
+        return 0;
+
+    const auto number = (double) value;
+
+    if (! std::isfinite (number) || number < 0.0)
+        return 0;
+
+    return number >= (double) latestDspRevision ? latestDspRevision : (int) number;
+}
+
 bool FancyProcessor::applyState (const juce::ValueTree& tree)
 {
     if (! tree.isValid() || tree.getType() != apvts.state.getType())
         return false;
 
     auto clean = tree.createCopy();
+
+    // The DSP revision belongs to the instance, not to its settings (P6-CORE-1), so it stays
+    // out of the value tree, and so out of presets, A/B slots and undo steps.
+    clean.removeProperty (dspRevisionProperty, nullptr);
 
     for (int i = clean.getNumChildren(); --i >= 0;)
     {
