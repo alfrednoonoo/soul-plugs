@@ -338,7 +338,7 @@ MultiCompProcessor::MultiCompProcessor (SharedFlag logScaleFlag)
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout (logScaleFlag), createPresets()),
+                      createLayout (logScaleFlag), createPresets(), MultiCompDsp::latestDspRevision),
       logScale (std::move (logScaleFlag)),
       designThread (*this)
 {
@@ -562,6 +562,8 @@ MultiCompDsp::Targets MultiCompProcessor::readTargets() const
     for (int crossover = 0; crossover < multicomp::maxCrossovers; ++crossover)
         targets.steepSlopes[(size_t) crossover] = slopeValues[(size_t) crossover]->load (std::memory_order_relaxed) >= 0.5f;
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

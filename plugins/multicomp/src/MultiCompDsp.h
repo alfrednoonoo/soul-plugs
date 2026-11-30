@@ -71,7 +71,13 @@ public:
         // slope (steepSlopes, true for LR 48); without, every crossover follows the type, as before.
         bool perCrossoverSlopes = false;
         std::array<bool, multicomp::maxCrossovers> steepSlopes {};
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine; 1 adds P6-MULTICOMP-9 (feedback detection before the band's Gain and make-up).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     // The upward part of a band's static curve, in dB, before ballistics and Depth: the lift
     // for a level, with the Up threshold clamped to the Threshold, Max lift and the Floor fade.
@@ -168,6 +174,12 @@ private:
         double tiltB0 = 1.0, tiltB1 = 0.0, tiltA1 = 0.0;
         std::array<double, 2> tiltX {}, tiltY {};
         double tiltBottomHz = 0.0, tiltTopHz = 0.0, tiltDesigned = 0.0;
+
+        // P6-MULTICOMP-1: below quietBelow (a mean square) the static curve gives exactly 0 for
+        // these settled values, so the level's log10 isn't needed. quietSlope -1 is "not yet
+        // computed" (the curve's slope is never negative), and quietBelow 0 skips nothing.
+        double quietThresholdDb = 0.0, quietSlope = -1.0, quietKneeDb = 0.0;
+        double quietBelow = 0.0;
     };
 
     double* bandBuffer (std::vector<double>& buffer, int band, int channel) noexcept { return buffer.data() + (band * 2 + channel) * maxChunk; }

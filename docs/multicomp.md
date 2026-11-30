@@ -409,3 +409,13 @@ One push, Decisions 1 to 4 all A. Tests `tests/MultiCompW2bTests.cpp`, their num
 - **Item 26, changed from section 4:** `fancy::ui::LevelHistory` draws one signal's waveform with its threshold and beat marks, not a lane per band, so it isn't used. The DSP records a column of every band's largest reduction per 3 s / 952 into a lock-free FIFO, only while an editor is open (`setHistoryActive`); the editor reads it every tick and `BandGraph` draws the lanes (12 dB fills a lane with four bands), with each band's peak over the 3 s at the right. While it shows, Learn is hidden and the handles can't be dragged.
 - **CPU (test 6, restated by the user, 23 November 2026):** every band with lookahead, detector EQ and 48 dB/oct slopes measured 2.390 % against 1.740 % at the defaults (1.37x; run 45273564701, `docs/measurements/multicomp-w2b.txt`), over the 1.20x first written here. About 15 points of it is LR 48 itself, which costs that much already (2.66 % against 2.31 % for LR 24). The target is now the cost added beyond today's LR 48 by lookahead and detector EQ on every band: about 20 %. At the defaults nothing changed.
 - **Tests changed:** MultiCompQ26Tests' finite-output test set the global Lookahead without a gesture, which no longer reaches the bands; it sets band 3's Look instead.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/multicomp.md`.
+
+- **Same sound everywhere (every project):** P6-MULTICOMP-1 (no `log10` while a band is below its knee), P6-MULTICOMP-11 (settled smoothers read once per chunk), and MultiComp's share of P6-COMP-2 (no `%` in the rings). P6-MULTICOMP-3 was P6-CORE-4, in step 2.
+- **DSP revision 1, new instances only** (`MultiCompDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`): P6-MULTICOMP-9, a Feedback band hears itself before its Gain and make-up, so they don't move where compression starts. For the v1.7.5 manual: the one fix only new instances get, so far.
+- **Still to do in step 3:** P6-MULTICOMP-5 (mono buses once) and P6-MULTICOMP-7 (linear phase's partition work spread over callbacks), each its own session.
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **Tests:** `tests/MultiCompP6Tests.cpp` against `tests/LegacyMultiCompV174Dsp.*`, a frozen v1.7.4 copy.

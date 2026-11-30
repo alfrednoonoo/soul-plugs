@@ -3,8 +3,10 @@
 #include <fancy/dsp/Upward.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 using multicomp::CrossoverType;
 using multicomp::maxBands;
@@ -31,6 +33,41 @@ double levelDbOf (double meanSquare) noexcept
 double gainOf (double db) noexcept
 {
     return std::pow (10.0, db / 20.0);
+}
+
+// P6-MULTICOMP-1: the smallest mean square, from silenceFloor up, whose level the static curve
+// compresses (a reduction above 0), found by bisection over the doubles themselves (positive
+// doubles sort as their bit patterns do). The curve never falls as the level rises, so below it
+// the reduction is exactly 0 and a mean-square compare stands in for the log10, to the bit.
+// Infinity when no level is compressed (a 1:1 ratio). Up to 64 log10 calls: only when the
+// settled threshold, ratio or knee change.
+double quietBelowFor (double thresholdDb, double absSlope, double kneeDb) noexcept
+{
+    const auto compressed = [=] (double meanSquare)
+    { return fancy::dsp::computeReduction (levelDbOf (meanSquare), thresholdDb, absSlope, kneeDb, false) > 0.0; };
+
+    if (compressed (silenceFloor))
+        return silenceFloor;
+
+    const auto largest = std::numeric_limits<double>::max();
+
+    if (! compressed (largest))
+        return std::numeric_limits<double>::infinity();
+
+    auto under = std::bit_cast<std::uint64_t> (silenceFloor);
+    auto above = std::bit_cast<std::uint64_t> (largest);
+
+    while (above - under > 1)
+    {
+        const auto middle = under + (above - under) / 2;
+
+        if (compressed (std::bit_cast<double> (middle)))
+            above = middle;
+        else
+            under = middle;
+    }
+
+    return std::bit_cast<double> (above);
 }
 
 // Phase 4 Wave 2 (item 24): the detector EQ's two Butterworth sections make 24 dB/oct.
@@ -593,19 +630,59 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
     double* dynamicLR[2] { bandBuffer (gainsLR, b, 0), bandBuffer (gainsLR, b, 1) };
     double* dynamicMS[2] { bandBuffer (gainsMS, b, 0), bandBuffer (gainsMS, b, 1) };
 
-    for (int i = 0; i < numSamples; ++i)
+    // Phase 6 (P6-CORE-1): revision 1's change, P6-MULTICOMP-9.
+    const auto revised = current.dspRevision >= 1;
+
+    // P6-MULTICOMP-11: targets change only between chunks, so smoothers settled now stay so for
+    // the whole chunk, and their values are read once. A settled next() returns the same value.
+    fancy::dsp::Smoother* const smoothers[] { &state.threshold, &state.slope, &state.knee, &state.gainDb, &state.activeMix, &state.soloGain,
+                                              &state.depth, &state.upThreshold, &state.upSlope, &state.maxLift, &state.floor };
+    const auto settled = std::none_of (std::begin (smoothers), std::end (smoothers), [] (const auto* s) { return s->isSmoothing(); });
+
+    auto thresholdDb = state.threshold.getCurrent();
+    auto slope = state.slope.getCurrent();
+    auto kneeDb = state.knee.getCurrent();
+    auto gainDb = state.gainDb.getCurrent();
+    auto activeMix = state.activeMix.getCurrent();
+    auto soloGain = state.soloGain.getCurrent();
+    auto depth = state.depth.getCurrent();
+    auto upThresholdDb = state.upThreshold.getCurrent();
+    auto upSlope = state.upSlope.getCurrent();
+    auto maxLiftDb = state.maxLift.getCurrent();
+    auto floorDb = state.floor.getCurrent();
+
+    // P6-MULTICOMP-1: with the curve's settings settled and Upward off (the lift reads the level),
+    // a mean square below quietBelow means a target of exactly 0, without the log10.
+    const auto quietTest = ! spec.upward && state.threshold.isSettled() && state.slope.isSettled() && state.knee.isSettled();
+
+    if (quietTest && (thresholdDb != state.quietThresholdDb || std::abs (slope) != state.quietSlope || kneeDb != state.quietKneeDb))
     {
-        const auto thresholdDb = state.threshold.next();
-        const auto slope = state.slope.next();
-        const auto kneeDb = state.knee.next();
-        const auto gainDb = state.gainDb.next();
-        const auto activeMix = state.activeMix.next();
-        const auto soloGain = state.soloGain.next();
-        const auto depth = state.depth.next();
-        const auto upThresholdDb = state.upThreshold.next();
-        const auto upSlope = state.upSlope.next();
-        const auto maxLiftDb = state.maxLift.next();
-        const auto floorDb = state.floor.next();
+        state.quietThresholdDb = thresholdDb;
+        state.quietSlope = std::abs (slope);
+        state.quietKneeDb = kneeDb;
+        state.quietBelow = quietBelowFor (thresholdDb, std::abs (slope), kneeDb);
+    }
+
+    // P6-COMP-2 (MultiComp's share): the rings' positions advance and wrap by comparison, not %.
+    // Both delays are under the ring's length, so the reads are the old % to the integer.
+    auto ringWrite = lookaheadPosition;
+
+    for (int i = 0; i < numSamples; ++i, ringWrite = ringWrite + 1 == lookaheadLength ? 0 : ringWrite + 1)
+    {
+        if (! settled)
+        {
+            thresholdDb = state.threshold.next();
+            slope = state.slope.next();
+            kneeDb = state.knee.next();
+            gainDb = state.gainDb.next();
+            activeMix = state.activeMix.next();
+            soloGain = state.soloGain.next();
+            depth = state.depth.next();
+            upThresholdDb = state.upThreshold.next();
+            upSlope = state.upSlope.next();
+            maxLiftDb = state.maxLift.next();
+            floorDb = state.floor.next();
+        }
 
         if (! state.rms.isSettled())
             state.rmsCoefficient = fancy::dsp::timeCoefficient (state.rms.next(), sampleRate);
@@ -619,8 +696,8 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
 
         if (lookahead > 0)
         {
-            const auto write = (lookaheadPosition + i) % lookaheadLength;
-            const auto read = (write + lookaheadLength - lookahead) % lookaheadLength;
+            const auto write = ringWrite;
+            const auto read = write >= lookahead ? write - lookahead : write + lookaheadLength - lookahead;
 
             ringLeft[(size_t) write] = inLeft;
             ringRight[(size_t) write] = inRight;
@@ -650,14 +727,14 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
         // change to this band's own amount reads real history.
         if (lookahead > 0 && delaysDetector)
         {
-            const auto write = (lookaheadPosition + i) % lookaheadLength;
+            const auto write = ringWrite;
 
             detectorRingLeft[(size_t) write] = sourceLeft;
             detectorRingRight[(size_t) write] = sourceRight;
 
             if (detectorDelay > 0)
             {
-                const auto read = (write + lookaheadLength - detectorDelay) % lookaheadLength;
+                const auto read = write >= detectorDelay ? write - detectorDelay : write + lookaheadLength - detectorDelay;
                 sourceLeft = detectorRingLeft[(size_t) read];
                 sourceRight = detectorRingRight[(size_t) read];
             }
@@ -703,7 +780,7 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
         const auto detectorLeft = channelMode == 2 ? sourceRight : sourceLeft;
         const auto detectorRight = channelMode == 1 ? sourceLeft : sourceRight;
 
-        double level;
+        double loudest;
 
         if (channel == MultiCompDsp::stereo)
         {
@@ -711,7 +788,7 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
             state.meanSquare[1] += state.rmsCoefficient * (detectorRight * detectorRight - state.meanSquare[1]);
 
             // The louder channel sets the gain, so the band's stereo image holds.
-            level = levelDbOf (std::max ({ state.meanSquare[0], state.meanSquare[1], silenceFloor }));
+            loudest = std::max ({ state.meanSquare[0], state.meanSquare[1], silenceFloor });
         }
         else
         {
@@ -722,12 +799,20 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
                                                    : 0.5 * (detectorLeft - detectorRight);
 
             state.meanSquare[0] += state.rmsCoefficient * (detector * detector - state.meanSquare[0]);
-            level = levelDbOf (std::max (state.meanSquare[0], silenceFloor));
+            loudest = std::max (state.meanSquare[0], silenceFloor);
         }
 
         // Below 1:1 the slope is negative. The follower works on the size of the change, so
-        // that attack still means the change starting.
-        const auto target = fancy::dsp::computeReduction (level, thresholdDb, std::abs (slope), kneeDb, false);
+        // that attack still means the change starting. P6-MULTICOMP-1: under the quiet level the
+        // curve gives exactly 0, and the level (only Upward reads it otherwise) isn't needed.
+        auto level = 0.0;
+        auto target = 0.0;
+
+        if (! quietTest || loudest >= state.quietBelow)
+        {
+            level = levelDbOf (loudest);
+            target = fancy::dsp::computeReduction (level, thresholdDb, std::abs (slope), kneeDb, false);
+        }
         const auto change = std::min (state.follower.follow (state.ballistics, target), maxExpansionDb * 2.0);
         const auto reduction = slope < 0.0 ? -std::min (change, maxExpansionDb) : change;
 
@@ -782,6 +867,35 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
 
         state.previousOutput[0] = compressedLeft;
         state.previousOutput[1] = compressedRight;
+
+        // P6-MULTICOMP-9 (revision 1): Feedback hears the band after its gain change but before
+        // its Gain and make-up, so they don't move where compression starts. At 0 dB of Gain the
+        // two are the same gain (0 - r is -r exactly).
+        if (revised && spec.feedback && gainDb != 0.0)
+        {
+            const auto changeDb = depth == 1.0 && lift == 0.0 ? -reduction : depth * (lift - reduction);
+            const auto feedbackGain = changeDb == 0.0 ? 1.0 : gainOf (changeDb);
+
+            switch (channel)
+            {
+                case MultiCompDsp::left:  state.previousOutput[0] = audioLeft * feedbackGain; state.previousOutput[1] = audioRight; break;
+                case MultiCompDsp::right: state.previousOutput[0] = audioLeft; state.previousOutput[1] = audioRight * feedbackGain; break;
+
+                case MultiCompDsp::mid:
+                case MultiCompDsp::side:
+                {
+                    auto m = 0.5 * (audioLeft + audioRight);
+                    auto s = 0.5 * (audioLeft - audioRight);
+                    (channel == MultiCompDsp::mid ? m : s) *= feedbackGain;
+                    state.previousOutput[0] = m + s;
+                    state.previousOutput[1] = m - s;
+                    break;
+                }
+
+                case MultiCompDsp::stereo:
+                default:    state.previousOutput[0] = audioLeft * feedbackGain; state.previousOutput[1] = audioRight * feedbackGain; break;
+            }
+        }
 
         // Phase 4 Wave 2: the band's gain for the shelves, with Active's mix.
         if (dynamic)
@@ -840,9 +954,11 @@ void MultiCompDsp::processDynamic (int numSamples, int lookahead) noexcept
 
     double gains[multicomp::maxBands];
 
-    for (int i = 0; i < numSamples; ++i)
+    // P6-COMP-2 (MultiComp's share): the lookahead is under the ring's length.
+    auto readPosition = bypassPosition >= lookahead ? bypassPosition - lookahead : bypassPosition + bypassLength - lookahead;
+
+    for (int i = 0; i < numSamples; ++i, readPosition = readPosition + 1 == bypassLength ? 0 : readPosition + 1)
     {
-        const auto readPosition = (bypassPosition + i + bypassLength - lookahead) % bypassLength;
         double x[2] { (double) bypassDelay[0][(size_t) readPosition], (double) bypassDelay[1][(size_t) readPosition] };
 
         for (int ch = 0; ch < 2; ++ch)
@@ -940,10 +1056,11 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
 
     const auto keyAvailable = numSidechain > 0 && needsKey();
 
-    for (int i = 0; i < numSamples; ++i)
-    {
-        const auto writePosition = (bypassPosition + i) % bypassLength;
+    // P6-COMP-2 (MultiComp's share): positions wrap by comparison, not %.
+    auto writePosition = bypassPosition;
 
+    for (int i = 0; i < numSamples; ++i, writePosition = writePosition + 1 == bypassLength ? 0 : writePosition + 1)
+    {
         for (int ch = 0; ch < 2; ++ch)
         {
             const auto in = sanitise (main[std::min (ch, numMain - 1)][offset + i]);
@@ -992,7 +1109,11 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     const auto crossoverLatency = (activeConfig.crossover == CrossoverType::linear ? linearCrossover.getLatencySamples() : 0)
                                 + activeConfig.lookahead;
 
-    for (int i = 0; i < numSamples; ++i)
+    // The crossover and lookahead latency is under the ring's length (prepare sizes it so).
+    auto readPosition = bypassPosition >= crossoverLatency ? bypassPosition - crossoverLatency
+                                                           : bypassPosition + bypassLength - crossoverLatency;
+
+    for (int i = 0; i < numSamples; ++i, readPosition = readPosition + 1 == bypassLength ? 0 : readPosition + 1)
     {
         const auto wetGain = wet.next();
         const auto dryGain = dry.next();
@@ -1000,7 +1121,6 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
         const auto bypassAmount = bypass.next();
         const auto limit = limiterAmount.next();
         const auto fade = switchGain.next();
-        const auto readPosition = (bypassPosition + i + bypassLength - crossoverLatency) % bypassLength;
 
         double out[2];
 
