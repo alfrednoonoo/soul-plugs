@@ -46,7 +46,13 @@ public:
         double deadbandDb = 1.0;
         double wetGain = 1.0, dryGain = 0.0, outputGain = 1.0;
         bool listen = false, bypass = false;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-TS-5 (P6-CORE-8).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     TsDsp();
 
@@ -110,6 +116,7 @@ private:
     void updateCoefficients() noexcept;
     void clearDelays() noexcept;
     void pushHistory (float inputDb, float outputDb, float gainDb, bool hit) noexcept;
+    double filterDetector (fancy::dsp::DetectorFilter& detector, double in, double highBlend, double lowBlend, bool revised) noexcept;
 
     double rate = 48000.0;
     Targets current;
@@ -127,8 +134,9 @@ private:
 
     fancy::dsp::Smoother attack, sustain, pump, highpassBlend, lowpassBlend, wet, dry, output, bypass, listen, switchGain;
 
-    // The Lookahead delay on the shaped path, and the dry path's delay to the full latency.
-    std::array<std::vector<float>, 2> audioRing, dryRing;
+    // The input, read at Lookahead for the shaped path and at the full latency for the dry path
+    // (P6-TS-4: one ring; v1.7.4 kept the same samples in two).
+    std::array<std::vector<float>, 2> audioRing;
     int ringSize = 1, ringMask = 0;
     long long now = 0;
 
@@ -136,10 +144,19 @@ private:
     std::array<int, 2> oversamplerLatency {};
     std::array<std::array<float, maxChunk>, 2> shaped {}, delayedDry {};
 
-    // History.
+    // History. P6-TS-2: the input and output columns keep their linear peaks and convert them to
+    // dB once, which gives the same values, since the conversion never falls as the level rises.
     std::atomic<int> historyColumns { 480 };
     int columnFill = 0;
-    float columnInput = -200.0f, columnOutput = -200.0f, columnGain = 0.0f;
+    double columnInput = 0.0, columnOutput = 0.0;
+    float columnGain = 0.0f;
+
+    // P6-TS-4: while the two detectors have had the same input since the last reset, so their
+    // states are the same and one can stand for both.
+    bool detectorsInSync = true;
+
+    // P6-CORE-8 (revision 1): a cut that sat fully off restarts from rest when it comes back.
+    bool highpassRested = false, lowpassRested = false;
     bool columnHit = false;
     std::vector<HistoryColumn> history = std::vector<HistoryColumn> ((size_t) historyCapacity);
     std::atomic<int> historyWrite { 0 }, historyRead { 0 };

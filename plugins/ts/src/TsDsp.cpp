@@ -66,9 +66,8 @@ void TsDsp::prepare (double sampleRate)
     ringSize = nextPowerOfTwo (longest);
     ringMask = ringSize - 1;
 
-    for (auto* rings : { &audioRing, &dryRing })
-        for (auto& ring : *rings)
-            ring.assign ((size_t) ringSize, 0.0f);
+    for (auto& ring : audioRing)
+        ring.assign ((size_t) ringSize, 0.0f);
 
     for (auto* smoother : { &attack, &sustain, &pump, &highpassBlend, &lowpassBlend, &wet, &dry, &output })
         smoother->setTime (smoothingMs, rate);
@@ -83,9 +82,8 @@ void TsDsp::prepare (double sampleRate)
 
 void TsDsp::clearDelays() noexcept
 {
-    for (auto* rings : { &audioRing, &dryRing })
-        for (auto& ring : *rings)
-            std::fill (ring.begin(), ring.end(), 0.0f);
+    for (auto& ring : audioRing)
+        std::fill (ring.begin(), ring.end(), 0.0f);
 
     for (auto& oversampler : oversamplers)
         if (oversampler != nullptr)
@@ -101,6 +99,10 @@ void TsDsp::reset()
 
     for (auto& follower : followers)
         follower = Follower {};
+
+    // Every detector state is cleared: the two are the same (P6-TS-4), and the cuts start from rest.
+    detectorsInSync = true;
+    highpassRested = lowpassRested = false;
 
     silentSidechainSeconds = 0.0;
     sidechainMissing.store (false, std::memory_order_relaxed);
@@ -186,12 +188,20 @@ double TsDsp::gainDbFor (Follower& f, double x, double attackDb, double sustainD
     }
 
     // Sustain acts from the hit until Length, in Contour's shape (Decisions 1 and 3 A).
+    // P6-TS-3: past Length every Contour's window is exactly 0, and with Sustain at 0 the term is a
+    // zero either way, so the window isn't worked out (a zero's sign changes nothing here: the sum
+    // is only compared with 0 and used where it isn't 0).
     const auto u = std::min (1.0, (double) f.since / lengthSamples);
-    const auto window = current.contour == sharp ? std::exp (-5.0 * u) * (1.0 - u)
-                      : current.contour == smooth ? 0.5 + 0.5 * std::cos (std::numbers::pi * u)
-                                                  : 1.0 - u;
+    auto s = 0.0;
 
-    const auto s = std::clamp ((f.peak - f.fast - deadband) / span, 0.0, 1.0) * window * floorFade;
+    if (u < 1.0 && sustainDb != 0.0)
+    {
+        const auto window = current.contour == sharp ? std::exp (-5.0 * u) * (1.0 - u)
+                          : current.contour == smooth ? 0.5 + 0.5 * std::cos (std::numbers::pi * u)
+                                                      : 1.0 - u;
+
+        s = std::clamp ((f.peak - f.fast - deadband) / span, 0.0, 1.0) * window * floorFade;
+    }
 
     f.pump = std::max (f.pump * (1.0 - 1.0 / lengthSamples), a);
 
@@ -214,9 +224,25 @@ void TsDsp::process (float* const* channels, int numChannels, const float* const
     }
 }
 
+// The detector's cuts. Revision 1 (P6-CORE-8) doesn't run a cut whose blend is exactly 0, which
+// leaves the output as it was; the cut restarts from rest when its blend leaves 0 (processChunk).
+double TsDsp::filterDetector (fancy::dsp::DetectorFilter& detector, double in, double highBlend, double lowBlend, bool revised) noexcept
+{
+    if (! revised)
+        return detector.filter (in, highpassCoefficients, lowpassCoefficients, highBlend, lowBlend);
+
+    const auto afterHighPass = highBlend == 0.0 ? in : in + (detector.highPass.tick (highpassCoefficients, in).high - in) * highBlend;
+
+    if (lowBlend == 0.0)
+        return afterHighPass;
+
+    return afterHighPass + (detector.lowPass.tick (lowpassCoefficients, afterHighPass).low - afterHighPass) * lowBlend;
+}
+
 void TsDsp::processChunk (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int offset, int numSamples) noexcept
 {
     const auto settings = current;
+    const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-TS-5
     const Active wanted { std::clamp (settings.lookahead, 0, numLookaheads - 1), settings.clip, std::clamp (settings.oversampling, (int) osOff, (int) os4) };
 
     // A change of latency fades out, swaps and fades back in, as a deliberate setting.
@@ -254,6 +280,19 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
     const auto useSidechain = settings.detector == sidechainLR && numSidechain > 0;
     auto mainPeak = 0.0, sidechainPeak = 0.0;
 
+    // P6-TS-4: both detectors hear the same with Mid or Side, a mono bus, or a mono sidechain. While
+    // they have since the last reset, one is worked out and the other takes its state.
+    const auto sameInputs = settings.detector == mid || settings.detector == side
+                         || (useSidechain ? numSidechain == 1 : numChannels == 1);
+
+    if (! sameInputs)
+        detectorsInSync = false;
+
+    const auto oneDetector = detectorsInSync;
+
+    // P6-TS-2: the history's column length, once a chunk.
+    const auto columnLength = std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed)));
+
     // 1. The detector, the gain, and the Lookahead-delayed audio with the gain on it.
     for (int i = 0; i < numSamples; ++i)
     {
@@ -283,8 +322,42 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         const auto lowBlend = lowpassBlend.next();
         double filtered[2];
 
-        for (int ch = 0; ch < 2; ++ch)
-            filtered[ch] = detectors[ch].filter (source[ch], highpassCoefficients, lowpassCoefficients, highBlend, lowBlend);
+        // P6-CORE-8 (revision 1): a cut coming back from fully off starts from rest.
+        if (revised)
+        {
+            if (highBlend == 0.0)
+            {
+                highpassRested = true;
+            }
+            else if (highpassRested)
+            {
+                detectors[0].highPass.reset();
+                detectors[1].highPass.reset();
+                highpassRested = false;
+            }
+
+            if (lowBlend == 0.0)
+            {
+                lowpassRested = true;
+            }
+            else if (lowpassRested)
+            {
+                detectors[0].lowPass.reset();
+                detectors[1].lowPass.reset();
+                lowpassRested = false;
+            }
+        }
+
+        if (oneDetector)
+        {
+            filtered[0] = filtered[1] = filterDetector (detectors[0], source[0], highBlend, lowBlend, revised);
+            detectors[1] = detectors[0];
+        }
+        else
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                filtered[ch] = filterDetector (detectors[ch], source[ch], highBlend, lowBlend, revised);
+        }
 
         const auto attackDb = attack.next();
         const auto sustainDb = sustain.next();
@@ -304,8 +377,10 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         }
 
         // Exactly 0 dB is exactly unity, so the defaults pass the audio through to the bit.
-        const double gain[2] { gainDb[0] == 0.0 ? 1.0 : std::pow (10.0, gainDb[0] / 20.0),
-                               gainDb[1] == 0.0 ? 1.0 : std::pow (10.0, gainDb[1] / 20.0) };
+        // P6-TS-3: linked, both channels have the same dB, so one pow does.
+        double gain[2];
+        gain[0] = gainDb[0] == 0.0 ? 1.0 : std::pow (10.0, gainDb[0] / 20.0);
+        gain[1] = settings.link ? gain[0] : (gainDb[1] == 0.0 ? 1.0 : std::pow (10.0, gainDb[1] / 20.0));
 
         const auto write = (int) (now & ringMask);
         const auto readShaped = (int) ((now - lookSamples) & ringMask);
@@ -315,9 +390,8 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         for (int ch = 0; ch < 2; ++ch)
         {
             audioRing[(size_t) ch][(size_t) write] = (float) in[ch];
-            dryRing[(size_t) ch][(size_t) write] = (float) in[ch];
             delayed[ch] = (double) audioRing[(size_t) ch][(size_t) readShaped];
-            delayedDry[(size_t) ch][(size_t) i] = dryRing[(size_t) ch][(size_t) readDry];
+            delayedDry[(size_t) ch][(size_t) i] = audioRing[(size_t) ch][(size_t) readDry];
         }
 
         double out[2];
@@ -340,8 +414,8 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         shaped[0][(size_t) i] = (float) out[0];
         shaped[1][(size_t) i] = (float) out[1];
 
-        // History columns.
-        columnInput = std::max (columnInput, (float) toDb (std::max (std::abs (in[0]), std::abs (in[1]))));
+        // History columns (P6-TS-2: the peak, in dB once per column).
+        columnInput = std::max (columnInput, std::max (std::abs (in[0]), std::abs (in[1])));
         const auto shownGain = (float) (std::abs (gainDb[0]) >= std::abs (gainDb[1]) ? gainDb[0] : gainDb[1]);
 
         if (std::abs (shownGain) > std::abs (columnGain))
@@ -417,12 +491,12 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
             loudest = std::max (loudest, std::abs (mixed));
         }
 
-        columnOutput = std::max (columnOutput, (float) toDb (loudest));
+        columnOutput = std::max (columnOutput, loudest);
 
-        if (++columnFill >= std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed))))
+        if (++columnFill >= columnLength)
         {
-            pushHistory (columnInput, columnOutput, columnGain, columnHit);
-            columnInput = columnOutput = -200.0f;
+            pushHistory (std::max (-200.0f, (float) toDb (columnInput)), std::max (-200.0f, (float) toDb (columnOutput)), columnGain, columnHit);
+            columnInput = columnOutput = 0.0;
             columnGain = 0.0f;
             columnHit = false;
             columnFill = 0;

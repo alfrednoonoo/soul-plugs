@@ -72,7 +72,7 @@ if("FANCY_HAS_SATURE=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_TS=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE TsTests.cpp)
+    target_sources(fancy-tests PRIVATE TsTests.cpp TsP6Tests.cpp LegacyTsV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_CHORUS=1" IN_LIST fancy_screen_defs)

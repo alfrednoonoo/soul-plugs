@@ -132,7 +132,7 @@ TsProcessor::TsProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), TsDsp::latestDspRevision)
 {
 }
 
@@ -177,6 +177,8 @@ TsDsp::Targets TsProcessor::readTargets() const
     targets.listen = isListening();
     targets.bypass = isOn ("bypass");
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 
