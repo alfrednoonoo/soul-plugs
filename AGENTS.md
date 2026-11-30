@@ -35,7 +35,8 @@ There is no local compiler and there never will be one. Every build runs on GitH
 
 - Loop: edit, commit, push, `gh run watch`; on failure read `gh run view --log-failed`, fix, push.
 - Never say something builds or passes until the Actions run for that commit is green.
-- Batch related changes into one push. The repo has been public since 10 November 2026, so its standard runners cost nothing, but each run still takes 10 to 20 minutes.
+- Batch related changes into one push. The repo has been public since 10 November 2026, so its standard runners cost nothing, but each run still takes 20 to 45 minutes.
+- A push that changes only some plugins runs a scoped check (`.github/scripts/ci-scope.sh`, user, 30 November 2026): those plugins' measurements and Mac pluginval, no Rosetta pass, no FancyBench smoke, demo clips only when the UI changed. The DSP, legacy and host tests always run in full. A release (the `project(... VERSION)` change), a manual run, a push that changes no plugin, or `[full ci]` in a commit message runs everything.
 - UI: download `screens-<sha>` with `gh run download` and compare it to `reference/` before claiming a match.
 - Install on the PC with `scripts\get-latest.ps1`, into `%USERPROFILE%\VST3-Dev`. Never write to `C:\Program Files`.
 - The only test on the user's machine is listening in REAPER.

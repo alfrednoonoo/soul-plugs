@@ -31,9 +31,39 @@ env:
   PLUGIN: ${{ github.event.inputs.plugin || 'all' }}
 
 jobs:
+  # How much this run checks: .github/scripts/ci-scope.sh (user, 30 November 2026). A push that
+  # changes only some plugins measures and validates those; releases, manual runs, "[full ci]"
+  # and pushes that change no plugin check everything.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      plugins: ${{ steps.scope.outputs.plugins }}
+      measure: ${{ steps.scope.outputs.measure }}
+      demos: ${{ steps.scope.outputs.demos }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Work out what this run checks
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: bash .github/scripts/ci-scope.sh
+
   build:
+    needs: scope
     runs-on: windows-latest
     timeout-minutes: 75
+    env:
+      SCOPE_FULL: ${{ needs.scope.outputs.full }}
+      SCOPE_MEASURE: ${{ needs.scope.outputs.measure }}
 
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +126,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path measurements | Out-Null
           $exe = Get-ChildItem -Path build/tests -Recurse -File -Filter 'fancy-tests.exe' | Select-Object -First 1
-          & $exe.FullName '[measure]' | Tee-Object -FilePath measurements/measurements.txt
+          if ($env:SCOPE_FULL -eq 'true') {
+            & $exe.FullName '[measure]' | Tee-Object -FilePath measurements/measurements.txt
+          } else {
+            # Only the changed plugins' measurements, by name (-match ignores case).
+            $names = @(& $exe.FullName '[measure]' --list-tests --verbosity quiet | Where-Object { $_ -match $env:SCOPE_MEASURE })
+            if ($LASTEXITCODE -ne 0) { throw "listing the measurements exited with $LASTEXITCODE" }
+            "Measuring $($names.Count) of the tests, matching $env:SCOPE_MEASURE"
+            if ($names.Count -eq 0) {
+              "No measurements for this change" | Tee-Object -FilePath measurements/measurements.txt
+            } else {
+              $names | Set-Content -Encoding ascii measurements/selected.txt
+              & $exe.FullName --input-file measurements/selected.txt | Tee-Object -FilePath measurements/measurements.txt
+            }
+          }
           if ($LASTEXITCODE -ne 0) { throw "measurements exited with $LASTEXITCODE" }
 
       - name: Stage VST3 bundles
@@ -172,8 +215,9 @@ jobs:
 
       # FancyBench (Phase 3 Q1): checks against known answers on our own plugins, and runs the
       # example test files with the competitors skipped. Needs every plugin built.
+      # Full runs only: its CPU checks read every plugin's Catch2 measurements.
       - name: Run FancyBench smoke checks
-        if: env.PLUGIN == 'all'
+        if: env.PLUGIN == 'all' && env.SCOPE_FULL == 'true'
         shell: pwsh
         timeout-minutes: 25
         run: |
@@ -296,7 +340,8 @@ jobs:
 
       - name: Render the website's demo clips
         # docs/website-plan.md section 7.1: frames from fancy-screens --demos, encoded to WebM and MP4.
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Only when the UI may have changed, or in a full run (ci-scope.sh).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.scope.outputs.demos == 'true' }}
         shell: pwsh
         timeout-minutes: 30
         run: |
@@ -327,7 +372,7 @@ jobs:
           Get-ChildItem -Path demos -File | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1KB)) KB" }
 
       - name: Upload demo clips
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.scope.outputs.demos == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: demos-${{ env.SHORT_SHA }}
@@ -347,8 +392,13 @@ jobs:
   # silicon, tested natively and, for the Intel half, under Rosetta. Its own job, so a Mac failure
   # can't hide a Windows one. Green from run 43773992670 on; a failure fails the run.
   macos:
+    needs: scope
     runs-on: macos-latest
     timeout-minutes: 120
+    env:
+      SCOPE_FULL: ${{ needs.scope.outputs.full }}
+      SCOPE_PLUGINS: ${{ needs.scope.outputs.plugins }}
+      SCOPE_MEASURE: ${{ needs.scope.outputs.measure }}
 
     steps:
       - uses: actions/checkout@v7
@@ -408,8 +458,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ctest --test-dir build --output-on-failure --verbose
 
+      # Full runs only (releases among them): the native pass above runs every test on each push.
       - name: Run DSP tests (Intel code, under Rosetta)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.SCOPE_FULL == 'true' }}
         run: |
           if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             sudo softwareupdate --install-rosetta --agree-to-license
@@ -422,7 +473,19 @@ jobs:
         run: |
           mkdir -p measurements
           tests=$(find build/tests -type f -name fancy-tests -perm -u+x | head -1)
-          "$tests" '[measure]' | tee measurements/measurements.txt
+          if [ "$SCOPE_FULL" = true ]; then
+            "$tests" '[measure]' | tee measurements/measurements.txt
+            exit ${PIPESTATUS[0]}
+          fi
+          # Only the changed plugins' measurements, by name.
+          "$tests" '[measure]' --list-tests --verbosity quiet > measurements/all.txt
+          grep -iE "$SCOPE_MEASURE" measurements/all.txt > measurements/selected.txt || true
+          echo "Measuring $(wc -l < measurements/selected.txt | tr -d ' ') of the tests, matching $SCOPE_MEASURE"
+          if [ ! -s measurements/selected.txt ]; then
+            echo "No measurements for this change" | tee measurements/measurements.txt
+            exit 0
+          fi
+          "$tests" --input-file measurements/selected.txt | tee measurements/measurements.txt
           exit ${PIPESTATUS[0]}
 
       # Ad-hoc signed (docs/mac.md, Decision 2 A): Apple silicon won't run unsigned code, and a
@@ -497,6 +560,12 @@ jobs:
           unzip -q -o pluginval_macOS.zip -d pluginval
           status=0
           for bundle in dist/*.vst3; do
+            # "Soul DS-Mini.vst3" is dsmini: only the changed plugins' bundles, unless this run is full.
+            key=$(basename "$bundle" .vst3 | tr '[:upper:]' '[:lower:]' | sed 's/^soul //; s/[^a-z0-9]//g')
+            case " $SCOPE_PLUGINS " in
+              *" $key "*) ;;
+              *) echo "pluginval: $bundle skipped (not changed in this push)"; continue ;;
+            esac
             echo "::group::pluginval $bundle"
             if ! ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --vst3validator "$(pwd)/validator-bin/validator" --validate "$bundle"; then
               echo "::error::pluginval failed for $bundle"
@@ -540,7 +609,7 @@ jobs:
           exit ${PIPESTATUS[0]}
 
       - name: Run FancyBench smoke checks
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.PLUGIN == 'all' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.PLUGIN == 'all' && env.SCOPE_FULL == 'true' }}
         timeout-minutes: 25
         run: |
           bench=$(find build/tools/bench -type f -name FancyBench -perm -u+x | head -1)
