@@ -30,7 +30,10 @@ inline double compDefaultCpu()
     {
         CompDsp comp;
         comp.prepare (rate);
-        comp.snapToTargets (CompDsp::Targets {});
+        // A new instance's engine (Phase 6, P6-CORE-1), as FancyBench and the workflow test time it.
+        CompDsp::Targets defaults;
+        defaults.dspRevision = CompDsp::latestDspRevision;
+        comp.snapToTargets (defaults);
 
         float left[blockSize], right[blockSize];
         float* channels[] { left, right };

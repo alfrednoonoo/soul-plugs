@@ -278,6 +278,10 @@ void CompDsp::setNewTargets (const Targets& targets) noexcept
             eqShapes[b] = type;
             eqNeedsUpdate = true;
         }
+
+        // P6-COMP-3: the per-sample loop runs only while one of them moves.
+        for (const auto* smoother : { &eqSmoothers[b].logFrequency, &eqSmoothers[b].gain, &eqSmoothers[b].q })
+            eqSmoothing = eqSmoothing || smoother->isSmoothing();
     }
 
     if (! targets.autoThreshold)
@@ -393,6 +397,35 @@ double CompDsp::filterCuts (ChannelState& state, double x, double highPassBlend,
     return afterHighPass + (low - afterHighPass) * lowPassBlend;
 }
 
+// P6-CORE-8 (revision 1): filterCuts with a cut at a blend of exactly 0 left out. Its sections
+// don't run, so they rest, and compress resets them when the cut comes back. While a cut is off
+// the output is filterCuts' to the bit (x + (h - x) * 0 is x); it differs only once a cut that
+// was off comes back, starting from rest rather than from a state that kept running.
+double CompDsp::filterCutsResting (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept
+{
+    auto afterHighPass = x;
+
+    if (highPassBlend != 0.0)
+    {
+        auto high = state.detector.highPass.tick (highPassStages[0], x).high;
+
+        for (int k = 1; k < cutStages (activeHighPassSlope); ++k)
+            high = state.highPassExtra[(size_t) k - 1].tick (highPassStages[(size_t) k], high).high;
+
+        afterHighPass = x + (high - x) * highPassBlend;
+    }
+
+    if (lowPassBlend == 0.0)
+        return afterHighPass;
+
+    auto low = state.detector.lowPass.tick (lowPassStages[0], afterHighPass).low;
+
+    for (int k = 1; k < cutStages (activeLowPassSlope); ++k)
+        low = state.lowPassExtra[(size_t) k - 1].tick (lowPassStages[(size_t) k], low).low;
+
+    return afterHighPass + (low - afterHighPass) * lowPassBlend;
+}
+
 void CompDsp::setCutCoefficients (bool highPass, double frequencyHz) noexcept
 {
     const auto slope = highPass ? activeHighPassSlope : activeLowPassSlope;
@@ -472,6 +505,8 @@ void CompDsp::resetCore()
 
     history.restart();
     haveLastBeat = false;
+
+    highPassResting = lowPassResting = true; // the sections were just reset
 
     limiter.reset();
     dryPosition = 0;
@@ -649,13 +684,20 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
     const auto mode = activeConfig.linkMode;
     const auto midSide = mode != linkStereo;
 
+    // Phase 6 (P6-CORE-1): revision 1's changes, P6-COMP-5 and P6-CORE-8.
+    const auto revised = current.dspRevision >= 1;
+
     double peakReduction[2] { 0.0, 0.0 };
     auto peakLift = 0.0;
     auto historyIn = 0.0, historyOut = 0.0;
     double historyReduction[2] { 0.0, 0.0 };
     auto lastLevel = -100.0;
 
-    for (int i = 0; i < numSamples; ++i)
+    // P6-COMP-2: the pre-comp delay's positions wrap by comparison, not %. The delay never
+    // exceeds the buffer, so these are the old (w + length - delay) % length to the integer.
+    auto writePosition = preCompPosition;
+
+    for (int i = 0; i < numSamples; ++i, writePosition = writePosition + 1 == preCompLength ? 0 : writePosition + 1)
     {
         if (! logLowPass.isSettled())
             setCutCoefficients (false, std::exp (logLowPass.next()));
@@ -667,7 +709,15 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
         const auto slopeNow = slope.next();
         const auto kneeDb = knee.next();
         const auto makeupDb = makeup.next();
-        const auto makeupGain = makeupDb == 0.0 ? 1.0 : std::pow (10.0, makeupDb / 20.0);
+
+        // P6-COMP-1: the same dB value gives the same gain, so the pow runs only when it moves.
+        if (makeupDb != makeupGainDb)
+        {
+            makeupGainDb = makeupDb;
+            makeupGainCached = makeupDb == 0.0 ? 1.0 : std::pow (10.0, makeupDb / 20.0);
+        }
+
+        const auto makeupGain = makeupGainCached;
         const auto preview = previewAmount.next();
         const auto lowPassBlend = lowPassAmount.next();
         const auto highPassBlend = highPassAmount.next();
@@ -686,12 +736,18 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
 
         auto eqMoving = false;
 
-        for (auto& band : eqSmoothers)
+        // P6-COMP-3: settled smoothers don't move, so the loop is skipped once all have landed.
+        if (eqSmoothing)
         {
-            band.logFrequency.next();
-            band.gain.next();
-            band.q.next();
-            eqMoving = eqMoving || ! band.logFrequency.isSettled() || ! band.gain.isSettled() || ! band.q.isSettled();
+            for (auto& band : eqSmoothers)
+            {
+                band.logFrequency.next();
+                band.gain.next();
+                band.q.next();
+                eqMoving = eqMoving || ! band.logFrequency.isSettled() || ! band.gain.isSettled() || ! band.q.isSettled();
+            }
+
+            eqSmoothing = eqMoving;
         }
 
         if (eqMoving)
@@ -772,6 +828,45 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             detector[1] = 0.5 * (a - b);
         }
 
+        // P6-CORE-8 (revision 1): a cut coming back from fully off starts from rest, as the EQ
+        // bands do, rather than from a state left running unheard.
+        if (revised)
+        {
+            if (highPassBlend == 0.0)
+            {
+                highPassResting = true;
+            }
+            else if (highPassResting)
+            {
+                for (auto& state : channels)
+                {
+                    state.detector.highPass.reset();
+
+                    for (auto& section : state.highPassExtra)
+                        section.reset();
+                }
+
+                highPassResting = false;
+            }
+
+            if (lowPassBlend == 0.0)
+            {
+                lowPassResting = true;
+            }
+            else if (lowPassResting)
+            {
+                for (auto& state : channels)
+                {
+                    state.detector.lowPass.reset();
+
+                    for (auto& section : state.lowPassExtra)
+                        section.reset();
+                }
+
+                lowPassResting = false;
+            }
+        }
+
         double level[2];
         double filtered[2];
 
@@ -786,7 +881,8 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             }
             else
             {
-                filtered[ch] = filterCuts (state, detector[ch], highPassBlend, lowPassBlend);
+                filtered[ch] = revised ? filterCutsResting (state, detector[ch], highPassBlend, lowPassBlend)
+                                       : filterCuts (state, detector[ch], highPassBlend, lowPassBlend);
                 filtered[ch] = filterEq (state, filtered[ch]);
             }
             level[ch] = state.detector.levelDb (filtered[ch], std::min (rmsCoefficient, maxDetectorCoefficient));
@@ -832,8 +928,8 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
         const auto offsetDb = autoOffset.next();
         const auto effectiveThreshold = offsetDb == 0.0 ? thresholdDb : thresholdDb + offsetDb;
 
-        const auto writePosition = (preCompPosition + i) % preCompLength;
-        const auto readPosition = (writePosition + preCompLength - preCompDelay) % preCompLength;
+        const auto readPosition = writePosition >= preCompDelay ? writePosition - preCompDelay
+                                                                : writePosition + preCompLength - preCompDelay;
 
         double delayedAt[2] { 0.0, 0.0 }, unityAt[2] { 1.0, 1.0 }, outAt[2] { 0.0, 0.0 };
 
@@ -922,7 +1018,8 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             state.preCompDelay[(size_t) writePosition] = signal[ch][i];
             const auto delayed = (double) state.preCompDelay[(size_t) readPosition];
 
-            const auto reductionGain = std::pow (10.0, -reduction / 20.0);
+            // P6-COMP-1: pow (10, -0 / 20) is exactly 1, and 0 dB is most samples below threshold.
+            const auto reductionGain = reduction == 0.0 ? 1.0 : std::pow (10.0, -reduction / 20.0);
             const auto unityGain = lift == 0.0 ? reductionGain : std::pow (10.0, (lift - reduction) / 20.0);
             // The channel M>S or S>M leaves alone gets no reduction or lift (its unityGain is 1),
             // but make-up and Character as the other does (user, 23 November 2026).
@@ -932,7 +1029,9 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             if (characterOn && activeCharacterPost)
                 compressed = state.character.process (compressed, driveGain, characterMix);
 
-            state.previousOutput = compressed;
+            // P6-COMP-5 (revision 1): feedback detection hears the output before make-up and
+            // Character Post, so neither moves where the compression starts.
+            state.previousOutput = revised ? delayed * unityGain : compressed;
 
             auto out = compressed + (filtered[ch] - compressed) * preview;
 
@@ -1013,10 +1112,11 @@ void CompDsp::processChunk (float* const* main, int numMain, const float* const*
 
     const auto dryDelayLength = activeLatency - (activeConfig.limiter ? limiter.getLatencySamples() : 0);
 
-    for (int i = 0; i < numSamples; ++i)
-    {
-        const auto writePosition = (dryPosition + i) % dryLength;
+    // P6-COMP-2: the dry delay's positions wrap by comparison, not %.
+    auto writePosition = dryPosition;
 
+    for (int i = 0; i < numSamples; ++i, writePosition = writePosition + 1 == dryLength ? 0 : writePosition + 1)
+    {
         for (int ch = 0; ch < 2; ++ch)
         {
             const auto mainChannel = std::min (ch, numMain - 1);
@@ -1069,7 +1169,11 @@ void CompDsp::processChunk (float* const* main, int numMain, const float* const*
         compress (signal, key, numSamples);
     }
 
-    for (int i = 0; i < numSamples; ++i)
+    // dryDelayLength never exceeds dryLength, so this is the old
+    // (dryPosition + i + dryLength - dryDelayLength) % dryLength to the integer.
+    auto readPosition = dryPosition >= dryDelayLength ? dryPosition - dryDelayLength : dryPosition + dryLength - dryDelayLength;
+
+    for (int i = 0; i < numSamples; ++i, readPosition = readPosition + 1 == dryLength ? 0 : readPosition + 1)
     {
         const auto wetGain = wet.next();
         const auto dryGain = dry.next();
@@ -1078,7 +1182,6 @@ void CompDsp::processChunk (float* const* main, int numMain, const float* const*
         const auto limit = limiterAmount.next();
         const auto fade = switchGain.next();
         const auto removedBlend = removedMix.next();
-        const auto readPosition = (dryPosition + i + dryLength - dryDelayLength) % dryLength;
 
         double out[2];
 

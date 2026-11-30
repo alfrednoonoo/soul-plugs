@@ -114,7 +114,14 @@ public:
         int highPassSlope = slope12;
         int lowPassSlope = slope12;
         int linkMode = linkStereo;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine; 1 adds P6-COMP-5 (feedback detection before make-up and Character) and
+        // P6-CORE-8 (the detector's cuts rest while off and start from rest when switched on).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     // The host's transport, for the history's beat and bar lines. Set once per block.
     struct Transport
@@ -235,6 +242,7 @@ private:
     void updateEqCoefficients() noexcept;
     double filterEq (ChannelState& state, double x) noexcept;
     double filterCuts (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept;
+    double filterCutsResting (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept;
     void setCutCoefficients (bool highPass, double frequencyHz) noexcept;
     void setCutSlopes (int highPassSlope, int lowPassSlope) noexcept;
     void activateCharacter() noexcept;
@@ -279,6 +287,13 @@ private:
     std::array<int, numDetectorBands> eqShapes { bandLowShelf, bandBell, bandHighShelf, bandBell, bandBell, bandBell }; // the type designed (kept while Off fades out)
     int eqCountdown = 0;
     bool eqNeedsUpdate = false;
+    bool eqSmoothing = false; // P6-COMP-3: some band's smoother still moves
+
+    // P6-COMP-1: make-up's gain, kept while its dB value stays the same.
+    double makeupGainDb = 0.0, makeupGainCached = 1.0;
+
+    // P6-CORE-8 (revision 1): a cut that is fully off stops; it starts from rest when switched on.
+    bool highPassResting = true, lowPassResting = true;
 
     int activeCharacter = characterOff;
     bool activeCharacterPost = true;

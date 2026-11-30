@@ -274,7 +274,7 @@ CompProcessor::CompProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), CompDsp::latestDspRevision)
 {
 }
 
@@ -356,6 +356,9 @@ CompDsp::Targets CompProcessor::readTargets()
     // Phase 4 Wave 2.
     targets.syncStepBeats = syncStepBeats (juce::roundToInt (read ("syncRate")));
     targets.syncShape = juce::jlimit (0.05, 1.0, (double) read ("syncShape") * 0.01);
+
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

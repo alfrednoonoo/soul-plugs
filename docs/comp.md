@@ -713,3 +713,12 @@ Approval of this note, then one push: the layout, the moved history, the drawer,
 - **Drawer** (decision 3 A): 524 x 374 at y 250. `setDrawerOpen` opens or closes it and lays out the card; the editor's tick also catches the drawer's own Done button. With it open the card ends at y 246 and the graph is 500 x 152.
 - **Drawer pages** (decision 1 A): `DrawerTabs` has four; the screenshot tool no longer renders `comp-history`, and the `comp` shot shows the history (`showHistoryPreview`, the Wave 1 preview beat). The site's Comp views change at the release.
 - **Tests:** `tests/CompW3Tests.cpp`, tests 1 to 3 of section 5 (the size, the small knobs and no overlaps with the drawer closed and open, the graph and drawer bounds and the four pages).
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/comp.md` and, for the cuts, `core.md` (P6-CORE-8).
+
+- **Same sound everywhere (every project):** P6-COMP-1 (no gain `pow` at 0 dB, make-up's gain kept while it doesn't move), P6-COMP-2 (no `%` in the delays), P6-COMP-3 (the detector EQ's smoothers skipped once settled).
+- **DSP revision 1, new instances only** (`CompDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`): P6-COMP-5, feedback detection hears the output before make-up and Character Post, so neither moves where compression starts; P6-CORE-8, a detector cut that is off doesn't run, and starts from rest when switched on. A project saved before keeps revision 0 and its sound. For the v1.7.5 manual: these two are the fixes only new instances get.
+- **State:** unchanged apart from the suite's `dspRevision` attribute (P6-CORE-1). No parameter, latency or layout change.
+- **Tests:** `tests/CompP6Tests.cpp` against `tests/LegacyCompV174Dsp.*`, a frozen v1.7.4 copy. The suite's CPU reference (`tests/CompCpuReference.h`) now times a new instance's engine, as FancyBench and the workflow test always did, so "x Comp" figures from this run on divide by a faster Comp.
