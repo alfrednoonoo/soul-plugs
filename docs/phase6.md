@@ -1,6 +1,6 @@
 # Phase 6: DSP review, the plan
 
-**Status: for the user's approval. No code until each item is approved** (user, 29 November 2026). The research is in `docs/research/phase6/` (the brief, one file per plugin, and `core.md` for `fancy-core`); each item below is described there in full, with its evidence, its test and its sources. This file only orders them.
+**Status: approved** (user, 30 November 2026; the five decisions are recorded in section 4). Items marked *param* or *layout* still need their own design note and approval before any code (user, 29 November 2026). The research is in `docs/research/phase6/` (the brief, one file per plugin, and `core.md` for `fancy-core`); each item below is described there in full, with its evidence, its test and its sources. This file only orders them.
 
 How to read the tables:
 
@@ -34,7 +34,7 @@ Most of the suite already uses the best known method for its main blocks (TPT fi
 5. **Output-changing quality items**, plugin by plugin.
 6. **Features that need a parameter or layout**: each its own design note and, where the layout changes, a mockup, as for Phase 4.
 
-Suggested releases, to be decided: v1.8.0 for steps 1 to 3 (no sound changes for saved projects, faster everywhere, the NaN and unsmoothed-parameter fixes), v1.8.1 for step 4 and the first quality items, later versions for step 6.
+Releases (user, 30 November 2026): **v1.7.5** for steps 1 to 3 (no sound changes for saved projects, faster everywhere, the NaN guards, and the unsmoothed-parameter fixes for new instances only, since smoothing changes the sound while a control moves). The later releases are chosen when step 3 is done; the suggestion was step 4 and the first quality items next, step 6 after.
 
 ## 3. The items, plugin by plugin
 
@@ -283,8 +283,13 @@ Suggested releases, to be decided: v1.8.0 for steps 1 to 3 (no sound changes for
 
 ## 4. Decisions for the user
 
-1. **Approve P6-CORE-1** (the DSP revision) as the mechanism for every *changes* item, in place of hidden parameters such as Delay's `satCurve`.
-2. **Approve the order of section 2**, and whether v1.8.0 carries only the items that change no saved project's sound (steps 1 to 3).
-3. **For each plugin**, approve, drop or defer its items; the *param* and *layout* ones each get a design note (and a mockup where the layout changes) before any code, as in Phase 4.
-4. **CORE-11 and EXCITER-3** could use HIIR (WTFPL) as is, which is a new dependency, or the same designs written in `fancy-core`. The recommendation is to write them in `fancy-core` (no dependency).
-5. **FIR-3** adds N/8 samples of latency at 1024 to 4096 points for new instances (to cut the worst callback). Old projects keep today's latency. Approve or keep today's latency and accept the spikes.
+1. **Approve P6-CORE-1** (the DSP revision) as the mechanism for every *changes* item, in place of hidden parameters such as Delay's `satCurve`. **Approved** (user, 30 November 2026), as proposed: one hidden revision per plugin, nothing on screen, no upgrade command; an old project gets the new sound by inserting a fresh instance.
+2. **Approve the order of section 2**, and what the first release carries. **Approved** (user, 30 November 2026): the order as written; steps 1 to 3 ship as v1.7.5, not v1.8.0.
+3. **For each plugin**, approve, drop or defer its items; the *param* and *layout* ones each get a design note (and a mockup where the layout changes) before any code, as in Phase 4. **Decided** (user, 30 November 2026), by one rule:
+   - **Approved:** every item whose Approval column is empty, whether bit-exact or *changes* (a *changes* item reaches new instances only, through P6-CORE-1), and the verification items. FIR-3 waits for decision 5; CORE-11 and EXCITER-3 follow decision 4.
+   - **Deferred to step 6:** every item marked *param* or *layout*. Each gets its design note before the user decides on it.
+   - **The four in between,** approved without a parameter: LIMIT-8 replaces the shaped-dither curve (new instances); EQ-4 draws the realised curve with no warning label; EQ-9 changes the analyzer's existing smoothing to a power average with fractional-octave smoothing, with no new option. **LIMIT-10 is deferred** (large; its Python model comes first).
+4. **CORE-11 and EXCITER-3** could use HIIR (WTFPL) as is, which is a new dependency, or the same designs written in `fancy-core`. **Decided** (user, 30 November 2026): use HIIR if our own code would only match it, write our own only if it would be better. So:
+   - **CORE-11 uses HIIR as is** (a new dependency, approved). Written ourselves from the same published design, it would be the same filters with less tuned SIMD, so no better. Still measured first: if the oversampler is a small share of Exciter, Kicker and Sature, the item is dropped and HIIR is not added.
+   - **EXCITER-3 is our own code.** It vectorises today's JUCE half-band FIR across channels, which keeps the output bit-exact; HIIR has only IIR filters, so it can't do this.
+5. **FIR-3** adds N/8 samples of latency at 1024 to 4096 points for new instances (to cut the worst callback). Old projects keep today's latency. Approve or keep today's latency and accept the spikes. **Approved** (user, 30 November 2026): new instances take the extra N/8 (at the default 4096, 4608 samples in place of 4096: 96.0 ms at 48 kHz).
