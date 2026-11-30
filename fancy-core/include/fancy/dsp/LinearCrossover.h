@@ -32,9 +32,14 @@ public:
     void design (const double* crossovers, int bands) noexcept;
 
     // Writes activeBands bands, each channel at (band * 2 + channel) * stride. The sidechain
-    // is only filtered when keyBands isn't null.
+    // is only filtered when keyBands isn't null. With mono (P6-MULTICOMP-5, a mono bus) the main
+    // right channel doesn't run: right isn't read, and its bands and state stay as they were.
     void process (const float* left, const float* right, const float* keyLeft, const float* keyRight,
-                  double* bands, double* keyBands, int stride, int numSamples) noexcept;
+                  double* bands, double* keyBands, int stride, int numSamples, bool mono = false) noexcept;
+
+    // Phase 6 (P6-MULTICOMP-5): the main right channel takes the left's state (no allocation),
+    // which is the state it would have had with the same input all along.
+    void copyLeftToRight() noexcept;
 
     bool hasFilter() const noexcept { return front >= 0; }
     int getLatencySamples() const noexcept { return partition + (length - 1) / 2; }
@@ -52,7 +57,7 @@ private:
         std::vector<float> history; // numPartitions spectra
     };
 
-    void processPartition (bool withKey) noexcept;
+    void processPartition (bool withKey, bool mono) noexcept;
     void takeReadySlot() noexcept;
     void convolve (const Channel& channel, const Slot& slot, int band, float* result) noexcept;
     void storeBand (Slot& slot, int band) noexcept;

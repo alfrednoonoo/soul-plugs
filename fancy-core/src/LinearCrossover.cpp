@@ -242,7 +242,17 @@ void LinearCrossover::convolve (const Channel& channel, const Slot& slot, int ba
     std::copy_n (sum + partition, partition, result);
 }
 
-void LinearCrossover::processPartition (bool withKey) noexcept
+void LinearCrossover::copyLeftToRight() noexcept
+{
+    const auto& from = channels[0];
+    auto& to = channels[1];
+
+    std::copy (from.input.begin(), from.input.end(), to.input.begin());
+    std::copy (from.output.begin(), from.output.end(), to.output.begin());
+    std::copy (from.history.begin(), from.history.end(), to.history.begin());
+}
+
+void LinearCrossover::processPartition (bool withKey, bool mono) noexcept
 {
     takeReadySlot();
 
@@ -252,6 +262,10 @@ void LinearCrossover::processPartition (bool withKey) noexcept
 
     for (int ch = 0; ch < channelsToRun; ++ch)
     {
+        // P6-MULTICOMP-5: on a mono bus the main right channel doesn't run.
+        if (mono && ch == 1)
+            continue;
+
         auto& channel = channels[(size_t) ch];
 
         std::copy_n (channel.input.begin(), fftSize, forwardScratch.begin());
@@ -298,14 +312,17 @@ void LinearCrossover::processPartition (bool withKey) noexcept
 }
 
 void LinearCrossover::process (const float* left, const float* right, const float* keyLeft, const float* keyRight,
-                               double* bands, double* keyBands, int stride, int numSamples) noexcept
+                               double* bands, double* keyBands, int stride, int numSamples, bool mono) noexcept
 {
     const auto withKey = keyBands != nullptr;
+    const auto mainChannels = mono ? 1 : 2;
 
     for (int i = 0; i < numSamples; ++i)
     {
         channels[0].input[(size_t) (partition + position)] = left[i];
-        channels[1].input[(size_t) (partition + position)] = right[i];
+
+        if (! mono)
+            channels[1].input[(size_t) (partition + position)] = right[i];
 
         if (withKey)
         {
@@ -317,7 +334,8 @@ void LinearCrossover::process (const float* left, const float* right, const floa
         {
             for (int ch = 0; ch < 2; ++ch)
             {
-                bands[(band * 2 + ch) * stride + i] = (double) outputOf (channels[(size_t) ch], band)[position];
+                if (ch < mainChannels)
+                    bands[(band * 2 + ch) * stride + i] = (double) outputOf (channels[(size_t) ch], band)[position];
 
                 if (withKey)
                     keyBands[(band * 2 + ch) * stride + i] = (double) outputOf (channels[(size_t) ch + 2], band)[position];
@@ -327,7 +345,7 @@ void LinearCrossover::process (const float* left, const float* right, const floa
         if (++position == partition)
         {
             position = 0;
-            processPartition (withKey);
+            processPartition (withKey, mono);
         }
     }
 }

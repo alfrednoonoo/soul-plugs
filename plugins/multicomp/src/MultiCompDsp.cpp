@@ -587,7 +587,20 @@ void MultiCompDsp::updateDetectorEq (int b, bool force) noexcept
     state.tiltOn = tiltOn;
 }
 
-void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexcept
+// P6-MULTICOMP-5: a mono bus is copied to both channels, and only the left is written back. With
+// every band Stereo or Mid the right then holds the left's numbers throughout (a Mid band's side
+// is 0.5 (x - x) = 0), so its costly work can be skipped and the left's output is unchanged to the
+// bit. A Left, Right or Side band makes the channels differ (and the linked limiter hears both).
+bool MultiCompDsp::monoSafe (int numMain) const noexcept
+{
+    if (numMain != 1)
+        return false;
+
+    return std::all_of (current.bands.begin(), current.bands.begin() + activeConfig.bands,
+                        [] (const BandSpec& band) { return band.channel == stereo || band.channel == mid; });
+}
+
+void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable, bool mono) noexcept
 {
     const auto& spec = current.bands[(size_t) b];
     auto& state = bandStates[(size_t) b];
@@ -615,6 +628,21 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
 
     // Phase 4 Wave 2 (item 24): off and settled, the detector EQ isn't run.
     updateDetectorEq (b, false);
+
+    // P6-MULTICOMP-5: on a mono bus, unless the detector hears the (stereo) sidechain, the right
+    // detector EQ would only repeat the left's. When it runs again it starts from the left's state,
+    // which is the state it would have had.
+    const auto rightEqSkipped = mono && ! listensToKey;
+
+    if (! rightEqSkipped && state.rightEqBehind)
+    {
+        state.hpFilters[1] = state.hpFilters[0];
+        state.lpFilters[1] = state.lpFilters[0];
+        state.tiltX[1] = state.tiltX[0];
+        state.tiltY[1] = state.tiltY[0];
+    }
+
+    state.rightEqBehind = rightEqSkipped;
     const auto eqMoving = ! state.logHp.isSettled() || ! state.logLp.isSettled() || ! state.tilt.isSettled();
 
     auto inputPeak = 0.0;
@@ -687,7 +715,8 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
         if (! state.rms.isSettled())
             state.rmsCoefficient = fancy::dsp::timeCoefficient (state.rms.next(), sampleRate);
 
-        const auto inLeft = left[i], inRight = right[i];
+        // P6-MULTICOMP-5: on a mono bus the crossover didn't run the right channel.
+        const auto inLeft = left[i], inRight = mono ? left[i] : right[i];
 
         inputPeak = std::max ({ inputPeak, std::abs (inLeft), std::abs (inRight) });
 
@@ -753,7 +782,7 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
         {
             double* sources[] { &sourceLeft, &sourceRight };
 
-            for (int ch = 0; ch < 2; ++ch)
+            for (int ch = 0; ch < (rightEqSkipped ? 1 : 2); ++ch)
             {
                 auto x = *sources[ch];
 
@@ -775,6 +804,9 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
 
                 *sources[ch] = x;
             }
+
+            if (rightEqSkipped)
+                sourceRight = sourceLeft;
         }
 
         const auto detectorLeft = channelMode == 2 ? sourceRight : sourceLeft;
@@ -935,7 +967,7 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable) noexc
 // Phase 4 Wave 2: the input, delayed as the bands' audio is, through the bands' gains as shelves:
 // an L/R cascade for Stereo, Left and Right bands, then an M/S one, run only while a band is Mid
 // or Side.
-void MultiCompDsp::processDynamic (int numSamples, int lookahead) noexcept
+void MultiCompDsp::processDynamic (int numSamples, int lookahead, bool mono) noexcept
 {
     const auto count = activeConfig.bands;
 
@@ -961,13 +993,18 @@ void MultiCompDsp::processDynamic (int numSamples, int lookahead) noexcept
     {
         double x[2] { (double) bypassDelay[0][(size_t) readPosition], (double) bypassDelay[1][(size_t) readPosition] };
 
-        for (int ch = 0; ch < 2; ++ch)
+        // P6-MULTICOMP-5: on a mono bus (Stereo and Mid bands) the right's input and gains are the
+        // left's, so its L/R shelves would give the same number.
+        for (int ch = 0; ch < (mono ? 1 : 2); ++ch)
         {
             for (int b = 0; b < count; ++b)
                 gains[b] = bandBuffer (gainsLR, b, ch)[i];
 
             x[ch] = cascadeLR[(size_t) ch].process (x[ch], gains);
         }
+
+        if (mono)
+            x[1] = x[0];
 
         if (usesMS)
         {
@@ -1056,6 +1093,20 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
 
     const auto keyAvailable = numSidechain > 0 && needsKey();
 
+    // P6-MULTICOMP-5: a mono bus runs the crossovers, the right detector EQ, the L/R shelves and the
+    // mix on the left only. Back in stereo, their right channels take the left's state first: the
+    // state they would have had with the copy, so a switch mid-stream renders as before too.
+    const auto mono = monoSafe (numMain);
+
+    if (! mono && monoActive)
+    {
+        mainCrossover.copyChannelState (0, 1);
+        linearCrossover.copyLeftToRight();
+        cascadeLR[1] = cascadeLR[0];
+    }
+
+    monoActive = mono;
+
     // P6-COMP-2 (MultiComp's share): positions wrap by comparison, not %.
     auto writePosition = bypassPosition;
 
@@ -1076,11 +1127,11 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     if (activeConfig.crossover == CrossoverType::linear)
     {
         linearCrossover.process (inputs[0].data(), inputs[1].data(), inputs[2].data(), inputs[3].data(),
-                                 bands.data(), keyAvailable ? keyBands.data() : nullptr, maxChunk, numSamples);
+                                 bands.data(), keyAvailable ? keyBands.data() : nullptr, maxChunk, numSamples, mono);
     }
     else
     {
-        mainCrossover.process (inputs[0].data(), inputs[1].data(), bands.data(), maxChunk, numSamples);
+        mainCrossover.process (inputs[0].data(), inputs[1].data(), bands.data(), maxChunk, numSamples, mono ? 1 : 2);
 
         if (keyAvailable)
             keyCrossover.process (inputs[2].data(), inputs[3].data(), keyBands.data(), maxChunk, numSamples);
@@ -1095,7 +1146,7 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     recordingHistory = historyActive.load (std::memory_order_relaxed); // Phase 4 Wave 2
 
     for (int b = 0; b < activeConfig.bands; ++b)
-        compressBand (b, numSamples, keyAvailable);
+        compressBand (b, numSamples, keyAvailable, mono);
 
     if (recordingHistory)
         recordHistory (numSamples);
@@ -1103,7 +1154,7 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     lookaheadPosition = (lookaheadPosition + numSamples) % lookaheadLength;
 
     if (isDynamic())
-        processDynamic (numSamples, activeConfig.lookahead);
+        processDynamic (numSamples, activeConfig.lookahead, mono);
 
     // The bypass path waits as long as the bands: the crossover and the lookahead.
     const auto crossoverLatency = (activeConfig.crossover == CrossoverType::linear ? linearCrossover.getLatencySamples() : 0)
@@ -1128,7 +1179,7 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
         // input itself, blended to the LR 24 bands while a band is soloed or muted.
         const auto path = isDynamic() ? bandPath.next() : 1.0;
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < (mono ? 1 : 2); ++ch)
         {
             const auto delayed = (double) bypassDelay[ch][(size_t) readPosition];
             auto mixed = (wetMix[ch][(size_t) i] * wetGain + dryMix[ch][(size_t) i] * dryGain) * outputGain;
@@ -1141,6 +1192,10 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
 
             out[ch] = bypassAmount >= 1.0 ? delayed : mixed + (delayed - mixed) * bypassAmount;
         }
+
+        // P6-MULTICOMP-5: the linked limiter hears both, as it did with the copy.
+        if (mono)
+            out[1] = out[0];
 
         if (activeConfig.limiter)
             limiter.process (out[0], out[1], limit);

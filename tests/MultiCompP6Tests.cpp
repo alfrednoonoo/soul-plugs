@@ -1,5 +1,5 @@
-// Phase 6 for Soul MultiComp (docs/research/phase6/multicomp.md, section 6): P6-MULTICOMP-1 and 11
-// and MultiComp's share of P6-COMP-2, bit-exact speed-ups, and revision 1's P6-MULTICOMP-9
+// Phase 6 for Soul MultiComp (docs/research/phase6/multicomp.md, section 6): P6-MULTICOMP-1, 5 and
+// 11 and MultiComp's share of P6-COMP-2, bit-exact speed-ups, and revision 1's P6-MULTICOMP-9
 // (feedback detection before the band's Gain and make-up). LegacyMultiCompV174Dsp is
 // MultiCompDsp as released in v1.7.4.
 #include "LegacyMultiCompV174Dsp.h"
@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <numbers>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace
@@ -86,6 +87,22 @@ void configure (Targets& t, int crossover, int variant)
             break;
         case 6: t.numBands = 7; t.bands[3].topHz = 9000.0; t.bands[4].topHz = 12000.0; t.bands[5].topHz = 15000.0; t.bands[1].solo = true; break;
         case 7: t.bands[0].ratio = 100.0; t.bands[1].kneeDb = 24.0; t.bands[2].active = false; t.bands[3].mute = true; t.attack90 = true; break;
+        case 8: // Stereo and Mid only (MULTICOMP-5's mono path), with Feedback, the detector EQ and lookahead
+            t.bands[1].channel = 3;
+            t.bands[1].feedback = true;
+            t.bands[1].gainDb = 3.0;
+            t.bands[3].channel = 3;
+            t.bands[2].detectorHpHz = 2000.0;
+            t.bands[2].detectorTilt = -2.0;
+            t.bands[0].lookaheadMs = 2.0;
+            t.limitOutput = true;
+            break;
+        case 9: // a stereo sidechain's detector, through the detector EQ
+            t.detector = 3;
+            t.bands[0].detectorLpHz = 120.0;
+            t.bands[1].detectorTilt = 4.0;
+            t.bands[2].detectorHpHz = 3000.0;
+            break;
         default: break;
     }
 }
@@ -138,6 +155,32 @@ void render (Dsp& dsp, Targets targets, Stereo& signal, Stereo& key, bool change
     }
 }
 
+// P6-MULTICOMP-5: the same, with the main bus mono or stereo as monoAt says at each block's
+// start, and band 2 turned Left for a stretch when asked.
+template <typename Dsp, typename Targets>
+void renderBuses (Dsp& dsp, Targets targets, Stereo& signal, Stereo& key, bool (*monoAt) (double), bool leftBandWhile)
+{
+    constexpr int sizes[] { 333, 1, 128, 517, 7 };
+    auto turn = 0;
+
+    for (int start = 0; start < signal.size();)
+    {
+        const auto where = (double) start / (double) signal.size();
+        auto now = targets;
+
+        if (leftBandWhile && where > 0.3 && where < 0.5)
+            now.bands[1].channel = 1;
+
+        const auto count = std::min (sizes[turn++ % 5], signal.size() - start);
+        float* main[] { signal.left.data() + start, signal.right.data() + start };
+        const float* keys[] { key.left.data() + start, key.right.data() + start };
+
+        dsp.setTargets (now);
+        dsp.process (main, monoAt (where) ? 1 : 2, keys, 2, count);
+        start += count;
+    }
+}
+
 // The band's per-block peak gain reduction, for the feedback test.
 std::vector<float> reductionTrace (const MultiCompDsp::Targets& targets, const Stereo& input, int band)
 {
@@ -162,7 +205,7 @@ std::vector<float> reductionTrace (const MultiCompDsp::Targets& targets, const S
 TEST_CASE ("MultiComp P6: revision 0 renders exactly as v1.7.4, with every path and settings moving", "[multicomp][p6]")
 {
     const auto crossover = GENERATE (0, 1, 2, 3);
-    const auto variant = GENERATE (0, 1, 2, 3, 4, 5, 6, 7);
+    const auto variant = GENERATE (0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
     const auto moving = GENERATE (false, true);
 
     LegacyMultiCompV174Dsp::Targets old;
@@ -253,13 +296,74 @@ TEST_CASE ("MultiComp P6-MULTICOMP-9: in revision 1, a Feedback band's compressi
     }
 }
 
+TEST_CASE ("MultiComp P6-MULTICOMP-5: a mono bus renders exactly as v1.7.4, in the mono path and out of it", "[multicomp][p6]")
+{
+    const auto crossover = GENERATE (0, 1, 2, 3);
+    const auto variant = GENERATE (0, 1, 2, 3, 4, 5, 7, 8, 9); // 2 has Left, Right and Side bands: the stereo path
+
+    LegacyMultiCompV174Dsp::Targets old;
+    MultiCompDsp::Targets now;
+    configure (old, crossover, variant);
+    configure (now, crossover, variant);
+
+    LegacyMultiCompV174Dsp legacy;
+    MultiCompDsp current;
+    prepare (legacy, old);
+    prepare (current, now);
+
+    auto a = programme (16000, 71);
+    auto b = a;
+    auto keyA = programme (16000, 72);
+    auto keyB = keyA;
+
+    const auto alwaysMono = [] (double) { return true; };
+    renderBuses (legacy, old, a, keyA, +alwaysMono, false);
+    renderBuses (current, now, b, keyB, +alwaysMono, false);
+
+    INFO ("crossover " << crossover << ", variant " << variant);
+    REQUIRE (a.left == b.left);
+}
+
+TEST_CASE ("MultiComp P6-MULTICOMP-5: switching between mono and stereo mid-stream renders exactly as v1.7.4", "[multicomp][p6]")
+{
+    const auto crossover = GENERATE (0, 1, 2, 3);
+    const auto variant = GENERATE (0, 5, 8, 9);
+    const auto leftBand = GENERATE (false, true); // a Left band leaves the mono path for a while
+
+    LegacyMultiCompV174Dsp::Targets old;
+    MultiCompDsp::Targets now;
+    configure (old, crossover, variant);
+    configure (now, crossover, variant);
+
+    LegacyMultiCompV174Dsp legacy;
+    MultiCompDsp current;
+    prepare (legacy, old);
+    prepare (current, now);
+
+    // A stereo programme whose right differs, so a stale right channel would show at once.
+    auto a = programme (24000, 81);
+    auto b = a;
+    auto keyA = programme (24000, 82);
+    auto keyB = keyA;
+
+    const auto pattern = [] (double where) { return where < 0.25 || (where >= 0.55 && where < 0.8); };
+    renderBuses (legacy, old, a, keyA, +pattern, leftBand);
+    renderBuses (current, now, b, keyB, +pattern, leftBand);
+
+    INFO ("crossover " << crossover << ", variant " << variant << ", Left band " << leftBand);
+    REQUIRE (a.left == b.left);
+
+    // The right is written back only while stereo; while mono both left it as the input.
+    REQUIRE (a.right == b.right);
+}
+
 // CPU before and after, in the same run: v1.7.4's engine against today's, 4 bands at the
 // defaults and with Threshold -20 dB (the item's row), on the same noise as the suite's reference.
 TEST_CASE ("multicomp p6 cpu measurement", "[.measure]")
 {
     constexpr int blockSize = 128, blocks = 6000, runs = 5;
 
-    const auto measure = [] (auto& dsp, auto targets)
+    const auto measure = [] (auto& dsp, auto targets, int numMain)
     {
         prepare (dsp, targets);
 
@@ -278,14 +382,14 @@ TEST_CASE ("multicomp p6 cpu measurement", "[.measure]")
             }
 
             const auto start = std::chrono::steady_clock::now();
-            dsp.process (channels, 2, nullptr, 0, blockSize);
+            dsp.process (channels, numMain, nullptr, 0, blockSize);
             spent += std::chrono::steady_clock::now() - start;
         }
 
         return 100.0 * spent.count() / ((double) (blocks * blockSize) / rate);
     };
 
-    for (const auto thresholdDb : { 0.0, -20.0 })
+    for (const auto& [thresholdDb, numMain] : { std::pair { 0.0, 2 }, std::pair { -20.0, 2 }, std::pair { 0.0, 1 } })
     {
         std::vector<double> old, now;
 
@@ -299,19 +403,19 @@ TEST_CASE ("multicomp p6 cpu measurement", "[.measure]")
                 o.bands[b].thresholdDb = n.bands[b].thresholdDb = thresholdDb;
 
             LegacyMultiCompV174Dsp legacy;
-            old.push_back (measure (legacy, o));
+            old.push_back (measure (legacy, o, numMain));
 
             MultiCompDsp current;
-            now.push_back (measure (current, n));
+            now.push_back (measure (current, n, numMain));
         }
 
         std::sort (old.begin(), old.end());
         std::sort (now.begin(), now.end());
 
         const auto o = old[runs / 2], n = now[runs / 2];
-        std::printf ("multicomp p6 cpu (median of %d, 48 kHz, 128 samples, stereo, 4 bands), Threshold %.0f dB: v1.7.4 %.3f %%; "
+        std::printf ("multicomp p6 cpu (median of %d, 48 kHz, 128 samples, %s bus, 4 bands), Threshold %.0f dB: v1.7.4 %.3f %%; "
                      "today %.3f %% (%+.0f %%)\n",
-                     runs, thresholdDb, o, n, 100.0 * (n / o - 1.0));
+                     runs, numMain == 1 ? "mono" : "stereo", thresholdDb, o, n, 100.0 * (n / o - 1.0));
     }
 
     SUCCEED();

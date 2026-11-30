@@ -180,12 +180,17 @@ private:
         // computed" (the curve's slope is never negative), and quietBelow 0 skips nothing.
         double quietThresholdDb = 0.0, quietSlope = -1.0, quietKneeDb = 0.0;
         double quietBelow = 0.0;
+
+        // P6-MULTICOMP-5: the right channel's detector EQ was skipped (a mono bus), so its state
+        // is the left's to copy before it runs again.
+        bool rightEqBehind = false;
     };
 
     double* bandBuffer (std::vector<double>& buffer, int band, int channel) noexcept { return buffer.data() + (band * 2 + channel) * maxChunk; }
 
     void processChunk (float* const* main, int numMain, const float* const* sidechain, int numSidechain, int offset, int numSamples) noexcept;
-    void compressBand (int band, int numSamples, bool keyAvailable) noexcept;
+    void compressBand (int band, int numSamples, bool keyAvailable, bool mono) noexcept;
+    bool monoSafe (int numMain) const noexcept;
     int bandLookahead (int band) const noexcept;
     void updateDetectorEq (int band, bool force) noexcept;
     void designTilt (BandState& state, double tilt, double bottomHz, double topHz) noexcept;
@@ -228,7 +233,10 @@ private:
     // bands) and on M/S (Mid and Side bands), for the shelf cascades; and the blend to the LR 24
     // bands while a band is soloed or muted (Decision 2 A).
     bool isDynamic() const noexcept { return activeConfig.crossover == multicomp::CrossoverType::dynamic; }
-    void processDynamic (int numSamples, int lookahead) noexcept;
+    void processDynamic (int numSamples, int lookahead, bool mono) noexcept;
+
+    // P6-MULTICOMP-5: the last chunk ran the right channel's crossover and shelves as a copy.
+    bool monoActive = false;
 
     std::vector<double> gainsLR, gainsMS; // (band * 2 + channel) * maxChunk
     std::array<fancy::dsp::ShelfCascade<multicomp::maxBands>, 2> cascadeLR, cascadeMS;

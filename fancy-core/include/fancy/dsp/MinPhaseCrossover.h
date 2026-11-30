@@ -106,8 +106,17 @@ public:
         }
     }
 
-    // Writes numBands bands, each channel of each band at (band * 2 + channel) * stride.
-    void process (const float* left, const float* right, double* bands, int stride, int numSamples) noexcept
+    // Phase 6 (P6-MULTICOMP-5): channel `to` takes channel `from`'s state, which is the state it
+    // would have had if it had been given the same input all along.
+    void copyChannelState (int from, int to) noexcept
+    {
+        channels[(size_t) to] = channels[(size_t) from];
+    }
+
+    // Writes numBands bands, each channel of each band at (band * 2 + channel) * stride. With
+    // numChannels 1 (P6-MULTICOMP-5, a mono bus) only the left runs: right is not read, and the
+    // bands' right halves and channel 1's state are left as they were.
+    void process (const float* left, const float* right, double* bands, int stride, int numSamples, int numChannels = 2) noexcept
     {
         const float* const inputs[] { left, right };
 
@@ -124,7 +133,7 @@ public:
                 }
             }
 
-            for (int ch = 0; ch < 2; ++ch)
+            for (int ch = 0; ch < numChannels; ++ch)
             {
                 auto& state = channels[(size_t) ch];
                 auto rest = (double) inputs[ch][i];
