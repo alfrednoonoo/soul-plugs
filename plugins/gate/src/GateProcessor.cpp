@@ -283,7 +283,7 @@ GateProcessor::GateProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), GateDsp::latestDspRevision)
 {
 }
 
@@ -359,6 +359,8 @@ GateDsp::Targets GateProcessor::readTargets() const
         targets.bandDepth[(size_t) i] = (double) read (depthIds[i]) * 0.01;
     }
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

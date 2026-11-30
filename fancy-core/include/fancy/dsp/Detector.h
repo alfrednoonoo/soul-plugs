@@ -33,10 +33,20 @@ struct DetectorFilter
     // Level in dB. A coefficient of 1 is peak detection.
     double levelDb (double filtered, double coefficient) noexcept
     {
-        constexpr double silenceFloor = 1.0e-30;
+        return toDb (nextMeanSquare (filtered, coefficient));
+    }
 
+    // The same in two steps (Phase 6, P6-GATE-7): the mean square, and its level in dB when needed.
+    double nextMeanSquare (double filtered, double coefficient) noexcept
+    {
         meanSquare += coefficient * (filtered * filtered - meanSquare);
-        return 10.0 * std::log10 (std::max (meanSquare, silenceFloor));
+        return meanSquare;
+    }
+
+    static double toDb (double meanSquareValue) noexcept
+    {
+        constexpr double silenceFloor = 1.0e-30;
+        return 10.0 * std::log10 (std::max (meanSquareValue, silenceFloor));
     }
 
     Svf highPass, lowPass;

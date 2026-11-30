@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 // See docs/gate.md.
@@ -74,7 +75,22 @@ public:
         std::array<double, maxBands - 1> crossoverHz { 250.0, 2500.0 };
         std::array<double, maxBands> bandOffsetDb { 0.0, 6.0, 6.0 };
         std::array<double, maxBands> bandDepth { 1.0, 1.0, 1.0 };
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-GATE-2 and 3 and P6-CORE-8.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
+
+    // P6-GATE-2 (revision 1): the machine and the expander hear the largest mean square of this
+    // long, which bridges the zero crossings of |x|^2 down to 20 Hz. Hold is shortened by as much.
+    static constexpr double heldLevelMs = 25.0;
+
+    // P6-GATE-7: the smallest mean square whose level, as DetectorFilter::toDb gives it, is at or
+    // over thresholdDb, found by bisection over the doubles: "ms >= it" is the dB test to the bit.
+    // NaN if none is. Not for every sample: up to 64 log10 calls.
+    static double smallestMeanSquareAt (double thresholdDb) noexcept;
 
     // The crossovers as the band stage uses them for this many bands: in order, 1/3 octave apart.
     static std::array<double, maxBands - 1> sanitisedCrossovers (const Targets& targets, int bands) noexcept;
@@ -99,7 +115,13 @@ public:
         enum State { closed, opening, open, hold, closing };
         enum Event { none, opened, retriggered, shut };
 
-        Event step (double levelDb, double openDb, double closeDb, double attackStep, double releaseStep, int holdSamples) noexcept;
+        Event step (double levelDb, double openDb, double closeDb, double attackStep, double releaseStep, int holdSamples) noexcept
+        {
+            return stepOver (levelDb >= openDb, levelDb >= closeDb, attackStep, releaseStep, holdSamples);
+        }
+
+        // The same with the two comparisons made by the caller (P6-GATE-7: in the linear domain).
+        Event stepOver (bool overOpen, bool overClose, double attackStep, double releaseStep, int holdSamples) noexcept;
 
         // Phase 4 Wave 2: the Transient detector's machine. A hit opens it (or re-opens it, from
         // where it is); it holds for Hold once fully open, then closes over Release, whatever the level.
@@ -169,7 +191,8 @@ private:
     void schedule (std::int64_t time, bool on, int velocity) noexcept;
     void flushEvents (juce::MidiBuffer* midi, std::int64_t blockStart, int numSamples) noexcept;
     void midiEvent (Machine::Event event, std::int64_t detectorTime) noexcept;
-    void pushHistory (float levelDb, float gainDb) noexcept;
+    void pushHistory() noexcept;
+    double filterDetector (fancy::dsp::DetectorFilter& detector, double in, double highBlend, double lowBlend, bool revised) noexcept;
 
     double rate = 48000.0;
     Targets current;
@@ -244,10 +267,44 @@ private:
     // Sidechain warning.
     double silentSidechainSeconds = 0.0;
 
-    // History.
+    // History. P6-GATE-1: a column keeps the largest mean square and the smallest gain (a gain of 0
+    // apart), and converts them to dB once, which gives the same values.
     std::atomic<int> historyColumns { 456 };
     int columnFill = 0;
-    float columnLevel = -200.0f, columnGain = 0.0f;
+    double columnMeanSquare = 0.0, columnSmallestGain = std::numeric_limits<double>::infinity();
+    bool columnShut = false;
+
+    // P6-GATE-7: each band's open and close thresholds as mean squares, for the dB values last used.
+    double openAtDb[maxBands], openAtMs[maxBands], closeAtDb[maxBands], closeAtMs[maxBands];
+
+    // P6-GATE-4: while the bus is mono and the right channel's state has stayed the left's.
+    bool rightInSync = true;
+
+    // P6-GATE-13: Pre-open in samples, rounded once each time it moves.
+    int preOpenRounded = 0;
+    bool preOpenStale = true;
+
+    // Revision 1. P6-GATE-2: the held level per machine, a sliding maximum (a monotonic queue).
+    struct SlidingMaximum
+    {
+        void allocate (int capacityToUse);
+        void clear() noexcept { head = tail = 0; }
+        double push (double value, std::int64_t index, int length) noexcept;
+
+        std::vector<double> values;
+        std::vector<std::int64_t> indices;
+        int capacity = 2, head = 0, tail = 0;
+    };
+
+    SlidingMaximum heldLevels[maxBands][2];
+    int heldWindow = 1200;
+
+    // P6-GATE-3: the expander's target, held at its largest for Hold less heldLevelMs.
+    double expanderHeldDb[maxBands][2] {};
+    int expanderHoldLeft[maxBands][2] {};
+
+    // P6-CORE-8: a cut that sat fully off restarts from rest when it comes back.
+    bool highpassRested = false, lowpassRested = false;
     std::vector<HistoryColumn> history = std::vector<HistoryColumn> ((size_t) historyCapacity);
     std::atomic<int> historyWrite { 0 }, historyRead { 0 };
 
