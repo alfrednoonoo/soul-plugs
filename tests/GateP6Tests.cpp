@@ -241,7 +241,7 @@ double thdDb (const std::vector<float>& y, double hz)
 
 TEST_CASE ("Gate P6: revision 0 renders, meters, lights and sends MIDI as v1.7.4, to the bit", "[gate][p6]")
 {
-    const auto variant = GENERATE (range (0, 14));
+    const auto variant = GENERATE (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13);
     const auto moves = GENERATE (Moves::none, Moves::halfWay);
     const auto numMain = GENERATE (2, 1);
 
