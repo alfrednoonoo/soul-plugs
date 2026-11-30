@@ -150,6 +150,51 @@ Who is most used: Pro-MB tops 2026 multiband roundups, with Waves C6, Ozone's an
 
 **P6-MULTICOMP-13. Keep the latency fixed while Look moves.** Kind: quality. Priority: low. Effort: S. **Changes output** only while Look is edited; no parameter. Today a Look change re-latches the latency with a fade and a silent refill (§2). Pro-MB keeps a fixed 20 ms when lookahead is on [10]: report the 20 ms maximum whenever any band's Look is above 0 and pad the rest, so editing Look no longer gaps the audio. Old projects keep today's latency rule. Test: automate Look 0-20 ms on band 2: no silent gap; the reported latency stays constant.
 
+### Plans for P6-MULTICOMP-5 and 7 (30 November 2026)
+
+Written before any code, from `MultiCompDsp.cpp`, `MinPhaseCrossover.h` and `LinearCrossover.cpp` as they are after step 2.
+
+#### P6-MULTICOMP-5: mono buses processed once
+
+**Why it is exact.** On a mono bus `processChunk` copies the one input to both channels, and only channel 0 is written back. Every stage treats the two channels alike, so the right channel holds the same numbers as the left, and the left output doesn't need it, except where a stage mixes the channels:
+
+| Stage | Mixes the channels? | In the mono path |
+|---|---|---|
+| Crossovers (LR 24, LR 48, Dynamic's detectors) | no | run channel 0 only |
+| Linear crossover | no | run channel 0 only |
+| A Stereo band's level: `max (ms0, ms1, floor)` | yes, but `ms0 == ms1` | `max (ms0, floor)`, the same number |
+| A Mid band: `0.5 (dL + dR)` and `0.5 (aL + aR)` | yes | `0.5 (x + x)` is `x` exactly, and the side is 0, so left = `x g + 0` = `x g`: run as now with the right values taken from the left |
+| Left, Right and Side bands | yes, and the channels then differ (one is compressed, the other not) | **not in the mono path**: the chunk runs as today |
+| Sidechain (key) | its own two channels | unchanged: the key stays stereo |
+| Feedback | per channel, symmetric | channel 0's `previousOutput` only |
+| Dynamic phase's L/R cascade | no; its M/S cascade only runs for Mid/Side bands | channel 0; a Mid band uses the M/S cascade with side 0, as now |
+| Output limiter (linked) | yes, `max` of the two | feed `out[1] = out[0]`, which is what it gets today |
+
+So the rule is: **mono path when `numMain == 1` and every band in use is Stereo or Mid**; otherwise today's code, unchanged. (The research's "no Side or Right-only band" was close; Left must be excluded too, since a Left band leaves the right channel uncompressed and the linked limiter would then hear a different right.)
+
+**Changes.**
+1. `fancy::dsp::MinPhaseCrossover::process` gains a channel count (1 or 2, default 2) and `copyChannelState (from, to)`. `LinearCrossover::process` the same (channel 0 only, and its key channels as now), with a copy of input, output and history. Gate and Limit call them unchanged.
+2. `MultiCompDsp::processChunk`: decide `mono` once per chunk; fill and filter channel 0 only; pass `mono` to `compressBand` and `processDynamic`; in the mix loop compute channel 0 and copy it to `out[1]` before the limiter.
+3. `compressBand (b, n, keyAvailable, mono)`: in mono, the right values are the left's (`inRight = inLeft`, `sourceRight = sourceLeft` unless the detector listens to the key, the right lookahead ring and detector EQ channel skipped, `meanSquare[1]` not updated and the Stereo level `max (ms0, floor)`, `wetRight` and `dryRight` not accumulated).
+4. **Switching between mono and stereo** (a bus layout change, or a band becoming Left, Right or Side): at the first stereo chunk after mono chunks, copy channel 0's state to channel 1 everywhere it was skipped (both crossovers' main channels, the lookahead and detector rings, detector EQ filters and tilt, `meanSquare`, `previousOutput`, Dynamic's L/R cascade). That is exactly the state the stereo copy would have had, so even a switch mid-stream renders as v1.7.4.
+
+**Tests.** Against `LegacyMultiCompV174Dsp` fed the same mono input (`numMain = 1`): the four crossover types, Stereo and Mid bands, Feedback, Upward, lookahead, detector EQ, a stereo sidechain, the limiter, settings moving, to the bit. The fallback: Left, Right and Side bands on a mono bus, to the bit. A render that goes mono, stereo, mono (and a band switched to Left and back) against the legacy, to the bit. The host harness's mono-bus test. CPU: the same-run row, mono against stereo; expected a little over 40 % less on a mono track (the crossover and band loop halve; the per-chunk overhead doesn't).
+
+**Effort.** M: about 150 lines, half in the two crossovers. No parameter, revision or state change.
+
+#### P6-MULTICOMP-7: spreading the linear-phase work across callbacks
+
+**What the research got wrong: it can't be bit-exact.** `LinearCrossover::convolve` sums the partitions from the newest (p = 0, the block just transformed) to the oldest, in float. The time-distributed scheme computes the older partitions' sum (p = 1 to 7) during the callbacks before a boundary and adds the newest at the boundary, because the newest block only exists then. Float addition isn't associative, so the result differs by rounding: about 1e-7 relative, below −130 dB, but not to the bit. It is a *changes* item, for new instances only through the DSP revision.
+
+**What it would save.** Today every 512 samples (at 48 kHz; every fourth callback at 128) one callback does, for 4 bands on a stereo main: 2 forward FFTs of 1024 points and 8 convolutions, each 8 × 513 complex multiply-adds and one inverse FFT. Spreading the p ≥ 1 sums leaves at the boundary 2 forward FFTs and 8 × (1 × 513 multiply-adds + one inverse FFT). Counting operations (a 1024-point real FFT about 25 000, eight partitions of multiply-adds about 33 000), the worst callback falls from about 514 000 to 282 000, so by a third to a half depending on how fast the FFT is (JUCE's fallback FFT on Windows is the slow case), not to a third as section 6 said: the inverse FFTs stay at the boundary, since the next output sample is read straight after it. To bring the peak down to about a quarter, the inverse FFTs would have to move too, which costs one more partition of latency (512 samples, 10.7 ms at 48 kHz) for new instances. Nothing is gained at host blocks of 512 or more, where every callback holds a boundary.
+
+**Options.**
+- **A.** Do it now in `LinearCrossover`, behind MultiComp's revision 2: the p ≥ 1 sums in shares at quarter-partition points, no latency change. A third to a half off the worst callback, from 128-sample blocks down.
+- **B (recommended).** Fold it into step 4's shared convolution engine (P6-CORE-3, with P6-MULTICOMP-8, which already moves this crossover onto the suite's own real FFT and already changes its output on Windows). The engine is then designed once with the distributed sums, and `LinearCrossover` isn't rewritten twice. Step 3 for MultiComp is then finished with P6-MULTICOMP-5.
+- **C.** As A, and the inverse FFTs too, for one more partition of latency. Not recommended: Linear phase's latency is already 2559 samples (53 ms at 48 kHz), and its users chose it for transparency, not for its peak load.
+
+Either way, the test is a null against today's bands below −120 dB, the latency unchanged (A, B), and FancyBench's per-callback maximum at 128 samples.
+
 ## 7. Sources
 
 1. KVR DSP forum, "Splitting bands with Linkwitz-Riley": https://www.kvraudio.com/forum/viewtopic.php?p=7015649 ; and "Multiband crossover IIR design with allpass sum": https://www.kvraudio.com/forum/viewtopic.php?p=3985874
