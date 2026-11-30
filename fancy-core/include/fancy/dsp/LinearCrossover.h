@@ -41,6 +41,12 @@ public:
     // which is the state it would have had with the same input all along.
     void copyLeftToRight() noexcept;
 
+    // Phase 6 (P6-DS-1): only the bands in this mask (bit b for band b) are convolved and written;
+    // the others' outputs are left as they were. Each band depends on its own kernel alone, so the
+    // wanted ones are the same to the bit. All bands by default (MultiComp); change it only where
+    // the bands' outputs are cleared anyway (setBandCount), or a band comes back stale.
+    void setWantedBands (unsigned mask) noexcept { wantedBands = mask; }
+
     bool hasFilter() const noexcept { return front >= 0; }
     int getLatencySamples() const noexcept { return partition + (length - 1) / 2; }
 
@@ -77,6 +83,7 @@ private:
     std::vector<float> designScratch, convolveScratch, forwardScratch, previousOutput;
 
     int activeBands = 4;
+    unsigned wantedBands = ~0u;
     int position = 0;
     int historyIndex = 0;
     int front = -1;

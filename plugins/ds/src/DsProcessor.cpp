@@ -124,7 +124,7 @@ DsProcessor::DsProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout(), createPresets()),
+                      createLayout(), createPresets(), DsDsp::latestDspRevision),
       designThread (*this)
 {
 }
@@ -179,6 +179,8 @@ DsDsp::Targets DsProcessor::readTargets() const
     // Phase 4 Wave 2, item 32.
     targets.reduce = juce::jlimit (0, 2, juce::roundToInt (read ("reduceChan")));
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <utility>
 
 namespace
 {
@@ -17,6 +19,12 @@ double toDb (double gain) noexcept
 double fromDb (double db) noexcept
 {
     return std::pow (10.0, db / 20.0);
+}
+
+// P6-DS-4: a NaN or an infinity from the host reads as silence, so it can't poison the filters.
+float sanitise (float sample) noexcept
+{
+    return std::isfinite (sample) ? sample : 0.0f;
 }
 } // namespace
 
@@ -79,6 +87,10 @@ void DeEsser::prepare (double sampleRate)
 
     crossover.prepare (sampleRate);
 
+    // P6-DS-6: everything starts from silence, the crossover too, so the two channels are the same.
+    channelsInSync = true;
+    rightBehind = false;
+
     const auto maxLookahead = (int) std::lround (lookaheadMs (lookahead5) * 0.001 * sampleRate);
     const auto crossoverLatency = crossover.getLatencySamples();
 
@@ -101,7 +113,7 @@ void DeEsser::prepare (double sampleRate)
     rmsCoefficient = fancy::dsp::timeCoefficient (50.0, sampleRate);
     hissCoefficient = fancy::dsp::timeCoefficient (hissEnvelopeMs, sampleRate);
 
-    for (auto* smoother : { &logFreq, &width, &lowLogFreq, &lowWidth, &outputGain, &bypassMix })
+    for (auto* smoother : { &logFreq, &width, &lowLogFreq, &lowWidth, &outputGain, &bypassMix, &threshold, &range, &lowThreshold, &lowRange })
         smoother->setTime (smoothingMs, sampleRate);
 
     switchGain.setTime (switchFadeMs / 5.0, sampleRate);
@@ -140,6 +152,10 @@ void DeEsser::reset()
     holdLeft = { 0, 0 };
     holdOffSamples = 0;
 
+    // Every detector state above is cleared on both sides, so the two are the same. The audio
+    // channels aren't: the linear crossover keeps its state, so their sync starts only in prepare.
+    detectorsInSync = true;
+
     snapToTargets (current);
 }
 
@@ -161,6 +177,10 @@ void DeEsser::snapToTargets (const Targets& targets) noexcept
     width.snapTo (targets.widthOctaves);
     outputGain.snapTo (targets.outputGain);
     bypassMix.snapTo (targets.bypass ? 1.0 : 0.0);
+    threshold.snapTo (targets.thresholdDb);
+    range.snapTo (targets.rangeDb);
+    lowThreshold.snapTo (targets.lowThresholdDb);
+    lowRange.snapTo (targets.lowRangeDb);
     switchGain.snapTo (1.0);
     updateFilters();
 
@@ -200,6 +220,11 @@ void DeEsser::continueFrom (const DeEsser& other) noexcept
     rawPosition = other.rawPosition;
     dryPosition = other.dryPosition;
     gainPosition = other.gainPosition;
+
+    // P6-DS-6: the right side's state is only meaningful with these.
+    detectorsInSync = other.detectorsInSync;
+    channelsInSync = other.channelsInSync;
+    rightBehind = other.rightBehind;
 }
 
 void DeEsser::updateFilters() noexcept
@@ -208,6 +233,10 @@ void DeEsser::updateFilters() noexcept
     bandQ = current.shelf ? 0.7071 : qForWidth (width.getCurrent());
     warpedFreq = std::tan (std::numbers::pi * hz / rate);
     coefficients.set (hz, bandQ, rate);
+
+    designedLogFreq = logFreq.getCurrent();
+    designedWidth = width.getCurrent();
+    designedShelf = current.shelf;
 }
 
 void DeEsser::updateLowFilters() noexcept
@@ -216,6 +245,59 @@ void DeEsser::updateLowFilters() noexcept
     lowBandQ = qForWidth (lowWidth.getCurrent());
     lowWarpedFreq = std::tan (std::numbers::pi * hz / rate);
     lowCoefficients.set (hz, lowBandQ, rate);
+
+    designedLowLogFreq = lowLogFreq.getCurrent();
+    designedLowWidth = lowWidth.getCurrent();
+}
+
+const fancy::dsp::SvfCoefficients& DeEsser::bellFor (BellCache& cache, double gain, double warped, double q) noexcept
+{
+    if (gain != cache.gain || warped != cache.warped || q != cache.q)
+    {
+        // The bell widens as it cuts deeper (Q times the square root of the gain), so Width marks
+        // where the cut is half its depth in dB, as an EQ's bell does.
+        auto& bell = cache.coefficients;
+        bell.k = 1.0 / (q * std::sqrt (std::max (gain, 1.0e-6)));
+        bell.a1 = 1.0 / (1.0 + warped * (warped + bell.k));
+        bell.a2 = warped * bell.a1;
+        bell.a3 = warped * bell.a2;
+
+        cache.gain = gain;
+        cache.warped = warped;
+        cache.q = q;
+    }
+
+    return cache.coefficients;
+}
+
+// P6-DS-6: the right detector takes the left one's state, which is what it would have reached
+// hearing the same all along.
+void DeEsser::catchUpRightDetector() noexcept
+{
+    detectors[1] = detectors[0];
+    extraDetectors[1] = extraDetectors[0];
+    hissEnvelope[1] = hissEnvelope[0];
+    peakDb[1] = peakDb[0];
+    holdLeft[1] = holdLeft[0];
+    meanSquare[1] = meanSquare[0];
+
+    lowDetectors[1] = lowDetectors[0];
+    lowExtraDetectors[1] = lowExtraDetectors[0];
+    lowPeakDb[1] = lowPeakDb[0];
+    lowHoldLeft[1] = lowHoldLeft[0];
+}
+
+// P6-DS-6: the right audio channel takes the left one's split, lines and crossover state. The
+// lines are the same size, so they copy without allocating.
+void DeEsser::catchUpRightChannel() noexcept
+{
+    splits[1] = splits[0];
+    lowSplits[1] = lowSplits[0];
+    rawLines[1] = rawLines[0];
+    gainLines[1] = gainLines[0];
+    lowGainLines[1] = lowGainLines[0];
+    crossover.copyLeftToRight();
+    rightBehind = false;
 }
 
 void DeEsser::resetLow() noexcept
@@ -272,6 +354,7 @@ void DeEsser::process (float* const* main, int numMain, const float* const* side
 void DeEsser::processChunk (float* const* main, int numMain, const float* const* sidechain, int numSidechain, int numSamples) noexcept
 {
     const auto settings = current;
+    const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-DS-11
     auto* left = main[0];
     auto* right = numMain > 1 ? main[1] : nullptr;
 
@@ -344,9 +427,33 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
     outputGain.setTarget (settings.outputGain);
     bypassMix.setTarget (settings.bypass ? 1.0 : 0.0);
 
+    // P6-DS-11: revision 1 glides to a new Threshold or Range over 20 ms; revision 0 takes it at once.
+    for (auto [smoother, value] : { std::pair { &threshold, settings.thresholdDb }, std::pair { &range, settings.rangeDb },
+                                    std::pair { &lowThreshold, settings.lowThresholdDb }, std::pair { &lowRange, settings.lowRangeDb } })
+    {
+        if (revised)
+            smoother->setTarget (value);
+        else
+            smoother->snapTo (value);
+    }
+
     const auto twoDetectors = settings.detector == mainLR || settings.detector == sideLR;
     const auto lookaheadDelay = (int) std::lround (lookaheadMs (activeLookahead) * 0.001 * rate);
     const auto crossoverDelay = activeLinear ? crossover.getLatencySamples() : 0;
+
+    // P6-DS-6: both detectors hear the same with L+R on a mono bus, or with a mono or missing
+    // sidechain. While they have since the last reset, the left one runs for both.
+    const auto sameInputs = settings.detector == mainLR ? right == nullptr : sidechain[1] == nullptr;
+    const auto oneDetector = detectorsInSync && twoDetectors && sameInputs;
+
+    if (detectorsInSync && ! oneDetector)
+    {
+        catchUpRightDetector();
+        detectorsInSync = false;
+    }
+
+    // P6-DS-5: the history's column length, once a chunk.
+    const auto columnLength = std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed)));
 
     std::array<std::array<float, maxChunk>, 2> delayed {};
     std::array<std::array<double, maxChunk>, 2> gains {}, lowGains {};
@@ -356,6 +463,10 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
     std::array<fancy::dsp::SvfCoefficients, maxChunk> splitCoefficients;
     std::array<double, maxChunk> splitWarped, splitQ, lowSplitWarped, lowSplitQ;
     auto chunkReduction = 0.0, chunkLowReduction = 0.0;
+
+    // P6-DS-5: the meters' levels, the largest of the chunk, converted once at its end.
+    auto chunkShownLevel = -std::numeric_limits<double>::infinity(), chunkShownLow = -std::numeric_limits<double>::infinity();
+    auto lowShown = false;
 
     // The Low band runs while Dual band is on, and after until its reduction has let go.
     if (settings.dual)
@@ -377,7 +488,9 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 width.next();
             }
 
-            updateFilters();
+            // P6-DS-3: designed again only when its inputs have moved.
+            if (logFreq.getCurrent() != designedLogFreq || width.getCurrent() != designedWidth || current.shelf != designedShelf)
+                updateFilters();
 
             if (lowRunning)
             {
@@ -387,7 +500,8 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                     lowWidth.next();
                 }
 
-                updateLowFilters();
+                if (lowLogFreq.getCurrent() != designedLowLogFreq || lowWidth.getCurrent() != designedLowWidth)
+                    updateLowFilters();
             }
 
             filterCountdown = filterInterval;
@@ -400,10 +514,15 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
         splitWarped[(size_t) i] = warpedFreq;
         splitQ[(size_t) i] = bandQ;
 
-        const auto l = (double) left[i];
-        const auto r = right != nullptr ? (double) right[i] : l;
-        const auto sl = sidechain[0] != nullptr ? (double) sidechain[0][i] : 0.0;
-        const auto sr = sidechain[1] != nullptr ? (double) sidechain[1][i] : sl;
+        const auto thresholdDb = threshold.next();
+        const auto rangeDb = range.next();
+        const auto lowThresholdDb = lowThreshold.next();
+        const auto lowRangeDb = lowRange.next();
+
+        const auto l = (double) sanitise (left[i]);
+        const auto r = right != nullptr ? (double) sanitise (right[i]) : l;
+        const auto sl = sidechain[0] != nullptr ? (double) sanitise (sidechain[0][i]) : 0.0;
+        const auto sr = sidechain[1] != nullptr ? (double) sanitise (sidechain[1][i]) : sl;
 
         std::array<double, 2> sources {};
 
@@ -421,7 +540,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
 
         std::array<double, 2> levels {}, fullLevels {};
 
-        for (int c = 0; c < (twoDetectors ? 2 : 1); ++c)
+        for (int c = 0; c < (twoDetectors && ! oneDetector ? 2 : 1); ++c)
         {
             const auto out = detectors[(size_t) c].tick (coefficients, sources[(size_t) c]);
             auto filtered = settings.shelf ? out.high : coefficients.k * out.band;
@@ -465,25 +584,37 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
             fullLevels[(size_t) c] = fullDb;
         }
 
+        if (oneDetector)
+        {
+            levels[1] = levels[0];
+            fullLevels[1] = fullLevels[0];
+        }
+
         if (! twoDetectors || settings.link)
             levels[0] = levels[1] = twoDetectors ? std::max (levels[0], levels[1]) : levels[0];
+
+        std::array<double, 2> reductions {};
 
         for (size_t c = 0; c < 2; ++c)
         {
             // Hiss mode turns down 1 dB for each dB under Threshold; the de-esser, 8:1 over it.
-            const auto target = hiss ? std::min (std::max (0.0, settings.thresholdDb - levels[c]), -settings.rangeDb)
-                                     : std::min (fancy::dsp::computeReduction (levels[c], settings.thresholdDb, ratioSlope, kneeDb, false), -settings.rangeDb);
-            const auto smoothed = followers[c].follow (hiss ? hissBallistics : ballistics, std::max (0.0, target));
-            gains[c][(size_t) i] = fromDb (-smoothed);
-            chunkReduction = std::max (chunkReduction, smoothed);
+            const auto target = hiss ? std::min (std::max (0.0, thresholdDb - levels[c]), -rangeDb)
+                                     : std::min (fancy::dsp::computeReduction (levels[c], thresholdDb, ratioSlope, kneeDb, false), -rangeDb);
+            reductions[c] = followers[c].follow (hiss ? hissBallistics : ballistics, std::max (0.0, target));
+            chunkReduction = std::max (chunkReduction, reductions[c]);
         }
+
+        // P6-DS-2: no reduction is a gain of exactly 1 (as pow gives); the same reduction, the same gain.
+        gains[0][(size_t) i] = reductions[0] == 0.0 ? 1.0 : fromDb (-reductions[0]);
+        gains[1][(size_t) i] = reductions[1] == reductions[0] ? gains[0][(size_t) i]
+                                                              : (reductions[1] == 0.0 ? 1.0 : fromDb (-reductions[1]));
 
         // Phase 4 Wave 2: the Low band, detected from the same sources (Decision 2 A).
         if (lowRunning)
         {
             std::array<double, 2> lowLevels {};
 
-            for (int c = 0; c < (twoDetectors ? 2 : 1); ++c)
+            for (int c = 0; c < (twoDetectors && ! oneDetector ? 2 : 1); ++c)
             {
                 const auto out = lowDetectors[(size_t) c].tick (lowCoefficients, sources[(size_t) c]);
                 auto filtered = lowCoefficients.k * out.band;
@@ -510,30 +641,37 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 lowLevels[(size_t) c] = settings.relative ? lowPeakDb[(size_t) c] - fullLevels[(size_t) c] : lowPeakDb[(size_t) c];
             }
 
+            if (oneDetector)
+                lowLevels[1] = lowLevels[0];
+
             if (! twoDetectors || settings.link)
                 lowLevels[0] = lowLevels[1] = twoDetectors ? std::max (lowLevels[0], lowLevels[1]) : lowLevels[0];
 
             auto released = true;
             auto mostLowDb = 0.0;
+            std::array<double, 2> lowReductions {};
 
             for (size_t c = 0; c < 2; ++c)
             {
                 const auto target = settings.dual
-                                        ? std::min (fancy::dsp::computeReduction (lowLevels[c], settings.lowThresholdDb, ratioSlope, kneeDb, false), -settings.lowRangeDb)
+                                        ? std::min (fancy::dsp::computeReduction (lowLevels[c], lowThresholdDb, ratioSlope, kneeDb, false), -lowRangeDb)
                                         : 0.0;
                 const auto smoothed = lowFollowers[c].follow (ballistics, std::max (0.0, target));
-                lowGains[c][(size_t) i] = fromDb (-smoothed);
+                lowReductions[c] = smoothed;
                 chunkLowReduction = std::max (chunkLowReduction, smoothed);
                 mostLowDb = std::max (mostLowDb, smoothed);
                 released = released && smoothed < 1.0e-6;
             }
 
+            lowGains[0][(size_t) i] = lowReductions[0] == 0.0 ? 1.0 : fromDb (-lowReductions[0]);
+            lowGains[1][(size_t) i] = lowReductions[1] == lowReductions[0] ? lowGains[0][(size_t) i]
+                                                                           : (lowReductions[1] == 0.0 ? 1.0 : fromDb (-lowReductions[1]));
+
             // The display's values: the reduction straight from the followers (already in dB), and
-            // the meter's level converted once.
+            // the meter's level converted once a chunk.
             const auto shownLow = std::max (lowLevels[0], lowLevels[1]);
-            const auto shownLowGain = (float) fromDb (std::min (shownLow, 0.0));
-            lowLevelMeter.report (0, shownLowGain);
-            lowLevelMeter.report (1, shownLowGain);
+            chunkShownLow = std::max (chunkShownLow, shownLow);
+            lowShown = true;
             columnLowLevel = std::max (columnLowLevel, (float) shownLow);
             columnLowReduction = std::max (columnLowReduction, (float) mostLowDb);
 
@@ -550,31 +688,53 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
         }
 
         const auto shownLevel = std::max (levels[0], levels[1]);
-        levelMeter.report (0, (float) fromDb (std::min (shownLevel, 0.0)));
-        levelMeter.report (1, (float) fromDb (std::min (shownLevel, 0.0)));
+        chunkShownLevel = std::max (chunkShownLevel, shownLevel);
 
         columnLevel = std::max (columnLevel, (float) shownLevel);
-        columnReduction = std::max (columnReduction, (float) std::max (-20.0 * std::log10 (gains[0][(size_t) i]), -20.0 * std::log10 (gains[1][(size_t) i])));
+        columnMinGain = std::min (columnMinGain, std::min (gains[0][(size_t) i], gains[1][(size_t) i]));
 
-        if (++columnFill >= std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed))))
+        if (++columnFill >= columnLength)
         {
+            // A gain of 1 gives -0 dB, which v1.7.4's column, starting from 0, never took.
+            const auto columnReduction = std::max (0.0f, (float) (-20.0 * std::log10 (columnMinGain)));
             pushHistory ({ columnLevel, columnReduction, columnLowLevel, columnLowReduction });
             columnLevel = columnLowLevel = -200.0f;
-            columnReduction = columnLowReduction = 0.0f;
+            columnLowReduction = 0.0f;
+            columnMinGain = 1.0;
             columnFill = 0;
         }
 
         // The audio, delayed by the lookahead; the detector isn't.
         const float input[2] { (float) l, (float) r };
+        auto readPosition = lookaheadPosition - lookaheadDelay;
+
+        if (readPosition < 0)
+            readPosition += lookaheadSize;
 
         for (size_t c = 0; c < 2; ++c)
         {
             auto& line = lookaheadLines[c];
             line[(size_t) lookaheadPosition] = input[c];
-            delayed[c][(size_t) i] = line[(size_t) ((lookaheadPosition + lookaheadSize - lookaheadDelay) % lookaheadSize)];
+            delayed[c][(size_t) i] = line[(size_t) readPosition];
         }
 
-        lookaheadPosition = (lookaheadPosition + 1) % lookaheadSize;
+        if (++lookaheadPosition == lookaheadSize)
+            lookaheadPosition = 0;
+    }
+
+    // The meters, as v1.7.4 reported them every sample: the conversion never falls as the level rises.
+    if (numSamples > 0)
+    {
+        const auto shownGain = (float) fromDb (std::min (chunkShownLevel, 0.0));
+        levelMeter.report (0, shownGain);
+        levelMeter.report (1, shownGain);
+    }
+
+    if (lowShown)
+    {
+        const auto shownLowGain = (float) fromDb (std::min (chunkShownLow, 0.0));
+        lowLevelMeter.report (0, shownLowGain);
+        lowLevelMeter.report (1, shownLowGain);
     }
 
     // Phase 4 Wave 2, item 32: Reduce Mid or Side. The audio goes through as mid (channel 0)
@@ -600,17 +760,49 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
         }
     }
 
+    // P6-DS-6: on a mono bus (Reduce Both) the right channel isn't heard and its input is the
+    // left's; while its gains have been the left's too since the last reset, it isn't run, and it
+    // catches up when they part.
+    auto sameChannels = channelsInSync && right == nullptr && ! midSide;
+
+    for (int i = 0; i < numSamples && sameChannels; ++i)
+        sameChannels = gains[0][(size_t) i] == gains[1][(size_t) i] && lowGains[0][(size_t) i] == lowGains[1][(size_t) i];
+
+    if (! sameChannels)
+    {
+        if (rightBehind)
+            catchUpRightChannel();
+
+        channelsInSync = false;
+    }
+
+    const auto numAudioChannels = sameChannels ? 1 : 2;
+
     // 2. The split, then Listen, Output, the switch fade and bypass.
     if (activeLinear)
-        crossover.process (delayed[0].data(), delayed[1].data(), nullptr, nullptr, bandScratch.data(), nullptr, maxChunk, numSamples);
+    {
+        // P6-DS-1: only the bands that are cut: band 1, and with two bands band 3 (Low is band 1).
+        crossover.setWantedBands (activeDual ? (1u << 1) | (1u << 3) : 1u << 1);
+        crossover.process (delayed[0].data(), delayed[1].data(), nullptr, nullptr, bandScratch.data(), nullptr, maxChunk, numSamples, sameChannels);
+    }
+
+    if (sameChannels)
+        rightBehind = true;
 
     const auto totalLatency = lookaheadDelay + crossoverDelay;
 
     for (int i = 0; i < numSamples; ++i)
     {
-        std::array<double, 2> outputs {}, references {};
+        std::array<double, 2> outputs {};
+        auto rawRead = rawPosition - crossoverDelay, gainRead = gainPosition - crossoverDelay;
 
-        for (size_t c = 0; c < 2; ++c)
+        if (rawRead < 0)
+            rawRead += rawSize;
+
+        if (gainRead < 0)
+            gainRead += gainSize;
+
+        for (size_t c = 0; c < (size_t) numAudioChannels; ++c)
         {
             auto reference = (double) delayed[c][(size_t) i];
             auto gain = gains[c][(size_t) i];
@@ -622,18 +814,18 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 // The raw signal and the gain wait for the crossover.
                 auto& raw = rawLines[c];
                 raw[(size_t) rawPosition] = (float) reference;
-                reference = raw[(size_t) ((rawPosition + rawSize - crossoverDelay) % rawSize)];
+                reference = raw[(size_t) rawRead];
 
                 auto& gainLine = gainLines[c];
                 gainLine[(size_t) gainPosition] = gain;
-                gain = gainLine[(size_t) ((gainPosition + gainSize - crossoverDelay) % gainSize)];
+                gain = gainLine[(size_t) gainRead];
 
                 if (activeDual)
                 {
                     // Five bands (four with a shelf): Low is band 1, High band 3.
                     auto& lowLine = lowGainLines[c];
                     lowLine[(size_t) gainPosition] = lowGain;
-                    lowGain = lowLine[(size_t) ((gainPosition + gainSize - crossoverDelay) % gainSize)];
+                    lowGain = lowLine[(size_t) gainRead];
 
                     band = bandScratch[(size_t) ((3 * 2 + (int) c) * maxChunk + i)];
                     lowBand = bandScratch[(size_t) ((1 * 2 + (int) c) * maxChunk + i)];
@@ -650,14 +842,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
             }
             else
             {
-                // The bell widens as it cuts deeper (Q times the square root of the gain), so
-                // Width marks where the cut is half its depth in dB, as an EQ's bell does.
-                const auto warped = splitWarped[(size_t) i];
-                fancy::dsp::SvfCoefficients bell;
-                bell.k = 1.0 / (splitQ[(size_t) i] * std::sqrt (std::max (gain, 1.0e-6)));
-                bell.a1 = 1.0 / (1.0 + warped * (warped + bell.k));
-                bell.a2 = warped * bell.a1;
-                bell.a3 = warped * bell.a2;
+                const auto& bell = bellFor (bells[c], gain, splitWarped[(size_t) i], splitQ[(size_t) i]);
                 band = bell.k * splits[c].tick (bell, reference).band;
             }
 
@@ -678,17 +863,11 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 }
                 else
                 {
-                    const auto warped = lowSplitWarped[(size_t) i];
-                    fancy::dsp::SvfCoefficients bell;
-                    bell.k = 1.0 / (lowSplitQ[(size_t) i] * std::sqrt (std::max (lowGain, 1.0e-6)));
-                    bell.a1 = 1.0 / (1.0 + warped * (warped + bell.k));
-                    bell.a2 = warped * bell.a1;
-                    bell.a3 = warped * bell.a2;
+                    const auto& bell = bellFor (lowBells[c], lowGain, lowSplitWarped[(size_t) i], lowSplitQ[(size_t) i]);
                     lowBand = bell.k * lowSplits[c].tick (bell, processed).band;
                     processed += (lowGain - 1.0) * lowBand;
                 }
             }
-            references[c] = reference;
             outputs[c] = settings.listen ? reference - processed : processed;
         }
 
@@ -697,8 +876,11 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
 
         if (activeLinear)
         {
-            rawPosition = (rawPosition + 1) % rawSize;
-            gainPosition = (gainPosition + 1) % gainSize;
+            if (++rawPosition == rawSize)
+                rawPosition = 0;
+
+            if (++gainPosition == gainSize)
+                gainPosition = 0;
         }
 
         const auto fade = switchGain.next();
@@ -706,12 +888,19 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
         const auto bypass = bypassMix.next();
 
         // Written before it's read, so a latency of 0 reads this very sample.
-        dryLines[0][(size_t) dryPosition] = left[i];
-        dryLines[1][(size_t) dryPosition] = right != nullptr ? right[i] : left[i];
+        const auto dryLeft = sanitise (left[i]);
+        dryLines[0][(size_t) dryPosition] = dryLeft;
+        dryLines[1][(size_t) dryPosition] = right != nullptr ? sanitise (right[i]) : dryLeft;
 
-        const auto readPosition = (dryPosition + drySize - totalLatency) % drySize;
+        auto readPosition = dryPosition - totalLatency;
+
+        if (readPosition < 0)
+            readPosition += drySize;
+
         const float dry[2] { dryLines[0][(size_t) readPosition], dryLines[1][(size_t) readPosition] };
-        dryPosition = (dryPosition + 1) % drySize;
+
+        if (++dryPosition == drySize)
+            dryPosition = 0;
 
         const auto wetLeft = outputs[0] * out * fade;
         const auto wetRight = outputs[1] * out * fade;

@@ -280,6 +280,9 @@ void LinearCrossover::processPartition (bool withKey, bool mono) noexcept
 
         for (int band = 0; band < activeBands; ++band)
         {
+            if (((wantedBands >> band) & 1u) == 0)   // P6-DS-1
+                continue;
+
             auto* output = outputOf (channel, band);
 
             if (front < 0)
@@ -332,6 +335,9 @@ void LinearCrossover::process (const float* left, const float* right, const floa
 
         for (int band = 0; band < activeBands; ++band)
         {
+            if (((wantedBands >> band) & 1u) == 0)   // P6-DS-1
+                continue;
+
             for (int ch = 0; ch < 2; ++ch)
             {
                 if (ch < mainChannels)

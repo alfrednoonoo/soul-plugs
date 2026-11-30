@@ -109,7 +109,7 @@ DsMiniProcessor::DsMiniProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets()),
+                      createLayout(), createPresets(), DeEsser::latestDspRevision),
       dsThreshold (fancy::deesser::threshold()),
       dsFreq (fancy::deesser::freq()),
       dsWidth (fancy::deesser::width()),
@@ -162,6 +162,8 @@ DsMiniProcessor::DeEsser::Targets DsMiniProcessor::targetsFor (int profile) cons
     targets.outputGain = fancy::dbToGain ((double) read ("output"));
     targets.bypass = isOn ("bypass");
 
+    // Phase 6 (P6-CORE-1, P6-DSMINI-1): the engine this instance runs, as Soul DS's.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 
@@ -441,7 +443,8 @@ void DsMiniProcessor::updateAutoAmount (const float* const* main, int numChannel
 
         for (int c = 0; c < numChannels; ++c)
         {
-            const auto x = (double) main[c][i];
+            // P6-DS-4: a NaN or an infinity counts as silence, as in the engine.
+            const auto x = std::isfinite (main[c][i]) ? (double) main[c][i] : 0.0;
             const auto out = autoBands[(size_t) c].tick (autoCoefficients, x);
             const auto filtered = profile.shelf ? out.high : autoCoefficients.k * out.band;
             band += filtered * filtered;

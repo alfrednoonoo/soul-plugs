@@ -57,7 +57,13 @@ public:
         // detector (a 15 ms envelope, always absolute) and Release closing, Attack opening.
         int reduce = reduceBoth;
         bool hiss = false;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-DS-11 (Threshold and Range smoothed).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     static double lookaheadMs (int choice) noexcept;
 
@@ -125,6 +131,18 @@ private:
     void updateLowFilters() noexcept;
     void resetLow() noexcept;
     void pushHistory (const HistoryColumn& column) noexcept;
+    void catchUpRightDetector() noexcept;
+    void catchUpRightChannel() noexcept;
+
+    // P6-DS-3: a bell's coefficients, built again only when its gain, frequency or Q differs from
+    // the last sample's (the same expression, so the same values).
+    struct BellCache
+    {
+        double gain = -1.0, warped = -1.0, q = -1.0;
+        fancy::dsp::SvfCoefficients coefficients;
+    };
+
+    static const fancy::dsp::SvfCoefficients& bellFor (BellCache& cache, double gain, double warped, double q) noexcept;
 
     double rate = 48000.0;
     Targets current;
@@ -167,6 +185,21 @@ private:
     double hissCoefficient = 0.001;
     std::array<fancy::dsp::EnvelopeFollower, 2> followers;
 
+    // P6-DS-11 (revision 1): Threshold and Range, and the Low band's, smoothed as the suite's
+    // other continuous parameters; settled, each is its target to the bit.
+    fancy::dsp::Smoother threshold, range, lowThreshold, lowRange;
+
+    // P6-DS-3: the filter design's inputs when it was last made; it's made again only when they move.
+    double designedLogFreq = -1.0, designedWidth = -1.0, designedLowLogFreq = -1.0, designedLowWidth = -1.0;
+    bool designedShelf = false;
+    std::array<BellCache, 2> bells, lowBells;
+
+    // P6-DS-6: while the two detectors have heard the same (L+R on a mono bus, or a mono or missing
+    // sidechain) since the last reset, the left one runs and the right one's state is the left's,
+    // copied when they part. The same for the two audio channels on a mono bus while their gains
+    // are the same: rightBehind says the right channel's split, lines and crossover still need it.
+    bool detectorsInSync = true, channelsInSync = true, rightBehind = false;
+
     // Delays: the lookahead, the linear split's raw path, the gain and the dry path for bypass.
     std::array<std::vector<float>, 2> lookaheadLines, rawLines, dryLines;
     std::array<std::vector<double>, 2> gainLines, lowGainLines;
@@ -185,7 +218,11 @@ private:
     // History.
     std::atomic<int> historyColumns { 510 };
     int columnFill = 0;
-    float columnLevel = -200.0f, columnReduction = 0.0f, columnLowLevel = -200.0f, columnLowReduction = 0.0f;
+    float columnLevel = -200.0f, columnLowLevel = -200.0f, columnLowReduction = 0.0f;
+
+    // P6-DS-5: the column's reduction kept as its smallest gain and converted once, which gives the
+    // same value, since the conversion never rises as the gain does.
+    double columnMinGain = 1.0;
     std::vector<HistoryColumn> history = std::vector<HistoryColumn> ((size_t) historyCapacity);
     std::atomic<int> historyWrite { 0 }, historyRead { 0 };
 

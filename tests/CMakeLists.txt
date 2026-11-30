@@ -55,16 +55,17 @@ if("FANCY_HAS_LIMIT=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_DS=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE DsTests.cpp DsW1Tests.cpp DsW2Tests.cpp DsW2bTests.cpp LegacyDeEsser.cpp)
+    target_sources(fancy-tests PRIVATE DsTests.cpp DsW1Tests.cpp DsW2Tests.cpp DsW2bTests.cpp DsP6Tests.cpp LegacyDeEsser.cpp)
 endif()
 
 if("FANCY_HAS_DSMINI=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE DsMiniTests.cpp DsMiniW1Tests.cpp DsMiniW2bTests.cpp)
+    target_sources(fancy-tests PRIVATE DsMiniTests.cpp DsMiniW1Tests.cpp DsMiniW2bTests.cpp DsMiniP6Tests.cpp)
 endif()
 
-# The v1.7.0 de-esser engine, for both plugins' Wave 2 (items 32 to 34) legacy tests.
+# The v1.7.0 de-esser engine, for both plugins' Wave 2 (items 32 to 34) legacy tests, and the
+# v1.7.4 one for Phase 6's.
 if("FANCY_HAS_DS=1" IN_LIST fancy_screen_defs OR "FANCY_HAS_DSMINI=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE LegacyDeEsserW2.cpp)
+    target_sources(fancy-tests PRIVATE LegacyDeEsserW2.cpp LegacyDeEsserV174.cpp)
 endif()
 
 if("FANCY_HAS_SATURE=1" IN_LIST fancy_screen_defs)
