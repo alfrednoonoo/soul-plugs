@@ -276,7 +276,7 @@ TEST_CASE ("Limit P6-LIMIT-1: with Lookahead and Style moving, no pending peak r
 
         std::mt19937 random (3);
         std::uniform_int_distribution<int> pick (0, 4);
-        constexpr double jumpMs[] { 0.1, 1.0, 2.0, 3.1, 5.0 };
+        static constexpr double jumpMs[] { 0.1, 1.0, 2.0, 3.1, 5.0 };
 
         const auto lookaheadAt = [&] (int chunk)
         {
