@@ -195,10 +195,13 @@ TEST_CASE ("P6-CORE-2: Smoother moves as before, and lands where it used to stic
 
         CHECK (differences == 0);
 
-        // Where it stuck, the new one has landed, within 2e-8 of where the old one stopped.
+        // Where it stuck, the new one has landed. The old one stops where a step rounds to
+        // nothing: under one double spacing over the coefficient from the target (1.7e-9 for
+        // 0 to 20000 at 20 ms and 48 kHz; more for long times at high rates).
         CHECK (smoother.isSettled());
         CHECK (smoother.getCurrent() == target);
-        CHECK (std::abs (old.current - target) < 2.0e-8);
+        const auto largest = std::max (std::abs (target), std::abs (old.current));
+        CHECK (std::abs (old.current - target) <= (std::nextafter (largest, 1.0e300) - largest) / old.coefficient);
     }
 
     // The model's cases stick today and settle now.
