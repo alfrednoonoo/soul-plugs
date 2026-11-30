@@ -627,3 +627,17 @@ Approval, then one push: the band stage in `GateDsp` (the crossover is already i
 - **Displays:** `takeBandReduction` and `isBandOpen` per band; the light is open while any band is opening or open, else hold while any holds. MIDI out sends a band's event only when no other band is open, and the velocity comes from the band that opened the note.
 - **Editor:** the BANDS card is Limit's (strip, crossover drag and typed dialog), with a 40 dB scale, each band's Threshold (bipolar) and Range knobs, and its open or shut state. The Range knobs show the band's Range in dB and dim in Upward. Lowpass, Highpass and De-bleed dim with a tooltip saying why while Bands is over 1. Window 790 x 637; the envelope card, the Level and filter cards and the footer move down 172 px; the meters and faders lengthen.
 - **Tests:** `tests/GateW3Tests.cpp`, 1 to 11 of section 6, with figures from `docs/research/gate-w3-prepush.py` (GateDsp's own curve and machine): the tom mic's two bands keep the tail within 0.2 dB and cut the cymbal while the toms ring by 13.4 dB and in the gaps by 40 dB; a wideband gate at -6 dB cuts the cymbal while the toms ring by 1.5 dB; an offset of +6 dB opens 6.00 dB later. In C++ (run 45915238649, its own random signal) the tom mic measured a tail within 0.1 dB, the cymbal while the toms ring 9.8 dB down and the gaps 40 dB down, and the wideband gate 1.4 dB; three bands add 1.63 x Comp on Windows and 1.83 x on the Mac (target under 2 x, met). The bands' Threshold knobs have no default mark: on a bipolar knob it sat over the label. `HostRenderTests` renders Gate at 2 bands offline as well.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/gate.md`.
+
+- **Same sound everywhere (every project):** P6-GATE-1 (meters and history in dB once per block or column), P6-GATE-4 (a mono bus works out one channel), P6-GATE-5 (the expander's `pow` skipped at 0 dB), P6-GATE-7 (levels compared as mean squares) and P6-GATE-13 (small clean-ups).
+- **DSP revision 1, new instances only** (`GateDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`). For the v1.7.5 manual, the fixes only new instances get:
+  - P6-GATE-2: the gate decides on the loudest level of the last 25 ms, so bass notes no longer make it chatter around Threshold; Hold is shortened by 25 ms, so the gate stays open for the longer of Hold and 25 ms after the level falls.
+  - P6-GATE-3: Hold works in expander mode (Ratio under ∞), as the manual says, and the expander no longer distorts bass.
+  - P6-CORE-8: a detector filter (Highpass or Lowpass) switched on after being off starts from rest.
+- **Not in step 3:** P6-GATE-9 (can't be bit-exact; not worth a revision), P6-GATE-12 (= P6-CORE-6, to be done once for its five plugins), P6-GATE-6 and 8 (quality, step 5), P6-GATE-10, 11 and 14 (parameters, step 6).
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **Tests:** `tests/GateP6Tests.cpp` against `tests/LegacyGateV174Dsp.*`, a frozen v1.7.4 copy on the frozen v1.7.4 crossover; model `docs/research/phase6/gate-model.py`.
+- **CPU** (`gate p6 cpu`, run 46515685414, Windows, Range −40 dB, v1.7.4 against a new instance in the same run): stereo −24 %, a mono bus −31 %, three bands −17 %.

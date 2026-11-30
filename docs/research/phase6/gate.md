@@ -112,21 +112,35 @@ Who is most used: 2026 gate roundups put FabFilter Pro-G near the top, with soni
 
 **P6-GATE-1. Meters and history in the linear domain.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. §3 a. Expected: 15-25 % of Gate at defaults with a finite Range. Test: a unit test comparing every meter and history value with the old code; legacy renders identical.
 
+*As built* (30 November 2026, every revision): the Gain meters keep, per block, the smallest gain above 0 and whether a gain of 0 came by, and convert once at the end (0 counts as 120 dB, as before); a history column keeps its largest mean square and its smallest gain the same way and converts when it is pushed. The conversions never fall as their value rises, so every value is the same to the bit. Test: `tests/GateP6Tests.cpp` compares every meter reading, light and column with a frozen v1.7.4 copy (`tests/LegacyGateV174Dsp.*`), fourteen settings sets, stereo and mono, still and moving. CPU (`gate p6 cpu`, run 46515685414, Windows, median of five, 48 kHz, 128 samples, Range −40 dB, the frozen v1.7.4 engine against a new instance in the same run; with GATE-4, 5, 7 and 13 and revision 1's held level): stereo 0.782 % to 0.590 % (−24 %), a mono bus 0.707 % to 0.488 % (−31 %), three bands 2.186 % to 1.816 % (−17 %).
+
 **P6-GATE-2. Run the state machine on a held level.** Kind: correctness. Priority: high. Effort: S. **Changes output** (opening and closing times on bass, at RMS size 0); old projects keep today's machine input through the DSP revision (P6-CORE-1). No parameter: hold the detector's peak for the longer of Hold and 25 ms (the period of 40 Hz) before the compares. Test: a 60 Hz tone hovering ±1 dB around Threshold, Hysteresis 6 dB: today one retrigger per cycle, after the fix none; a kick track's open/close times within 1 ms of today's.
+
+*As built* (30 November 2026, Gate's **revision 1**): not "the longer of Hold and 25 ms" as one window, which would need a sliding maximum as long as Hold (up to 2 s: megabytes at 384 kHz). The Level detector's machine hears the largest mean square of the last 25 ms (`heldLevelMs`, a monotonic queue per machine and band; 25 ms bridges the zero crossings of |x|² down to 20 Hz), and its own Hold is shortened by 25 ms, so the total hold is the longer of Hold and 25 ms. At the default Hold (20 ms) the gate stays open 5 ms longer. Not for the MIDI trigger, Host sync or Transient, which don't follow a level. Revision 0 keeps v1.7.4's. Model (`docs/research/phase6/gate-model.py`): a 60 Hz tone ±1 dB around Threshold, Hysteresis −6 dB, Hold 2 ms: 119 retriggers in 2 s for v1.7.4, none for revision 1 (at Hold 20 ms, none either way). Test: that case through `GateDsp` with MIDI out, one note-on at revision 1, over 50 at revision 0.
 
 **P6-GATE-3. Hold in expander mode.** Kind: correctness. Priority: high. Effort: S. **Changes output** in expander mode only; old path kept. No parameter. Hold the expander's target at its maximum for Hold, as Upward does (`GateDsp.cpp:918-928`). Expected: THD of a 50 Hz tone 5 dB under Threshold at 2:1 from −33 dB (Release 100 ms) to −148 dB (model). Test: that case in a unit test, THD < −100 dB; the manual's statement (`docs/gate-manual.md:29`) becomes true.
 
+*As built* (30 November 2026, Gate's **revision 1**): the expander hears the same held level and keeps its target at its largest for Hold less 25 ms, as Upward holds its boost. Model: THD of a 50 Hz tone 5 dB under Threshold at 2:1 from −33 dB (Release 100 ms) and −22 dB (20 ms) to −156 dB, at the curve's −5.00 dB. Test: both Releases, THD under −100 dB at revision 1 and over −45 dB at revision 0, gain within 0.05 dB of −5.
+
 **P6-GATE-4. Mono buses processed once.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** No approval. §3 e. Test: the mono-bus test renders identical; CPU on a mono bus about half.
 
+*As built* (30 November 2026, every revision): on a mono bus whose detector hears the same on both channels (main, or a mono or missing sidechain), the detector filters, the mean squares, both crossovers, the expander and Upward run for the left only, and the right takes the left's values and state (cheap state, such as the machines, still runs). As MultiComp found, this is exact only while the right's state has stayed the left's: from a reset until the first block that isn't mono-able (a stereo sidechain chosen), where the crossovers' right channels take the left's state and both channels run from then on. Test: every settings set on a mono bus, and a mono bus whose detector goes to a stereo sidechain and back, against v1.7.4.
+
 **P6-GATE-5. Skip the expander `pow` at 0 dB, and the off detector cuts.** Kind: performance. Priority: medium. Effort: S. **Bit-exact** (the cuts: while off; P6-CORE-8). §3 c, d. Test: legacy renders.
+
+*As built* (30 November 2026): the expander's `pow` is skipped at exactly 0 dB (every revision). The cuts' part is P6-CORE-8, revision 1: a cut whose blend is exactly 0 doesn't run, and restarts from rest when its blend leaves 0. Test: Preview with Highpass from off to 1 kHz half-way: identical to v1.7.4 before, different after; Transient and the MIDI trigger at revision 1 render as v1.7.4.
 
 **P6-GATE-6. One crossover for audio and detector when they hear the same signal.** Kind: performance. Priority: low. Effort: S. **Changes output** (the detector hears compensated bands); old path kept. When the detector is Main L+R with no detector filters and no De-bleed, take the levels from the audio bands. Expected: about a third of the 1.63x Comp that three bands add. Test: band levels within 0.1 dB of today's on noise; open/close times within one sample on the drum test loop.
 
 **P6-GATE-7. Compare levels in the linear domain.** Kind: performance. Priority: medium. Effort: M. **Bit-exact** with the bisection rule of §2 (to be proven by the legacy render tests; if MSVC's `log10` turns out not monotonic at some edge, fall back to the old path). No approval. Test: every legacy render of Gate identical; CPU at defaults.
 
+*As built* (30 November 2026, every revision): `DetectorFilter` gives the mean square (`nextMeanSquare`) and its dB value (`toDb`) separately, the same arithmetic as `levelDb`. Each band's open and close thresholds become mean squares by bisection over the doubles (`GateDsp::smallestMeanSquareAt`), found again only when they move, and the machine compares mean squares (`Machine::stepOver`). dB values are computed only for the expander, Upward, De-bleed (whose threshold moves every sample), the MIDI trigger, and once per history column. Every render matches v1.7.4 to the bit on Windows and the Mac.
+
 **P6-GATE-8. De-bleed from the complementary filter outputs.** Kind: quality. Priority: medium. Effort: S. **Changes output** with De-bleed on; old path kept. No parameter. Use the SVF's own low output (and, for Lowpass, its high output) for "outside", as §2 shows. Expected: a wanted tone at 1.2x the Highpass frequency no longer raises the threshold by 2.7 dB at 100 %. Test: the model's case, threshold raise < 0.3 dB.
 
 **P6-GATE-9. Transient rise in the linear domain.** Kind: performance. Priority: low. Effort: S. Bit-exact or changes output, as §3 j. Test: transient-mode legacy renders.
+
+*Not built* (30 November 2026): the rise is the difference of two `log10` values, which no single linear threshold reproduces to the bit, and as a sound change it isn't worth a revision for Transient's two `log10`.
 
 **P6-GATE-10. Decay that follows the hit (adaptive decay).** Kind: feature. Priority: low. Effort: M. **Needs a parameter** (approval); default 0 keeps today's output. Oxford Drum Gate 2 scales decay by each hit's velocity [7]; ours has the velocity already (MIDI out, `GateDsp.cpp:846-863`). Release × (1 + amount × (velocity − 0.5)). Test: two hits 12 dB apart: release times differ by the set amount; amount 0 bit-identical.
 
@@ -134,7 +148,11 @@ Who is most used: 2026 gate roundups put FabFilter Pro-G near the top, with soni
 
 **P6-GATE-12. The output ceiling at true-peak settings.** Kind: correctness. Priority: medium. Covered by P6-CORE-6 (one change in `OutputCeiling`).
 
+*Not in Gate's step 3* (30 November 2026): it is P6-CORE-6, one change in `OutputCeiling` for five plugins, which changes their latency with the ceiling on; to be done once, for all of them.
+
 **P6-GATE-13. Small bit-exact clean-ups.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** No approval. The history column length hoisted per block, the open amount's `cos` once per block, Pre-open's `lround` cached while settled (§3 g, h, i). Test: legacy renders and the history unit test identical.
+
+*As built* (30 November 2026, every revision): the column length once per block, one `cos` per sample for the most open band (the curve never falls as the position rises), Pre-open rounded only when it moves. Test: as P6-GATE-1.
 
 **P6-GATE-14. A shorter lookahead choice.** Kind: feature. Priority: low. Effort: S. **Needs a parameter** (a Lookahead length choice, appended; approval). Today Lookahead is a fixed 50 ms (`GateDsp.h:130`), five times Pro-G's and Ableton's 10 ms [4], [10]: a 10 ms choice covers drums with a fifth of the latency. Default 50 ms keeps old projects. Test: latency reported 480 samples at 48 kHz with 10 ms; Pre-open limited to it.
 
