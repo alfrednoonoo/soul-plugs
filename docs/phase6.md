@@ -78,7 +78,7 @@ Releases (user, 30 November 2026): **v1.7.5** for steps 1 to 3 (no sound changes
 | MULTICOMP-4 | High band as all-pass minus low-pass | perf | M | M | changes (rounding) | |
 | MULTICOMP-5 | Mono buses once | perf | M | M | bit-exact | |
 | MULTICOMP-6 | Linear phase: the last band from the delayed input | perf | M | S | changes (rounding) | |
-| MULTICOMP-7 | Linear phase: partition work spread over callbacks | perf | M | M | bit-exact | |
+| MULTICOMP-7 | Linear phase: partition work spread over callbacks (moved to step 4, inside CORE-3: not bit-exact after all; user, 30 November 2026) | perf | M | M | changes (rounding) | |
 | MULTICOMP-8 | Linear phase on a real FFT (with CORE-3) | perf | M | M | changes | |
 | MULTICOMP-9 | Feedback detection before band Gain | correctness | M | S | changes | |
 | MULTICOMP-10 | Ripple-free detector for low bands | quality | L | M | changes (when chosen) | param |

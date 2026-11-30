@@ -193,6 +193,8 @@ So the rule is: **mono path when `numMain == 1` and every band in use is Stereo 
 - **B (recommended).** Fold it into step 4's shared convolution engine (P6-CORE-3, with P6-MULTICOMP-8, which already moves this crossover onto the suite's own real FFT and already changes its output on Windows). The engine is then designed once with the distributed sums, and `LinearCrossover` isn't rewritten twice. Step 3 for MultiComp is then finished with P6-MULTICOMP-5.
 - **C.** As A, and the inverse FFTs too, for one more partition of latency. Not recommended: Linear phase's latency is already 2559 samples (53 ms at 48 kHz), and its users chose it for transparency, not for its peak load.
 
+**Decided** (user, 30 November 2026): **option B**. P6-MULTICOMP-7 moves to step 4, built into P6-CORE-3's engine; MultiComp's step 3 ends with P6-MULTICOMP-5.
+
 Either way, the test is a null against today's bands below −120 dB, the latency unchanged (A, B), and FancyBench's per-callback maximum at 128 samples.
 
 ## 7. Sources

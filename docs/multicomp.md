@@ -416,6 +416,6 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 
 - **Same sound everywhere (every project):** P6-MULTICOMP-1 (no `log10` while a band is below its knee), P6-MULTICOMP-11 (settled smoothers read once per chunk), and MultiComp's share of P6-COMP-2 (no `%` in the rings). P6-MULTICOMP-3 was P6-CORE-4, in step 2.
 - **DSP revision 1, new instances only** (`MultiCompDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`): P6-MULTICOMP-9, a Feedback band hears itself before its Gain and make-up, so they don't move where compression starts. For the v1.7.5 manual: the one fix only new instances get, so far.
-- **Still to do in step 3:** P6-MULTICOMP-5 (mono buses once) and P6-MULTICOMP-7 (linear phase's partition work spread over callbacks), each its own session.
+- **Still to do in step 3:** P6-MULTICOMP-5 (mono buses once), planned in the research file. P6-MULTICOMP-7 moved to step 4, inside P6-CORE-3 (user, 30 November 2026): it can't be bit-exact.
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/MultiCompP6Tests.cpp` against `tests/LegacyMultiCompV174Dsp.*`, a frozen v1.7.4 copy.
