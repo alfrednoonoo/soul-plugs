@@ -468,3 +468,17 @@ Approval, then one push: the crossover into `fancy-core` (MultiComp's tests unch
 - **Pumping test (3)** runs as the model does, sample peaks at the base rate (True peak and oversampling off, Auto release off): with True peak and 4x on, the hats' inter-sample peaks kept the final stage busier, and run 45891942396 measured -4.63 dB at one band against -2.35 at three, a ratio of 0.507. It measures the 1 kHz tone through a band-pass (Q 4) in 5 ms RMS windows; the model, measured the same way, gives a mean dip of -5.3 dB at one band and -1.4 dB at three (ratio 0.27, the test's limit 0.5).
 - **Screenshot:** `limit-bands` (mockup 74's panel 1, three bands limiting); `limit` shows the default, one band. Both match mockup 74 A (run 45897768844), except that the mockup's 143 px Crossover dropdown cut its text short at the shared dropdown's size: it's 157 px at 12 px, as MultiComp's, with its right edge kept and the label 14 px further left.
 - **CPU** (`limit w3 cpu`, median of five, 48 kHz, 128 samples, stereo, defaults: 4x, True peak). Run 45897768844 (commit `a24dff5`, green): Windows Comp 0.584 %, one band 2.599 % = 4.45 x Comp, two bands add 0.557 % = 0.95 x, three 0.907 % = 1.55 x, **four 1.217 % = 2.08 x (target < 2.5 x, met)**; Mac Comp 0.412 %, one band 2.085 % = 5.06 x, two add 0.464 % = 1.13 x, three 0.526 % = 1.28 x, **four 0.723 % = 1.75 x (met)**.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/limit.md`.
+
+- **Same sound everywhere (every project):** P6-LIMIT-3 (the history columns and the clip display in dB once per column), the rest of P6-LIMIT-5 (no `%` in the dry line). P6-LIMIT-2 and 6 and the core's share of 5 were P6-CORE-5, in step 2.
+- **DSP revision 1, new instances only** (`LimitDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`). For the v1.7.5 manual, the fixes only new instances get:
+  - P6-LIMIT-1: moving Lookahead or Style during playback no longer lets a peak through to the final clip (`TruePeakLimiter::Settings::holdPendingOnReshape`, on for the final stage and the bands).
+  - P6-LIMIT-4: Dither comes after the Output knob and Gain lock, so the output stays on the 16- or 24-bit grid.
+  - P6-LIMIT-7: moving Ceiling no longer bumps the level of material that isn't being limited.
+- **Step 3 is done for Limit.** P6-LIMIT-8 (weighted noise shaping) is a quality item, step 5; LIMIT-9 waits for its design note (step 6); LIMIT-10 is deferred.
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **Tests:** `tests/LimitP6Tests.cpp` against `tests/LegacyLimitV174Dsp.*`, a frozen v1.7.4 copy on the frozen v1.7.4 limiter and crossover.
+- **CPU** (`limit p6 cpu`, run 46490731468, Windows, median of five, 48 kHz, 128 samples, 12 dB pushed, the frozen v1.7.4 engine against a new instance in the same run; this includes step 2's P6-CORE-5): 4x with True peak 2.373 % to 2.125 % (−10 %), oversampling off 1.461 % to 1.260 % (−14 %), 4x with the clipper 2.424 % to 2.172 % (−10 %). The `limit w3 cpu` ratios rose in this run (four bands add 3.10 x Comp, against the Wave 3 target of 2.5 x) only because the Catch2 reference is now a faster Comp (0.271 % against 0.584 % in run 45897768844): four bands add 0.842 %, less than Wave 3's 1.217 %.
