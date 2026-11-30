@@ -51,7 +51,7 @@ if("FANCY_HAS_GATE=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_LIMIT=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE LimitTests.cpp LimitW1Tests.cpp LimitW2Tests.cpp LimitW3Tests.cpp LegacyLimitDsp.cpp)
+    target_sources(fancy-tests PRIVATE LimitTests.cpp LimitW1Tests.cpp LimitW2Tests.cpp LimitW3Tests.cpp LimitP6Tests.cpp LegacyLimitDsp.cpp LegacyLimitV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_DS=1" IN_LIST fancy_screen_defs)

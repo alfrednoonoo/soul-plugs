@@ -40,6 +40,7 @@ fancy::dsp::TruePeakLimiter::Settings LimitDsp::limiterSettings (const Targets& 
     settings.shape = targets.style == punchy ? Shape::punchy : Shape::smooth;
     settings.truePeak = targets.truePeak;
     settings.alignedSamplePeak = true;
+    settings.holdPendingOnReshape = targets.dspRevision >= 1;   // P6-LIMIT-1; the bands share it
 
     // Oversampled, the samples are already close together: the midpoint is enough here, and
     // the guard measures the output exactly.
@@ -167,6 +168,8 @@ void LimitDsp::prepare (double sampleRate)
     for (auto& line : removedLines)
         line.assign ((size_t) removedSize, 0.0f);
 
+    ceilingLine.assign ((size_t) removedSize, 1.0);
+
     for (auto& buffer : scratch)
         buffer.assign ((size_t) maxChunk, 0.0f);
 
@@ -244,6 +247,7 @@ void LimitDsp::reset()
     loudness.requestReset();
     truePeakMeter.requestReset();
 
+    ceilingPosition = 0;
     snapToTargets (current);
 }
 
@@ -255,6 +259,7 @@ void LimitDsp::snapToTargets (const Targets& targets) noexcept
     const auto margin = targets.truePeak ? dbToGain (-truePeakMarginDb) : 1.0;
     inputGain.snapTo (dbToGain (-targets.thresholdDb));
     ceilingGain.snapTo (dbToGain (targets.ceilingDb) * margin);
+    std::fill (ceilingLine.begin(), ceilingLine.end(), ceilingGain.getCurrent());   // P6-LIMIT-7: the past at this ceiling
     outputGain.snapTo (outputTargetFor (targets));
     bypassMix.snapTo (targets.bypass ? 1.0 : 0.0);
     switchGain.snapTo (1.0);
@@ -310,6 +315,7 @@ double LimitDsp::ditherSample (int channel, double x) noexcept
 void LimitDsp::processChunk (float* const* channels, int numChannels, int numSamples) noexcept
 {
     const auto settings = current;
+    const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-LIMIT-4 and 7
     auto* left = channels[0];
     auto* right = numChannels > 1 ? channels[1] : nullptr;
 
@@ -364,7 +370,7 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
     std::array<double, maxChunk> ceilings {}, inputs {};
     std::array<float, maxChunk> reductions {};
     std::array<double, maxChunk> clipCeilings {};   // Phase 4 Wave 2
-    std::array<float, maxChunk> clipped {};
+    std::array<double, maxChunk> clipRatios {};     // P6-LIMIT-3: the most the clipper took, as a ratio
     auto* a = scratch[0].data();
     auto* b = scratch[1].data();
 
@@ -406,12 +412,13 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
         const auto l = inLeft * gain, r = inRight * gain;
 
         ceilings[(size_t) i] = ceiling;
+        ceilingLine[(size_t) ((ceilingPosition + i) & removedMask)] = ceiling;
         inputs[(size_t) i] = std::max (std::abs (l), std::abs (r));
         a[i] = (float) (l / ceiling);
         b[i] = (float) (r / ceiling);
         reductions[(size_t) i] = 1.0f;
         clipCeilings[(size_t) i] = clipCeiling.next();
-        clipped[(size_t) i] = 0.0f;
+        clipRatios[(size_t) i] = 0.0;
     }
 
     // Phase 4 Wave 3: the bands, each limited on its own at the base rate, then summed. One band
@@ -440,7 +447,7 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
             const auto after = std::max (std::abs (x), std::abs (y));
 
             if (before > after && after > 0.0)
-                clipped[(size_t) baseIndex] = std::max (clipped[(size_t) baseIndex], (float) (20.0 * std::log10 (before / after)));
+                clipRatios[(size_t) baseIndex] = std::max (clipRatios[(size_t) baseIndex], before / after);
         }
 
         limiter.process (x, y, 1.0, delayed);
@@ -501,12 +508,17 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
     }
 
     auto smallestGain = 1.0f;
+    const auto latency = getLatencySamples();
+    const auto columnLength = std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed)));
 
     for (int i = 0; i < numSamples; ++i)
     {
-        const auto ceiling = ceilings[(size_t) i] / margin;
-        auto l = (double) a[i] * ceilings[(size_t) i];
-        auto r = (double) b[i] * ceilings[(size_t) i];
+        // P6-LIMIT-7 (revision 1): this output came in `latency` samples ago, divided by the
+        // ceiling of that moment, so it goes back by the same one.
+        const auto applied = revised ? ceilingLine[(size_t) ((ceilingPosition + i - latency) & removedMask)] : ceilings[(size_t) i];
+        const auto ceiling = applied / margin;
+        auto l = (double) a[i] * applied;
+        auto r = (double) b[i] * applied;
 
         if (! settings.listen)
         {
@@ -523,18 +535,18 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
         const auto output = std::max (std::abs (l), std::abs (r));
         smallestGain = std::min (smallestGain, reductions[(size_t) i]);
 
-        // History columns, at the base rate.
-        columnInput = std::max (columnInput, peakDb (inputs[(size_t) i]));
-        columnOutput = std::max (columnOutput, peakDb (output));
-        columnReduction = std::max (columnReduction, -peakDb (reductions[(size_t) i]));
-        columnClip = std::max (columnClip, clipped[(size_t) i]);
+        // History columns, at the base rate, in dB once per column (P6-LIMIT-3).
+        columnInput = std::max (columnInput, inputs[(size_t) i]);
+        columnOutput = std::max (columnOutput, output);
+        columnGain = std::min (columnGain, reductions[(size_t) i]);
+        columnClipRatio = std::max (columnClipRatio, clipRatios[(size_t) i]);
 
-        if (++columnFill >= std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed))))
+        if (++columnFill >= columnLength)
         {
-            pushHistory (columnInput, columnOutput, columnReduction, columnClip);
-            columnInput = columnOutput = -200.0f;
-            columnReduction = 0.0f;
-            columnClip = 0.0f;
+            const auto clipDb = columnClipRatio > 0.0 ? std::max (0.0f, (float) (20.0 * std::log10 (columnClipRatio))) : 0.0f;
+            pushHistory (std::max (-200.0f, peakDb (columnInput)), std::max (-200.0f, peakDb (columnOutput)), std::max (0.0f, -peakDb (columnGain)), clipDb);
+            columnInput = columnOutput = columnClipRatio = 0.0;
+            columnGain = 1.0f;
             columnFill = 0;
         }
     }
@@ -553,23 +565,30 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
     }
 
     // 4. Dither, the Output knob, the oversampling fade and bypass against the delayed dry signal.
-    const auto latency = getLatencySamples();
-
+    // P6-LIMIT-4 (revision 1): dither last, after the Output knob and the fade, so the output
+    // stays on its grid. Revision 0 scales the dithered signal.
     for (int i = 0; i < numSamples; ++i)
     {
         const auto fade = switchGain.next();
         const auto out = outputGain.next();
         const auto bypass = bypassMix.next();
 
-        const auto readPosition = (dryPosition + dryLength - latency) % dryLength;
+        // P6-LIMIT-5: wrapped by comparison (latency < dryLength), not %.
+        auto readPosition = dryPosition + dryLength - latency;
+
+        if (readPosition >= dryLength)
+            readPosition -= dryLength;
+
         const float dry[2] { dryLines[0][(size_t) readPosition], dryLines[1][(size_t) readPosition] };
 
         dryLines[0][(size_t) dryPosition] = left[i];
         dryLines[1][(size_t) dryPosition] = right != nullptr ? right[i] : left[i];
-        dryPosition = (dryPosition + 1) % dryLength;
 
-        const auto wetLeft = ditherSample (0, (double) a[i]) * out * fade;
-        const auto wetRight = ditherSample (1, (double) b[i]) * out * fade;
+        if (++dryPosition == dryLength)
+            dryPosition = 0;
+
+        const auto wetLeft = revised ? ditherSample (0, (double) a[i] * out * fade) : ditherSample (0, (double) a[i]) * out * fade;
+        const auto wetRight = revised ? ditherSample (1, (double) b[i] * out * fade) : ditherSample (1, (double) b[i]) * out * fade;
 
         // Bypass sends the dry signal at its own level, with no fade during a switch.
         left[i] = (float) (wetLeft + ((double) dry[0] - wetLeft) * bypass);
@@ -583,6 +602,8 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
 
     if (multiband)
         removedPosition = (removedPosition + numSamples) & removedMask;
+
+    ceilingPosition = (ceilingPosition + numSamples) & removedMask;
 }
 
 // Phase 4 Wave 3: split, limit each band 3 dB under the ceiling (1 in this scale), and sum, in

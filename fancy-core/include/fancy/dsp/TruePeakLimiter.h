@@ -62,6 +62,14 @@ public:
         // 8x). Comp's is 16 and 3. Fixed by prepare(): it sets the latency.
         int interpolatorTaps = 16;
         int interpolatorPhases = 3;
+
+        // Phase 6 (P6-LIMIT-1, Limit's revision 1): a new window or shape keeps the reduction
+        // still pending. The gain-delay line is always written, and for maxWindow samples after
+        // the change the gain stays at or under the smallest gain still pending (every gain
+        // computed in the last maxWindow + 1 samples, and the releasing gains, which are at or
+        // under every peak still in the hold). Off is v1.7.4's, where a pending peak could reach
+        // the final clamp (docs/research/phase6/limit-model.py).
+        bool holdPendingOnReshape = false;
     };
 
     void prepare (double sampleRate)
@@ -138,6 +146,8 @@ public:
         historyPosition = 0;
         sampleIndex = 0;
         lastGain = { 1.0, 1.0 };
+        holdValue = 1.0;
+        holdThrough = -1;
     }
 
     // Changes the settings without allocating. The window is limited to the prepared maximum.
@@ -160,6 +170,21 @@ public:
         }
 
         const auto wasLinked = current.link >= 1.0;
+
+        // P6-LIMIT-1: what is still pending, found before the change. The line is written every
+        // sample in this mode, so it holds the last maxWindow + 1 computed gains.
+        if (reshape && settings.holdPendingOnReshape)
+        {
+            auto pending = std::min (pipelines[0].releasing, wasLinked ? 1.0 : pipelines[1].releasing);
+
+            for (const auto& line : gainDelays)
+                for (const auto value : line)
+                    pending = std::min (pending, value);
+
+            holdValue = sampleIndex <= holdThrough ? std::min (holdValue, pending) : pending;
+            holdThrough = sampleIndex + maxWindow;
+        }
+
         current = settings;
         window = newWindow;
 
@@ -220,8 +245,9 @@ public:
         ++sampleIndex;
 
         // A window shorter than the maximum: the audio keeps the maximum's delay, so the gain
-        // waits for the difference.
-        if (const auto wait = maxWindow - window; wait > 0)
+        // waits for the difference. P6-LIMIT-1 writes the line at a wait of 0 too (it then reads
+        // back the gain just written).
+        if (const auto wait = maxWindow - window; wait > 0 || current.holdPendingOnReshape)
         {
             const auto size = maxWindow + 1;
 
@@ -239,6 +265,11 @@ public:
             if (++gainDelayPosition >= size)
                 gainDelayPosition = 0;
         }
+
+        // P6-LIMIT-1: after a reshape, until every pending sample is out.
+        if (sampleIndex - 1 <= holdThrough && current.holdPendingOnReshape)
+            for (auto& gain : gains)
+                gain = std::min (gain, holdValue);
 
         lastGain = gains;
 
@@ -560,6 +591,10 @@ private:
     std::array<int, 2> quietRun { maxTaps, maxTaps };
     std::array<Pipeline, 2> pipelines;
     std::array<double, 2> lastGain { 1.0, 1.0 };
+
+    // P6-LIMIT-1: the gain's ceiling after a reshape, through this sample index.
+    double holdValue = 1.0;
+    long long holdThrough = -1;
 
     int delayPosition = 0, gainDelayPosition = 0, historyPosition = 0;
     long long sampleIndex = 0;

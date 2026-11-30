@@ -169,7 +169,7 @@ LimitProcessor::LimitProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), LimitDsp::latestDspRevision)
 {
 }
 
@@ -223,6 +223,8 @@ LimitDsp::Targets LimitProcessor::readTargets() const
     for (int i = 0; i < LimitDsp::maxBands; ++i)
         targets.bandReleaseMs[(size_t) i] = (double) read (releaseIds[i]);
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

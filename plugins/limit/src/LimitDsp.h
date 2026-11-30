@@ -59,7 +59,13 @@ public:
         bool crossoverLr48 = false;
         std::array<double, maxBands - 1> crossoverHz { 150.0, 2500.0, 8000.0 };
         std::array<double, maxBands> bandReleaseMs { 120.0, 80.0, 50.0, 40.0 };
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-LIMIT-1, 4 and 7.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     // The clip curve, in the limiter's scale: linear to 6 dB under the ceiling, then a knee that
     // meets the ceiling flat (docs/research/limit-clip-model.py).
@@ -168,10 +174,17 @@ private:
     std::uint32_t noiseState = 0x2545f491u;
     std::array<std::array<double, 2>, 2> ditherError {};
 
-    // History.
+    // History. P6-LIMIT-3: a column keeps its linear extremes and converts them to dB once, which
+    // gives the same values, since the conversions never fall as the level rises.
     std::atomic<int> historyColumns { 340 };
     int columnFill = 0;
-    float columnInput = -200.0f, columnOutput = -200.0f, columnReduction = 0.0f, columnClip = 0.0f;
+    double columnInput = 0.0, columnOutput = 0.0, columnClipRatio = 0.0;
+    float columnGain = 1.0f;
+
+    // P6-LIMIT-7 (revision 1): the ceiling's gain for each input sample, read back at the latency
+    // for the output it belongs to. Sized and wrapped as the removed lines.
+    std::vector<double> ceilingLine;
+    int ceilingPosition = 0;
     std::vector<HistoryColumn> history = std::vector<HistoryColumn> ((size_t) historyCapacity);
     std::atomic<int> historyWrite { 0 }, historyRead { 0 };
 
