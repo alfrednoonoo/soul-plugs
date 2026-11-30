@@ -283,7 +283,7 @@ Releases (user, 30 November 2026): **v1.7.5** for steps 1 to 3 (no sound changes
 
 ## 4. Decisions for the user
 
-1. **Approve P6-CORE-1** (the DSP revision) as the mechanism for every *changes* item, in place of hidden parameters such as Delay's `satCurve`. **Approved** (user, 30 November 2026), as proposed: one hidden revision per plugin, nothing on screen, no upgrade command; an old project gets the new sound by inserting a fresh instance.
+1. **Approve P6-CORE-1** (the DSP revision) as the mechanism for every *changes* item, in place of hidden parameters such as Delay's `satCurve`. **Approved** (user, 30 November 2026), as proposed: one hidden revision per plugin, nothing on screen, no upgrade command; an old project gets the new sound by inserting a fresh instance. The manual and the website explain this from v1.7.5 on (user, 30 November 2026; a standing decision in `docs/PROGRESS.md`).
 2. **Approve the order of section 2**, and what the first release carries. **Approved** (user, 30 November 2026): the order as written; steps 1 to 3 ship as v1.7.5, not v1.8.0.
 3. **For each plugin**, approve, drop or defer its items; the *param* and *layout* ones each get a design note (and a mockup where the layout changes) before any code, as in Phase 4. **Decided** (user, 30 November 2026), by one rule:
    - **Approved:** every item whose Approval column is empty, whether bit-exact or *changes* (a *changes* item reaches new instances only, through P6-CORE-1), and the verification items. FIR-3 waits for decision 5; CORE-11 and EXCITER-3 follow decision 4.
