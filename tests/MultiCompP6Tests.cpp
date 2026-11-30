@@ -357,6 +357,54 @@ TEST_CASE ("MultiComp P6-MULTICOMP-5: switching between mono and stereo mid-stre
     REQUIRE (a.right == b.right);
 }
 
+TEST_CASE ("MultiComp P6-MULTICOMP-5: stereo, a reset, then mono renders exactly as v1.7.4", "[multicomp][p6]")
+{
+    // After a reset the mono path comes back for the LR and Dynamic crossovers (every state is
+    // cleared); not for Linear, whose convolver a reset doesn't clear.
+    const auto crossover = GENERATE (0, 1, 2, 3);
+    const auto variant = GENERATE (0, 8);
+
+    LegacyMultiCompV174Dsp::Targets old;
+    MultiCompDsp::Targets now;
+    configure (old, crossover, variant);
+    configure (now, crossover, variant);
+
+    LegacyMultiCompV174Dsp legacy;
+    MultiCompDsp current;
+    prepare (legacy, old);
+    prepare (current, now);
+
+    auto a = programme (24000, 91);
+    auto b = a;
+    auto keyA = programme (24000, 92);
+    auto keyB = keyA;
+
+    const auto half = a.size() / 2;
+
+    Stereo firstA (half), firstB (half), keyFirst (half);
+    std::copy_n (a.left.begin(), half, firstA.left.begin());
+    std::copy_n (a.right.begin(), half, firstA.right.begin());
+    firstB = firstA;
+    std::copy_n (keyA.left.begin(), half, keyFirst.left.begin());
+    std::copy_n (keyA.right.begin(), half, keyFirst.right.begin());
+    auto keyFirstB = keyFirst;
+
+    const auto alwaysStereo = [] (double) { return false; };
+    renderBuses (legacy, old, firstA, keyFirst, +alwaysStereo, false);
+    renderBuses (current, now, firstB, keyFirstB, +alwaysStereo, false);
+    REQUIRE (firstA.left == firstB.left);
+
+    legacy.reset();
+    current.reset();
+
+    const auto alwaysMono = [] (double) { return true; };
+    renderBuses (legacy, old, a, keyA, +alwaysMono, false);
+    renderBuses (current, now, b, keyB, +alwaysMono, false);
+
+    INFO ("crossover " << crossover << ", variant " << variant);
+    REQUIRE (a.left == b.left);
+}
+
 // CPU before and after, in the same run: v1.7.4's engine against today's, 4 bands at the
 // defaults and with Threshold -20 dB (the item's row), on the same noise as the suite's reference.
 TEST_CASE ("multicomp p6 cpu measurement", "[.measure]")

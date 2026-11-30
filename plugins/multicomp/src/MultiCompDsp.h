@@ -238,6 +238,12 @@ private:
     // P6-MULTICOMP-5: the last chunk ran the right channel's crossover and shelves as a copy.
     bool monoActive = false;
 
+    // P6-MULTICOMP-5: the right channel's state is the left's (from a reset, while every chunk
+    // since took the mono path). After a stereo chunk it differs, and goes on feeding the left
+    // (the louder channel's level, the linked limiter) until it settles, which an IIR state never
+    // does to the bit; so the mono path waits for the next reset.
+    bool rightInSync = true;
+
     std::vector<double> gainsLR, gainsMS; // (band * 2 + channel) * maxChunk
     std::array<fancy::dsp::ShelfCascade<multicomp::maxBands>, 2> cascadeLR, cascadeMS;
     std::vector<double> dynamicOut[2];

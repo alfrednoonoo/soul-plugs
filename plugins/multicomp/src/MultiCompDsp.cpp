@@ -160,6 +160,7 @@ void MultiCompDsp::prepare (double newSampleRate)
     designNeeded.store (true);
 
     resetCore();
+    rightInSync = true; // P6-MULTICOMP-5: the linear crossover was cleared too
 }
 
 void MultiCompDsp::resetCore() noexcept
@@ -204,6 +205,10 @@ void MultiCompDsp::resetCore() noexcept
             cascade.reset();
 
     shelfCount = -1;
+
+    // P6-MULTICOMP-5: every per-channel state is now zero in both channels, apart from the linear
+    // crossover's, which only prepare and applyConfig clear.
+    rightInSync = rightInSync || activeConfig.crossover != CrossoverType::linear;
 }
 
 void MultiCompDsp::reset()
@@ -346,6 +351,9 @@ void MultiCompDsp::applyConfig (const Config& config) noexcept
         linearCrossover.setBandCount (config.bands);
         designNeeded.store (true);
     }
+
+    // P6-MULTICOMP-5: resetCore cleared the rest, and setBandCount the linear crossover in use.
+    rightInSync = true;
 }
 
 void MultiCompDsp::snapToTargets (const Targets& targets) noexcept
@@ -588,9 +596,10 @@ void MultiCompDsp::updateDetectorEq (int b, bool force) noexcept
 }
 
 // P6-MULTICOMP-5: a mono bus is copied to both channels, and only the left is written back. With
-// every band Stereo or Mid the right then holds the left's numbers throughout (a Mid band's side
-// is 0.5 (x - x) = 0), so its costly work can be skipped and the left's output is unchanged to the
-// bit. A Left, Right or Side band makes the channels differ (and the linked limiter hears both).
+// every band Stereo or Mid, and the right's state equal to the left's (rightInSync), the right
+// then holds the left's numbers throughout (a Mid band's side is 0.5 (x - x) = 0), so its costly
+// work can be skipped and the left's output is unchanged to the bit. A Left, Right or Side band
+// makes the channels differ (and the linked limiter hears both).
 bool MultiCompDsp::monoSafe (int numMain) const noexcept
 {
     if (numMain != 1)
@@ -1096,7 +1105,7 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     // P6-MULTICOMP-5: a mono bus runs the crossovers, the right detector EQ, the L/R shelves and the
     // mix on the left only. Back in stereo, their right channels take the left's state first: the
     // state they would have had with the copy, so a switch mid-stream renders as before too.
-    const auto mono = monoSafe (numMain);
+    const auto mono = rightInSync && monoSafe (numMain);
 
     if (! mono && monoActive)
     {
@@ -1106,6 +1115,9 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     }
 
     monoActive = mono;
+
+    if (! mono)
+        rightInSync = false;
 
     // P6-COMP-2 (MultiComp's share): positions wrap by comparison, not %.
     auto writePosition = bypassPosition;
