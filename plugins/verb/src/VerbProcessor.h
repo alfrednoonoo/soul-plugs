@@ -116,6 +116,10 @@ private:
     juce::File settingsFile() const;
     void saveSettings();
 
+    // P6-VERB-6: the one background thread for all of this instance's convolvers. Before dsp,
+    // so it outlives every convolver dsp holds.
+    verb::ConvolverWorker convolverWorker;
+
     VerbDsp dsp;
     verb::IrResolver resolver;
 

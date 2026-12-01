@@ -6,10 +6,43 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace verb
 {
+
+class Convolver;
+
+// Phase 6 (P6-VERB-6): one background thread for every convolver of a Verb instance (the one
+// playing, the one fading out, Modulate's two tails), where each convolver used to start its
+// own. It runs the waiting block due soonest first: the smallest, since a stage's block is due
+// one block's length after it's posted. Convolvers join and leave off the audio thread; leaving
+// waits for a block of the convolver's that's being run. The output never depends on which
+// thread runs a block (P6-VERB-3), so this changes no sound.
+class ConvolverWorker final : private juce::Thread
+{
+public:
+    ConvolverWorker();
+    ~ConvolverWorker() override;
+
+    void add (Convolver& convolver);
+    void remove (Convolver& convolver);
+
+    // Audio thread: a block is waiting.
+    void wake() noexcept;
+
+    // For tests.
+    int getConvolverCount();
+
+private:
+    void run() override;
+
+    std::mutex mutex; // never taken on the audio thread
+    std::vector<Convolver*> convolvers;
+    std::atomic<std::uint32_t> wakeCount { 0 };
+    std::atomic<bool> stopping { false };
+};
 
 // Non-uniform partitioned stereo convolver (§5.3). The constructor allocates and does the
 // partition FFTs, so build it on a worker thread. process() and reset() never allocate.
@@ -24,12 +57,15 @@ public:
     static constexpr int lowCpuLatency = 4096;
 
     // irRight may equal irLeft. maxBlock caps the largest partition, at 8192 or 32768.
-    Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock);
+    // P6-VERB-6: with a shared worker, its background blocks run there (it must outlive the
+    // convolver); without one, the convolver starts a worker of its own.
+    Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock,
+               ConvolverWorker* sharedWorker = nullptr);
 
     // True stereo: crossToLeft is right in to left out (RL), crossToRight left in to right out
     // (LR). Both null gives the convolver above, to the bit.
     Convolver (const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight,
-               int irLength, Mode mode, int maxBlock);
+               int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker = nullptr);
 
     bool isTrueStereo() const noexcept { return trueStereo; }
 
@@ -107,16 +143,6 @@ private:
         std::atomic<int> state { jobIdle };
     };
 
-    class Worker final : public juce::Thread
-    {
-    public:
-        explicit Worker (Convolver& owner) : Thread ("Fancy Verb convolver"), convolver (owner) {}
-        void run() override;
-
-    private:
-        Convolver& convolver;
-    };
-
     void processOwn (const float* inLeft, const float* inRight,
                      float* outLeft, float* outRight, int numSamples, bool offline) noexcept;
     void mixTails (const float* inLeft, const float* inRight,
@@ -128,6 +154,12 @@ private:
     void finishBlock (Stage& stage, bool offline) noexcept;
     bool collect (Stage& stage, bool offline) noexcept;
     bool runNextJob() noexcept;
+
+    // P6-VERB-6: the size of the smallest background block waiting to be run, the one due
+    // soonest; 0 when none is waiting.
+    int nextJobSize() const noexcept;
+
+    friend class ConvolverWorker;
 
     Mode convolverMode;
     bool trueStereo = false;
@@ -146,11 +178,12 @@ private:
     std::vector<std::unique_ptr<Stage>> stages; // smallest block first
     int chunkFill = 0;
 
-    std::atomic<std::uint32_t> wakeCount { 0 };
-    std::atomic<bool> stopping { false };
     std::atomic<int> lateBlocks { 0 };
     std::atomic<int> takenOverJobs { 0 };
-    std::unique_ptr<Worker> worker;
+
+    // P6-VERB-6: the worker that runs the background blocks: shared, or this convolver's own.
+    std::unique_ptr<ConvolverWorker> ownWorker;
+    ConvolverWorker* worker = nullptr;
 
     // Modulate (Phase 3 Q2.8).
     static constexpr int scratchSize = 2048;

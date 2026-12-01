@@ -189,13 +189,14 @@ void Convolver::Stage::transform() noexcept
     std::memcpy (result.data(), time.data() + size, copyBytes);
 }
 
-Convolver::Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock)
-    : Convolver (irLeft, irRight, nullptr, nullptr, irLength, mode, maxBlock)
+Convolver::Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock,
+                      ConvolverWorker* sharedWorker)
+    : Convolver (irLeft, irRight, nullptr, nullptr, irLength, mode, maxBlock, sharedWorker)
 {
 }
 
 Convolver::Convolver (const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight,
-                      int irLength, Mode mode, int maxBlock)
+                      int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker)
     : convolverMode (mode),
       trueStereo (crossToLeft != nullptr && crossToRight != nullptr)
 {
@@ -268,21 +269,23 @@ Convolver::Convolver (const float* irLeft, const float* irRight, const float* cr
 
     if (std::any_of (stages.begin(), stages.end(), [] (const auto& stage) { return stage->background; }))
     {
-        worker = std::make_unique<Worker> (*this);
-        worker->startThread (juce::Thread::Priority::highest);
+        // P6-VERB-6: the instance's worker, or one of its own.
+        if (sharedWorker == nullptr)
+        {
+            ownWorker = std::make_unique<ConvolverWorker>();
+            sharedWorker = ownWorker.get();
+        }
+
+        worker = sharedWorker;
+        worker->add (*this);
     }
 }
 
 Convolver::~Convolver()
 {
+    // Waits for a block of this convolver's that the worker is running.
     if (worker != nullptr)
-    {
-        worker->signalThreadShouldExit();
-        stopping.store (true, std::memory_order_release);
-        wakeCount.fetch_add (1, std::memory_order_release);
-        wakeCount.notify_one();
-        worker->stopThread (5000);
-    }
+        worker->remove (*this);
 }
 
 void Convolver::attachTails (std::unique_ptr<Convolver> tailA, std::unique_ptr<Convolver> tailB,
@@ -474,8 +477,7 @@ void Convolver::finishBlock (Stage& stage, bool offline) noexcept
 
     stage.jobInput.swap (stage.input);
     stage.state.store (jobPosted, std::memory_order_release);
-    wakeCount.fetch_add (1, std::memory_order_release);
-    wakeCount.notify_one();
+    worker->wake();
 }
 
 void Convolver::process (const float* inLeft, const float* inRight,
@@ -541,18 +543,95 @@ bool Convolver::runNextJob() noexcept
     return false;
 }
 
-void Convolver::Worker::run()
+int Convolver::nextJobSize() const noexcept
+{
+    for (const auto& stage : stages) // smallest block first
+        if (stage->background && stage->state.load (std::memory_order_acquire) == jobPosted)
+            return stage->size;
+
+    return 0;
+}
+
+// ConvolverWorker (P6-VERB-6) --------------------------------------------------------------
+
+ConvolverWorker::ConvolverWorker()
+    : Thread ("Soul Verb convolver")
+{
+    convolvers.reserve (8);
+    startThread (juce::Thread::Priority::highest);
+}
+
+ConvolverWorker::~ConvolverWorker()
+{
+    signalThreadShouldExit();
+    stopping.store (true, std::memory_order_release);
+    wakeCount.fetch_add (1, std::memory_order_release);
+    wakeCount.notify_one();
+    stopThread (5000);
+}
+
+void ConvolverWorker::add (Convolver& convolver)
+{
+    const std::lock_guard<std::mutex> lock (mutex);
+    convolvers.push_back (&convolver);
+}
+
+void ConvolverWorker::remove (Convolver& convolver)
+{
+    const std::lock_guard<std::mutex> lock (mutex);
+    convolvers.erase (std::remove (convolvers.begin(), convolvers.end(), &convolver), convolvers.end());
+}
+
+int ConvolverWorker::getConvolverCount()
+{
+    const std::lock_guard<std::mutex> lock (mutex);
+    return (int) convolvers.size();
+}
+
+void ConvolverWorker::wake() noexcept
+{
+    wakeCount.fetch_add (1, std::memory_order_release);
+    wakeCount.notify_one();
+}
+
+void ConvolverWorker::run()
 {
     // P6-VERB-3: denormals flushed, as on the audio thread, so a job gives the same result
     // whichever thread runs it, and a tail fading into the denormal range costs nothing extra.
     const juce::ScopedNoDenormals noDenormals;
 
-    while (! convolver.stopping.load (std::memory_order_acquire))
+    while (! stopping.load (std::memory_order_acquire))
     {
-        const auto seen = convolver.wakeCount.load (std::memory_order_acquire);
+        const auto seen = wakeCount.load (std::memory_order_acquire);
+        auto found = false;
 
-        if (! convolver.runNextJob())
-            convolver.wakeCount.wait (seen, std::memory_order_acquire);
+        {
+            // Held while the block runs, so a convolver can't leave (and be freed) under it.
+            const std::lock_guard<std::mutex> lock (mutex);
+            Convolver* soonest = nullptr;
+            auto soonestSize = 0;
+
+            for (auto* convolver : convolvers)
+            {
+                const auto size = convolver->nextJobSize();
+
+                if (size > 0 && (soonest == nullptr || size < soonestSize))
+                {
+                    soonest = convolver;
+                    soonestSize = size;
+                }
+            }
+
+            // If the audio thread has taken the block over meanwhile, look again.
+            if (soonest != nullptr)
+            {
+                found = true;
+                soonest->runNextJob();
+            }
+        }
+
+        if (! found)
+            wakeCount.wait (seen, std::memory_order_acquire);
     }
 }
 

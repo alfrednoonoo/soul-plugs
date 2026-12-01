@@ -379,14 +379,15 @@ void VerbProcessor::buildNow()
     auto built = verb::buildIr (chain, buildRate.load());
 
     // A true-stereo IR (Phase 3 Q2.8) has the cross paths as channels 2 (RL) and 3 (LR).
-    const auto makeConvolver = [mode, maxBlock] (const juce::AudioBuffer<float>& audio)
+    const auto makeConvolver = [this, mode, maxBlock] (const juce::AudioBuffer<float>& audio)
     {
         const auto trueStereo = audio.getNumChannels() >= 4;
 
+        // P6-VERB-6: every convolver of the instance on its one worker.
         return std::make_unique<Convolver> (audio.getReadPointer (0), audio.getReadPointer (1),
                                             trueStereo ? audio.getReadPointer (2) : nullptr,
                                             trueStereo ? audio.getReadPointer (3) : nullptr,
-                                            audio.getNumSamples(), mode, maxBlock);
+                                            audio.getNumSamples(), mode, maxBlock, &convolverWorker);
     };
 
     auto convolver = makeConvolver (built.audio);

@@ -1178,6 +1178,119 @@ TEST_CASE ("the editor opens with a full chain and an empty one", "[verb][ui]")
     processor.editorBeingDeleted (editor.get());
 }
 
+// Phase 6 (P6-VERB-6): one worker for every convolver of an instance -------------------------
+
+namespace
+{
+// A convolver playing a 3 s IR, with Modulate's two tails when asked, on a shared worker or on
+// workers of its own.
+std::unique_ptr<Convolver> p6Convolver (Convolver::Mode mode, bool modulated, verb::ConvolverWorker* shared)
+{
+    const auto early = noise (24000, 31, 8000.0), tailA = noise (144000, 32, 40000.0), tailB = noise (144000, 33, 40000.0);
+    auto convolver = std::make_unique<Convolver> (early.data(), early.data(), (int) early.size(), mode, 32768, shared);
+
+    if (modulated)
+        convolver->attachTails (std::make_unique<Convolver> (tailA.data(), tailA.data(), (int) tailA.size(), mode, 32768, shared),
+                                std::make_unique<Convolver> (tailB.data(), tailB.data(), (int) tailB.size(), mode, 32768, shared),
+                                48000.0, 7, 0.4, 0.6, 1.0);
+
+    return convolver;
+}
+} // namespace
+
+TEST_CASE ("Verb P6-VERB-6: convolvers sharing one worker render as with workers of their own, to the bit", "[verb][p6]")
+{
+    const auto mode = GENERATE (Convolver::Mode::zeroLatency, Convolver::Mode::lowCpu);
+    const auto modulated = GENERATE (false, true);
+    INFO ("low CPU " << (mode == Convolver::Mode::lowCpu) << ", modulated " << modulated);
+
+    const auto length = 120000;
+    const auto inLeft = noise (length, 34), inRight = noise (length, 35);
+
+    const auto render = [&] (verb::ConvolverWorker* shared)
+    {
+        auto convolver = p6Convolver (mode, modulated, shared);
+        std::vector<float> left ((size_t) length, 0.0f), right ((size_t) length, 0.0f);
+        std::mt19937 random (3);
+        std::uniform_int_distribution<int> sizes (1, 1500);
+
+        for (int start = 0; start < length;)
+        {
+            const auto count = std::min (sizes (random), length - start);
+            convolver->process (inLeft.data() + start, inRight.data() + start, left.data() + start, right.data() + start, count, true);
+            start += count;
+        }
+
+        left.insert (left.end(), right.begin(), right.end());
+        return left;
+    };
+
+    verb::ConvolverWorker worker;
+    const auto own = render (nullptr);
+    const auto shared = render (&worker);
+
+    REQUIRE (shared == own);
+
+    // Every convolver joined the one worker, and left it when freed.
+    CHECK (worker.getConvolverCount() == 0);
+    {
+        const auto convolver = p6Convolver (mode, modulated, &worker);
+        CHECK (worker.getConvolverCount() == (modulated ? 3 : 1));
+    }
+    CHECK (worker.getConvolverCount() == 0);
+}
+
+// The late-block and take-over counters at 64-sample blocks, paced at real time, Modulate on
+// (three convolvers): workers of their own against the one shared worker.
+TEST_CASE ("verb p6 worker measurement", "[.measure]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    const auto measure = [] (bool shared, const char* name)
+    {
+        const bench::platform::ScopedAudioPriority priority (true);
+
+        verb::ConvolverWorker worker;
+        auto convolver = p6Convolver (Convolver::Mode::zeroLatency, true, shared ? &worker : nullptr);
+
+        constexpr int block = 64, blocks = 15000; // 20 s
+        const auto input = noise (block, 36);
+        std::vector<float> outLeft (block), outRight (block);
+
+        using Clock = std::chrono::steady_clock;
+        const auto blockTime = std::chrono::duration_cast<Clock::duration> (std::chrono::duration<double> (block / rate));
+
+        const auto cpuBefore = processCpuSeconds();
+        const auto start = Clock::now();
+        auto deadline = start;
+        auto active = 0.0, worst = 0.0;
+
+        for (int b = 0; b < blocks; ++b)
+        {
+            const auto blockStart = Clock::now();
+            convolver->process (input.data(), input.data(), outLeft.data(), outRight.data(), block, false);
+            const auto used = std::chrono::duration<double> (Clock::now() - blockStart).count();
+            active += used;
+            worst = std::max (worst, used);
+
+            deadline += blockTime;
+
+            while (Clock::now() < deadline)
+                fancy::dsp::cpuPause();
+        }
+
+        const auto wall = std::chrono::duration<double> (Clock::now() - start).count();
+        const auto cpu = processCpuSeconds() - cpuBefore;
+
+        std::printf ("verb p6 worker (Modulate, 3 s IR, 64-sample blocks, zero latency), %s: audio thread %.2f %%, worst block %.0f us of 1333 us, %d jobs taken over, late blocks %d, process CPU %.2f s in %.2f s\n",
+                     name, 100.0 * active / wall, worst * 1.0e6, convolver->getTakenOverJobs(), convolver->getLateBlocks(), cpu, wall);
+    };
+
+    measure (false, "a worker per convolver (v1.7.4)");
+    measure (true, "one shared worker");
+    SUCCEED();
+}
+
 // Measurements ------------------------------------------------------------------------------
 
 TEST_CASE ("verb measurements", "[.measure]")
