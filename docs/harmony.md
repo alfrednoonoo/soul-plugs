@@ -183,3 +183,13 @@ First build, 28 November 2026 (not yet green in CI, not yet checked in REAPER). 
 - **The per-sample path** (28 and 29 November 2026): each shifter keeps its next grain's placement until the run, phi, the run's marks or end, the frames, Formant or Keep formants change, instead of working it out (two exp2, divisions) every sample while it waits; the marks' search windows are worked out once their pitch is known; the voicing scan, the hop clock and the output's frame lookup divide less. All exact: the output is unchanged. Run 46204115341 (`60e5584`), decision 3A met: defaults 1.59 x Comp on Windows and 1.59 x on the Mac; High + Snap 2.15 x and 2.30 x; Low range + High + Snap 2.95 x and 3.35 x. The detector alone (Normal) is 0.63 x and 0.69 x of that. The measurement's HarmonyProcessors and HarmonyDsps are on the heap: seven on the stack overflowed the Windows test thread's 1 MB.
 
 Tests 1 to 8 are in `tests/HarmonyTests.cpp`; test 9 runs from the shared tests (state, automation, bypass, offline render, pop-ups, presets, Listen, host harness with Lead voice range's latency change). Still to do after the first green run: the screenshot against mockup 78, the manual and REAPER checklist, the CPU measurement (decision 3A) and the REAPER check.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/harmony.md`.
+
+- **Same sound everywhere (every project):** P6-HARMONY-2's grain reads (one range check per grain sample, not two), P6-HARMONY-5 (MIDI in an empty block or past a block's end is applied, not lost), P6-HARMONY-6 (the tail is reported).
+- **DSP revision 1, new instances only** (`HarmonyDsp::latestDspRevision`). For the v1.7.5 manual, the fix only new instances get:
+  - P6-HARMONY-4: changing Lead voice range, Quality or Input while bypassed no longer dips the bypassed sound.
+- **Not yet:** P6-HARMONY-2's H1 and H4 (later), P6-HARMONY-1 and 3 (step 5), P6-HARMONY-7 to 9 (step 6).
+- **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/HarmonyP6Tests.cpp`.

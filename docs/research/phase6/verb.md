@@ -106,25 +106,47 @@ Live behaviour on IR changes: none of these vendors documents how a swap sounds.
 
 **P6-VERB-1. Convolver FFT on `fancy::dsp::ComplexFft`.** Kind: performance. Priority: high. Effort: M. Changes output on Windows (rounding); Mac bit-exact (`ComplexFft` is JUCE's vDSP there). Old path kept for projects saved before it (`stateVersion`). No approval needed. Expected gain: 30-45 % of Verb's Windows CPU (estimate; the worker's FFT share). Fold JUCE's 1/size inverse scale into the IR spectra. Test: the existing convolver-against-direct-convolution test at block sizes 1 to 8192 in both modes and true stereo; legacy test renders old projects bit-identical through the old engine; §0.4 CPU ratio before and after.
 
+*Step 4*, with CORE-3.
+
 **P6-VERB-2. Keep the tail on an IR swap (ring-out).** Kind: quality. Priority: high. Effort: M. Changes output only while an IR is swapped during playback; module settings aren't automatable and an offline render waits for the build before it starts (`VerbProcessor.cpp:514-516`), so saved renders don't contain a swap; still keep the old crossfade behind `stateVersion` to be safe. No approval needed. Gain: no reverb drop and no +3 dB bump on edits; costs a second convolution for up to the cap. Test: a sustained note into a 3 s hall, change LP/HP at 1 s: the 200 ms RMS after the swap stays within 1 dB of a render that had the new IR all along (a new IR) or of the old one (same IR rebuilt); a third swap during ring-out shows no step above -60 dB.
+
+*Step 5* (it changes the sound during swaps).
 
 **P6-VERB-3. FTZ/DAZ on the convolver worker.** Kind: correctness. Priority: high. Effort: S (one `juce::ScopedNoDenormals` at the top of `Worker::run`). Changes output only where values reach the denormal range; makes offline renders independent of which thread ran a job. No approval. Test: feed 1e-36-level input for 10 s and check worker time stays flat; render twice with forced take-overs and compare bit for bit.
 
+*As built* (1 December 2026, every project): `juce::ScopedNoDenormals` at the top of the convolver's `Worker::run`, so a job gives the same result whichever thread runs it. Values in the denormal range become 0, as they already did when the audio thread took a job over. Test: the existing Verb legacy renders, identical.
+
 **P6-VERB-4. Infinite tail while frozen.** Kind: correctness. Priority: medium. Effort: S. Bit-exact (no audio change). No approval. Test: `getTailLengthSeconds()` returns infinity with Freeze on, the IR tail otherwise; host harness: frozen pad keeps sounding after input stops with silence suspension on.
+
+*Waiting for a decision*: as P6-DELAY-10, an infinite tail on AU (`docs/research/phase6/delay.md`).
 
 **P6-VERB-5. Freeze capture without allocation and with half the FFTs.** Kind: correctness and performance. Priority: medium. Effort: S. Pack L + iR into one `ComplexFft` per frame (8 transforms instead of 16), no JUCE real-only call on the audio thread. Changes output on Windows (Freeze is automatable, so keep the old capture for old projects). No approval. Test: an allocation-trap run at 384 kHz with Freeze toggled; capture spectrum within 0.01 dB of the old; worst block time at Freeze-on halves.
 
+*Step 5* (it changes the sound).
+
 **P6-VERB-6. Real-time worker on macOS and one worker per instance.** Kind: performance and robustness. Priority: medium. Effort: M. Join the host's audio workgroup (`juce::AudioWorkgroup`, `audioWorkgroupContextChanged`) with a real-time thread, and serve every convolver of the instance (active, outgoing, Modulate's tails) from one deadline-ordered worker. Bit-exact (offline renders already wait). No approval. Test: the CPU test's late-block and take-over counters at 64-sample blocks on the Mac runner; thread count stays 1 per instance.
+
+*Left for a later session* (threading; its own push).
 
 **P6-VERB-7. Modulate's LFO at control rate.** Kind: performance. Priority: medium. Effort: S. Compute the two crossfade gains per channel every 16 samples on the absolute sample grid and interpolate linearly (as Room does). Changes output (old path kept). No approval. Gain: 6 transcendental calls per sample removed. Test: the existing Modulate tests (sidebands under -60 dB beyond ±2 Hz, repeatability); Depth 0 unchanged.
 
+*Step 5* (it changes the sound).
+
 **P6-VERB-8. Bit-exact tidy-ups.** Kind: performance. Priority: low. Effort: S. `(n - k) % n` per bin (`Convolver.cpp:90,136`), shared stage input (`Convolver.cpp:500-517`), mask-indexed rings (`VerbDsp.cpp:261-298`), ring accumulator in `SpectralFreeze` (`VerbW3.cpp:217-221`). Bit-exact. No approval. Test: the legacy convolver test and every Verb legacy render bit-identical; §0.4 CPU.
+
+*As built* (1 December 2026, every project), in part: the spectrum split's `(n - k) % n` is `k == 0 ? 0 : n - k`; the dry, key and pre-delay rings wrap with one comparison (`wrapUp`, `wrapDown`). Left for later: the shared stage input and Freeze's ring accumulator. Test: every Verb legacy render, identical.
 
 **P6-VERB-9. Larger last partition at high rates.** Kind: performance. Priority: low. Effort: M. Above 96 kHz (or when a stage would hold more than about 64 partitions), add a 131072 or 262144 level starting at 2N. Changes output (old path kept). No approval. Gain: 4-8 x less FDL work for long IRs at 192-384 kHz. Test: direct-convolution accuracy test with a 20 s IR at 384 kHz; latency still 0/4096.
 
+*Step 5* (it changes rounding).
+
 **P6-VERB-10. Block-form direct FIR.** Kind: performance. Priority: low. Effort: M. Changes output. Gain: about half of the 128-tap head's cost; small in absolute terms. Test: accuracy test; CPU.
 
+*Step 5* (it changes rounding).
+
 **P6-VERB-11. Source position in the IR (Altiverb's positioner, simplified).** Kind: feature. Priority: low. Effort: L. Needs approval (parameter, layout). A generator option (Early pattern from a chosen source position in the image-source box) rather than a live control. Test: first-reflection times match the image-source model per position.
+
+*Deferred to step 6* (parameter and layout).
 
 Not proposed: the partitioning itself (already the best-known scheme), the stereo packing, spectral Freeze and the granular shimmer, which match or beat the usual methods.
 

@@ -199,3 +199,16 @@ One push, items 40 to 43 (44 dropped); tests `tests/ExciterW2bTests.cpp` against
 - **Test 2 changed (user, 24 November 2026):** it measures 400 Hz to 1 kHz, not 400 Hz to 3 kHz. The plugin's top band adds the input's own highs as well as harmonics, and its 24 dB/oct skirt already adds -0.7 dB between 400 Hz and 3 kHz with Band 2 off, so the rise there is only 13.6 dB; to 1 kHz it's 43.0 dB (test: over 30). The top band's own added part is bit-identical with Band 2 on and off, at Off and 4x, through a test-only tap (`ExciterDsp::setTopBandTap`).
 - **The editor:** the drawer's title gives way to a **Main | Harmonics** switch (`fancy::ui::ViewTabs`, as Sature's), placed from mockup 62's source. Main is today's drawer unchanged: with item 44 dropped there's no Oversampling filter row, so Ceiling and Auto gain keep today's places rather than moving down a row. The Harmonics page has BAND 2 (Freq 2, Harmonics 2) and SHAPE (Punch, High cut, Width) with the mockup's captions. Window unchanged. Screenshot: `exciter-harmonics`, rendered as a view in `tools/screens`.
 - **Analysis:** the THD read-out and Auto gain run the private copy with every new setting too, and re-run when any of them changes.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/exciter.md`.
+
+- **Same sound everywhere (every project):** P6-EXCITER-2 (a mono bus runs one channel), P6-EXCITER-4 (`shape (bias)` once per input sample, no `%`, no filter copies while settled, Punch's clamped ends without `log10`).
+- **DSP revision 1, new instances only** (`ExciterDsp::latestDspRevision`). For the v1.7.5 manual, the fixes only new instances get:
+  - P6-EXCITER-1: with Harmonics at 0 and Band 2 off, the top band rests, so Exciter at its defaults costs almost nothing; it starts again from rest under Harmonics' fade-in.
+  - P6-CORE-6: the output ceiling holds the true peak as Soul Limit does (Limit's 32-tap 8x guard, 0.05 dB margin, a final clip); its latency is shorter (64 samples at 48 kHz, not 104).
+- **Not in step 3:** P6-EXCITER-3 (with CORE-11), P6-EXCITER-5 (step 5), P6-EXCITER-6 (step 6).
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter or layout change; the ceiling's latency at revision 1 is the guard's.
+- **Tests:** `tests/ExciterP6Tests.cpp` against `tests/LegacyExciterV174Dsp.*`; `tests/CoreCeilingTests.cpp`.
+- **CPU** (`exciter p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), 4x), Windows / Mac: defaults (Harmonics 0) 1.643 % to 0.080 % (−95 %) at revision 1, +0 % at revision 0 / 1.369 % to 0.053 % (−96 %), −11 % at revision 0; Harmonics 50 % +1 % (within run-to-run spread) / −4 %; Harmonics 50 % on a mono bus 1.713 % to 1.531 % (−11 %) / 1.648 % to 1.134 % (−31 %).

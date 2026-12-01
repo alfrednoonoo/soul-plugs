@@ -119,3 +119,14 @@ First push on 22 November 2026: `fancy::ui::colours::accentPink`, `plugins/choru
 - The LFOs are worked out every 8 samples and followed in straight lines between, on the DSP's own clock (so any block size gives the same output); each segment starts where the last ended. Pan laws, Age's values, Flange's delay map and the filter coefficients are worked out only when what they depend on moves, and Age uses Fancy Delay's fast tanh.
 - CPU (§0.4, median of five, ratio to Fancy Comp), by run: 45040470828 2.35 x at the defaults and 3.70 x at 6 voices; 45045046397 (cached values) 1.73 x and 2.76 x; 45048863820 (a cast floor, no gain) 1.77 x and 2.86 x; **45052618864 (LFO segments) 1.15 x and 1.48 x**, both under target (1.5 x and 3 x). Every Chorus test and the offline render (bit-identical at random block sizes) passed in each.
 - REAPER check passed by the user on 22 November 2026.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/chorus.md`.
+
+- **Same sound everywhere (every project):** P6-CHORUS-1 (the tail is reported, so a host's render keeps the repeats), P6-CHORUS-2 (Ducking's threshold as a level test; no `pow` at no duck).
+- **DSP revision 1, new instances only** (`ChorusDsp::latestDspRevision`). For the v1.7.5 manual, the fix only new instances get:
+  - P6-CHORUS-3: Low cut, High cut and Keep bass mono cost nothing while off; switched on, they start from rest under their fade.
+- **Not in step 3:** P6-CHORUS-4 and 5 (step 5).
+- **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/ChorusP6Tests.cpp` against `tests/LegacyChorusV174Dsp.*`.
+- **CPU** (`chorus p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %), Windows / Mac: filters on −4 % / −4 %; filters off, revision 1, 0.730 % to 0.618 % (−15 %) / 0.625 % to 0.450 % (−28 %).

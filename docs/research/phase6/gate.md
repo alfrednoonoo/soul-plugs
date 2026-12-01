@@ -148,6 +148,8 @@ Who is most used: 2026 gate roundups put FabFilter Pro-G near the top, with soni
 
 **P6-GATE-12. The output ceiling at true-peak settings.** Kind: correctness. Priority: medium. Covered by P6-CORE-6 (one change in `OutputCeiling`).
 
+*As built* (1 December 2026, Gate's **revision 1**): with P6-CORE-6 (`docs/research/phase6/core.md`).
+
 *Not in Gate's step 3* (30 November 2026): it is P6-CORE-6, one change in `OutputCeiling` for five plugins, which changes their latency with the ceiling on; to be done once, for all of them.
 
 **P6-GATE-13. Small bit-exact clean-ups.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** No approval. The history column length hoisted per block, the open amount's `cos` once per block, Pre-open's `lround` cached while settled (§3 g, h, i). Test: legacy renders and the history unit test identical.

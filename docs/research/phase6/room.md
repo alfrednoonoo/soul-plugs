@@ -97,17 +97,31 @@ Who is most used: 2026 reverb roundups name Valhalla VintageVerb (LANDR's "best 
 
 **P6-ROOM-1. Sanitise non-finite input.** Kind: correctness. Priority: high. Effort: S. **Bit-exact** for finite input. Replace NaN and ±inf by 0 at `:753-758` (main) and on the sidechain read (`:1027`). Test: a block with a NaN, then audio: the output is finite and the reverb works; the legacy renders are identical.
 
+*As built* (1 December 2026, every project): the input's left and right, and Duck's key, read a NaN or infinity as 0; the dry path and the bypass mix use the cleaned input. Test: `tests/RoomP6Tests.cpp`: with a NaN and infinities on the input and the key, three settings sets (plain, Duck from the sidechain, Freeze with Low decay and Attack) render exactly as with zeros there, and finite.
+
 **P6-ROOM-2. Integer-cast floors.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. §3 a. Expected: an estimated 10-20 % of Room. Test: every legacy render (`LegacyRoomW2Dsp`, W3) and the offline random-block test bit-identical; CPU rows Eco, Normal, High.
+
+*As built* (1 December 2026, every project): every interpolated read's floor is the cast, one lower below zero (`floorToInt`), the same integer as `(int) std::floor` for any finite value in range. Test: five settings sets moving every 0.25 s (all three Qualities, Size, Pre-delay and Mod rate moving; Ducking and the gate; Duck from the sidechain and Listen; Freeze, Low decay and Attack; Shimmer, EQ and Auto gain) in random blocks against a frozen v1.7.4 copy (`tests/LegacyRoomV174Dsp.*`): identical. CPU (`room p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %), Eco, Normal, High: Windows −12 %, −9 %, −4 % (1.186 % to 1.040 % at Eco); the Mac runner −15 %, −5 %, −6 %.
 
 **P6-ROOM-3. Whole-sample reads when settled; reuse the knot's sine.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** §3 b, c. Expected: 40 loads and multiply-adds plus 1 `sin` per sample. Test: legacy renders identical.
 
+*As built* (1 December 2026, every project): a reflection or all-pass read whose fraction is exactly 0 (settled Size and Pre-delay) loads one sample; each knot's m0 is the last knot's m1 while Mod rate hasn't moved (the same expression; a Quality change or a new Mod rate works both out again). Test: as P6-ROOM-2.
+
 **P6-ROOM-4. Gate and Ducking without per-sample `log10`/`pow` while idle; per-block constants.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** §3 d, e, f, h. Test: legacy renders with Gate and Ducking on.
+
+*As built* (1 December 2026, every project), Ducking and the gate's constants: Ducking's `log10` only between its clamp's ends (-50 and -20 dBFS, with 1e-9 margins), no `pow` at no reduction; the gate's hold and close step once a block. Left for later: the gate's threshold test in the linear domain (it needs the bisection rule of P6-GATE-7). Test: as P6-ROOM-2.
 
 **P6-ROOM-5. Random (smoothed noise) modulation as a choice.** Kind: quality / feature. Priority: low. Effort: S. **Needs a parameter** (approval); default keeps today's sines. Lexicon-style random modulation spreads the tail's modes without a periodic pitch wobble (inferred from vendor descriptions; Costello's posts on modulated reverbs [10]). Reuse Soul Chorus's smooth random (hashed values, smoothstep), on the same 16-sample knots. Test: the metallic-ringing figure at Mod 50 % no worse than with sines; Freeze still within 0.2 dB over 60 s.
 
+*Deferred to step 6* (parameter).
+
 **P6-ROOM-6. Fade, not cut, a ringing network dropped by a third Quality change.** Kind: correctness. Priority: low. Effort: S. **Changes output** only in that case. Fade it over 20 ms (as `verb.md` P6-VERB-2 proposes for its convolvers). Test: three Quality clicks within 1 s: no step larger than 1.5 × the signal's own.
 
+*Step 5* (it changes the sound, rarely).
+
 **P6-ROOM-7. A "Distance" control (Pro-R 2).** Kind: feature. Priority: low. Effort: M. **Needs a parameter and layout** (approval). Distance moves the early/late balance, high-cuts the early reflections and adds pre-delay together, so one knob places the source. Model first; default keeps today's.
+
+*Deferred to step 6* (parameter and layout).
 
 ## 7. Sources
 

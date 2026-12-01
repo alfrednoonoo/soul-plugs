@@ -89,15 +89,27 @@ Who is most used: 2026 saturation roundups put Soundtoys Decapitator and FabFilt
 
 **P6-SATURE-1. Mono buses processed once.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. §3 a. Expected: about half of Sature on mono tracks (0.9 % saved at the defaults). Test: mono-bus render identical to today's left channel; CPU on a mono bus.
 
+*As built* (1 December 2026, every project): on a mono bus in Stereo the right channel isn't run (input loop, cuts, band split, shapers, both oversamplers' first stage, Spread, the DC filter); in Mid or Side it is, since the mid and side both read it. Test: `tests/SatureP6Tests.cpp` against a frozen v1.7.4 copy (`tests/LegacySatureV174Dsp.*`): four settings sets moving every 0.12 s (all six Types, every oversampling setting, linear and minimum phase, the outer bands, Spread, the cuts Pre and Post, Offset, Channels), mono and stereo, 44.1 and 96 kHz, random blocks, a NaN: identical. CPU (`sature p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), 4x) on a mono bus at the defaults: Windows 1.509 % to 1.090 % (−28 %), the Mac runner 2.090 % to 1.799 % (−14 %) (JUCE's oversampler still runs its later stages on two channels).
+
 **P6-SATURE-2. Settled fast paths: Spread's angle, the settings copy, the shaper per Type.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** §3 b, c, e. Expected: 5-10 % of the shaper plus 2 transcendental per sample with Spread on. Test: every legacy render (`LegacySatureW2Dsp`) identical, each Type, Spread on and off.
+
+*As built* (1 December 2026, every project): Spread's `cos` and `sin` are worked out only when its amount changes; when every setting smoother is settled at a chunk's start, their six checks are made once for the chunk. Left out: a shaper specialised per Type (its six weight tests are branches the CPU predicts once a Type settles). Test: as P6-SATURE-1. CPU with Spread 50 %: Windows −1 %, Mac −5 %; at the defaults Windows +2 % (within spread), Mac +2 %.
 
 **P6-SATURE-3. No `%` per sample.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** §3 d.
 
+*As built* (1 December 2026, every project): the dry delay's write and read positions wrap with one comparison. Test: as P6-SATURE-1.
+
 **P6-SATURE-4. Linear phase: the matched path as one base-rate FIR.** Kind: performance. Priority: medium. Effort: M. **Changes output** (float rounding; the response is the same to 1e-7); old projects keep the up/down path through the DSP revision. For Linear phase only (the minimum-phase composite is IIR). The composite of the up FIR, the Lagrange delay and the down FIR, decimated, is a base-rate FIR of about (up taps + down taps + 4) / factor taps; it replaces two oversampler passes per channel by one short FIR [4]. Expected: Linear phase from 5.73x Comp toward the minimum-phase figure (to measure). Test: Wet 0 / Dry 0 / Drive 0 still flat within 0.1 dB and `added` within 1e-6 of today's at Drive 0; aliasing figures unchanged.
+
+*Step 5* (it changes rounding).
 
 **P6-SATURE-5. SIMD half-bands for the oversamplers.** Kind: performance. Priority: medium. Covered by `exciter.md` P6-EXCITER-3 (shared `SwitchedOversampler`).
 
+*With P6-EXCITER-3 and CORE-11.*
+
 **P6-SATURE-6. Slow curve fluctuation (IVGI's "Fluctuation").** Kind: feature. Priority: low. Effort: S. **Needs a parameter** (approval); default 0 keeps output. A slow, smoothed random walk on Drive (±0.5 dB at most) and bias, so long notes vary like analog gear (documented in outline by Klanghelm, not fetched; behaviour inferred). Auto gain follows the moving Drive from the table. Test: at 0, bit-identical; at 100 %, Drive's excursion within its bound.
+
+*Deferred to step 6* (parameter).
 
 ## 7. Sources
 

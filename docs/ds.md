@@ -383,7 +383,8 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Same sound everywhere (every project):** P6-DS-1 (Linear phase convolves only the bands it cuts), P6-DS-2 (no `pow` at no reduction; one when linked), P6-DS-3 (bell coefficients and filter design only when they change), P6-DS-4 (NaN and infinity read as silence), P6-DS-5 (meters and history converted once), P6-DS-6 (no `%`; mono buses and mono sidechains worked out once).
 - **DSP revision 1, new instances only** (`fancy::dsp::DeEsser::latestDspRevision`, the same for DS and DS-Mini). For the v1.7.5 manual, the fix only new instances get:
   - P6-DS-11: Threshold and Range (DS-Mini's Amount) glide over 20 ms when they move, so automation and Learn don't step the cut.
+  - P6-CORE-6 (DS only; DS-Mini has no ceiling): the output ceiling holds the true peak as Soul Limit does (Limit's 32-tap 8x guard, 0.05 dB under the ceiling, then a clip); with the ceiling on, its latency is shorter (64 samples at 48 kHz, not 104).
 - **Not in step 3:** P6-DS-7 to 10 (parameters, step 6).
-- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter or layout change; at revision 1 the ceiling's latency is the guard's.
 - **Tests:** `tests/DsP6Tests.cpp` and `tests/DsMiniP6Tests.cpp` against `tests/LegacyDeEsserV174.*`, a frozen v1.7.4 copy; model `docs/research/phase6/ds-model.py`.
 - **CPU** (`ds p6 cpu`, run 46538575964, Windows, v1.7.4 against a new instance in the same run): defaults −26 %, a mono bus −40 %, Linear phase −45 %, two bands in Linear phase −46 %.

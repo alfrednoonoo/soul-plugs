@@ -107,21 +107,39 @@ Conclusions: our real-time engine choice matches the category. The two places wh
 
 **P6-HARMONY-1: Cubic (Hermite) grain reads.** Quality / correctness. Priority high. Effort S. **Changes output** (old linear path kept for saved projects by `stateVersion`). No approval needed for parameters or layout. Gain: top octave within 0.5 dB to 12 kHz instead of -3 dB at worst; removes grain-to-grain HF modulation; makes code match the design note. Cost about +0.05 x Comp. Test: Fixed 0, Keep formants on, white-noise-excited vowel at 220 Hz; ratio of output to input spectrum 8-12 kHz within 0.5 dB; old path bit-identical for an old state.
 
+*Step 5* (it changes the sound).
+
 **P6-HARMONY-2: Exact speed-ups (H1, H2, H4).** Performance. Priority high. Effort S. **Bit-exact.** No approval. Gain: an estimated 8-15 % of the plugin's CPU (about 0.15-0.25 x Comp at defaults). Test: the existing bit-identical render tests at every block size; bench five runs, median.
+
+*As built* (1 December 2026, every project), in part: a grain's source is already checked to lie from 0 to below the newest sample, so its two ring reads skip their range checks (`inputAtInRange`: the cast for the floor, two masked reads, the same arithmetic). Left for later: H1 (counters in place of the per-sample hop divisions) and H4 (cached parameter pointers, a per-block saving). Test: the existing Harmony render tests, identical.
 
 **P6-HARMONY-3: Cap Quality High's detector at 48 kHz.** Performance. Priority medium. Effort S. **Changes output** at 88.2 kHz and above with High only (old path by `stateVersion`). Gain: at 96 kHz High about 2-4 x less detector CPU, at 192-384 kHz much more; removes the CPU spike risk. Test: detector tests 1 at 96 and 192 kHz within 0.2 cents; bench at 96 kHz.
 
+*Step 5* (it changes the sound at 88.2 kHz and above).
+
 **P6-HARMONY-4: Bypass not faded by a reconfiguration.** Correctness. Priority low. Effort S. **Bit-exact** when not bypassed; changes only the bypassed output during a Range/Quality/Input change. Test: Bypass on, switch Range: output equals the input delayed by the (old then new) latency, no dip beyond the latency change itself.
+
+*As built* (1 December 2026, Harmony's **revision 1**, `HarmonyDsp::latestDspRevision`): a reconfiguration's 10 ms fade scales the processed signal before the bypass mix, so a bypassed track doesn't dip; not bypassed, the output is the same to the bit. Test: `tests/HarmonyP6Tests.cpp`: a Range change not bypassed is v1.7.4's to the bit; bypassed, the quietest 5 ms after it is no quieter at revision 1.
 
 **P6-HARMONY-5: Apply MIDI in 0-sample blocks and past the block end.** Correctness. Priority low. Effort S. Bit-exact for normal hosts. Test: a 0-sample block carrying a note-on, then audio: the voice sounds.
 
+*As built* (1 December 2026, every project): MIDI events left after a block's samples (a block with no samples, or events timed past its end) are applied at its end instead of being dropped. Test: a note-on in a 0-sample block renders exactly as one at the next block's first sample, and a note-off timed past a block's end as one at the next block's start.
+
 **P6-HARMONY-6: Report the tail.** Correctness. Priority low. Effort S. Bit-exact. `getTailLengthSeconds` = (maxLag x 1.2 + Humanize timing) / 1000, about 0.07 s. Test: host harness reads it.
+
+*As built* (1 December 2026): `HarmonyProcessor::getTailLengthSeconds` is (50 x 1.2 + 10) ms = 0.07 s, the voices' longest lag. Audio unchanged. Test: `tests/HarmonyP6Tests.cpp` reads it.
 
 **P6-HARMONY-7: Sustain pedal in MIDI mode.** Feature. Priority low. Effort S. Bit-exact for projects without CC 64. Test: note on, pedal down, note off: voice holds until pedal up.
 
+*Deferred* (a feature; step 6).
+
 **P6-HARMONY-8: Per-voice formant offset (drawer).** Feature. Priority low. Effort M. Bit-exact at its default 0. **Needs approval: parameters** (three new, appended) **and layout** (drawer). Answers Waves Harmony and Pitcher's per-voice character, which decision 6A deferred. Test: formant factor test 2 per voice.
 
+*Deferred to step 6* (parameter and layout).
+
 **P6-HARMONY-9: Spectral-envelope engine for large shifts (later).** Quality. Priority low. Effort L. Changes output (new option). Needs approval (parameter). True-envelope or LPC envelope, divided out before PSOLA and re-applied after, so +-12 st keeps vowels as well as +-4. Test: the model's formant-factor test at +-12 st within 3 % (today's target is 8 %).
+
+*Deferred to step 6* (parameter).
 
 Not proposed: replacing MPM by pYIN or a neural detector (pYIN needs look-ahead beyond our latency; CREPE-class models cost far more than the whole plugin); a phase-vocoder shifter (worse on a single voice, more latency).
 

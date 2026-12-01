@@ -444,3 +444,13 @@ One push, with every decision A and mockup 73 A. Tests in `tests/RoomW3Tests.cpp
 - **Test 4 measures with Welch averaging** (4096-point segments over 2 s, third octaves of 125 Hz to 8 kHz within 30 dB of the strongest), not one 1 s FFT: a single FFT of a frozen tail moves up to 1.6 dB in a third octave on its own, Shimmer or not. Model figures: Shimmer 100 % moves -0.41 to +0.27 dB, Shimmer 0 -0.25 to +0.31 dB; 1 s levels within 0.11 dB.
 - **Model figures for the rest:** test 2, 2 s after the note: 220 Hz -19.8, 440 -11.9, 880 -3.7, 1760 -5.2, 3520 0, 7040 -2.1, 14080 -22.9 dB, and 60 dB down 2.35 s after the note; test 3, the six notes' bloom +0.1 to +0.9 dB (the note's per-pass model allowed up to +8.7); test 5, -136 dB below 5 kHz.
 - **CPU** (`room cpu W3`, median of five, Normal, 48 kHz, 128 samples). Run 45855736195 (commit `00a2d21`, tests green on both): Windows Normal 1.718 %, with Shimmer 100 % 2.009 % (**+0.290**, target < 0.3); Mac 0.857 % and 1.128 % (**+0.271**). Both met, narrowly. `room-shimmer` matches mockup 73's panel 2. **Ratios to Comp** (Run 45863329197 (commit `1639b92`, green), the first with Fancy Comp at its defaults timed in the same test: Comp 0.443 % Mac, 0.496 % Windows): Mac Normal 1.108 % = 2.50 x Comp, with Shimmer 100 % 1.223 % = 2.76 x (+0.116 % = 0.26 x); Windows Normal 1.271 % = 2.56 x, with Shimmer 1.506 % = 3.03 x (+0.235 % = 0.47 x). Both met.
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/room.md`.
+
+- **Same sound everywhere (every project):** P6-ROOM-1 (a NaN or infinity on the input or key reads as silence, so it can't stay in the network), P6-ROOM-2 (floors without the library call), P6-ROOM-3 (whole-sample reads when settled; each knot's sine reused), P6-ROOM-4's Ducking and gate parts.
+- **No DSP revision:** nothing in step 3 changes Room's sound.
+- **Not in step 3:** the gate's linear-domain test (later), P6-ROOM-6 (step 5), P6-ROOM-5 and 7 (step 6).
+- **State:** unchanged. **Tests:** `tests/RoomP6Tests.cpp` against `tests/LegacyRoomV174Dsp.*`.
+- **CPU** (`room p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %), Eco, Normal, High: Windows −12 %, −9 %, −4 % (1.186 % to 1.040 % at Eco); Mac −15 %, −5 %, −6 %.

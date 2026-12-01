@@ -130,27 +130,51 @@ Why these count as most used: they head the 2025-26 best-of lists and user polls
 
 **P6-DELAY-1. Smooth Mod rate and Random, and keep the read centre continuous.** Kind: correctness. Priority: **high**. Effort: S. **Changes output** while Rate or Random move (old path by `stateVersion`); a project with these held still renders the same. No approval needed. Smooth `modRate` (in log Hz) and `modRandom` over 30 ms like Depth, so `modAmplitude` (`DelayDsp.cpp:691-696`) glides. Expected gain: no clicks when Rate is automated or turned (0.8 to 203 samples of jump today). Test: a 1 kHz tone, Depth 12 cents, Rate ramped 0.8 → 2 Hz by automation in 64-sample steps; the largest sample-to-sample step stays under the tone's own (the existing click test).
 
+*As built* (1 December 2026, Delay's **revision 1**, `DelayDsp::latestDspRevision`): Mod rate glides in log Hz and Random linearly, over 30 ms, as Depth does; each lands exactly on the value asked for (the rate takes the asked-for value, not exp of its log, when the glide settles), so still settings render as v1.7.4. A sleeping tap snaps to them when it wakes. Model `docs/research/phase6/delay-model.py`: Rate 0.8 to 1.75 Hz at Depth 12 cents, the largest output step 15.1 times a 1 kHz tone's own at revision 0, 1.07 times at revision 1; Random 0 to 1 at 30 cents, 10.8 and 1.20 times. Test: `tests/DelayP6Tests.cpp` checks those cases (revision 0 over 5 times, revision 1 under 1.12 and 1.3 times), and six settings sets at revision 1 with still settings render as v1.7.4.
+
 **P6-DELAY-2. Share the loop's shaping when it equals the output's.** Kind: performance. Priority: **high**. Effort: S. **Bit-exact.** No approval. Expected: halves the `tanh` calls with Saturate on and Filters in the loop (the default), the note's named worst case. Test: legacy render bit-identical with Saturate on and off, both curves; CPU §0.4 for 4 saturated taps.
+
+*As built* (1 December 2026, every revision): when the loop's input is the output's value (Filters inside the loop at 100 %), with the same sign of zero, the loop takes the output's shaped value instead of shaping again. Test: six settings sets (Saturate on with Filters in and out of the loop, the fast tanh, Tape and BBD, reverse and pitch, diffusion, ping-pong), still and with Mod rate, Random, Amount, Duck's threshold and Saturate moving, against a frozen v1.7.4 copy (`tests/LegacyDelayV174Dsp.*`): identical. CPU (`delay p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), four saturated taps): Windows 1.218 % to 1.065 % (−13 %), the Mac runner 1.035 % to 0.894 % (−14 %).
 
 **P6-DELAY-3. A settled fast path for plain taps.** Kind: performance. Priority: medium. Effort: M. **Bit-exact** (same operations in the same order). No approval. Expected: inferred 1.5 to 2× on plain taps; 16 plain taps from 3.0 % toward 1.5 to 2 %. Test: random-block legacy renders of every preset, bit-identical; CPU §0.4 at 1, 4 and 16 plain taps.
 
+*Left for a later session* (a second copy of the tap loop; bit-exact, its own push).
+
 **P6-DELAY-4. Allocate rings only for taps in use.** Kind: performance (memory). Priority: medium. Effort: M. **Bit-exact.** No approval. Allocate a tap's ring on the message thread when `used` goes on and pass it in through a lock-free swap; the tap stays asleep until its ring arrives. Expected: one tap at 48 kHz from 67 MB to 4 MB; one at 384 kHz from 537 MB to 34 MB. Test: memory after load with 1 and 16 taps; adding a tap during playback is click-free and allocates nothing on the audio thread (allocation-hook test).
+
+*Left for a later session* (rings handed to the audio thread through a lock-free swap; its own push).
 
 **P6-DELAY-5. Cap the tape glide's speed and band-limit fast reads.** Kind: quality. Priority: medium. Effort: M. **Changes output** while a tape-mode time moves. No approval (no new parameter). Limit the head's speed to between 0.25 and 4 (two octaves) and low-pass the read at 0.45 × rate ÷ speed while speed > 1, reusing the SVF pair in `PitchShifter`. Expected: no folded aliases on time sweeps. Test: 10 s → 100 ms in tape mode on a 5 kHz tone; no partial below 4 kHz above −80 dB; pitch never beyond ±2 octaves.
 
+*Step 5* (it changes the sound).
+
 **P6-DELAY-6. Smooth Character Amount and Duck threshold.** Kind: correctness. Priority: medium. Effort: S. **Changes output** only while they move. No approval. Test: the click test with Amount and Threshold automated in steps.
+
+*As built* (1 December 2026, Delay's **revision 1**): Character Amount glides over 30 ms (its filters and curve follow it per sample while it moves) and Duck's threshold over 30 ms; each lands exactly on its value. Test: Tape's Amount 0 to 1 at once steps the output no more than the tone itself does (run 46564865704: 0.0650 against the tone's 0.0654; revision 0 jumps to the darker setting, 0.0592); Duck's threshold 0 to -40 dB on a steady -6 dBFS tone: 2 ms after the change revision 1 hasn't ducked yet while revision 0 has, and 0.3 s later they agree within 1e-3 of the level.
 
 **P6-DELAY-7. ADAA on Tape's curve and on Saturate.** Kind: quality. Priority: low. Effort: S. **Changes output** (old path kept). No approval. Use `fancy::dsp::Adaa` with the existing `softCurve` and tanh antiderivatives (`Saturation.h`). Also fixes the note's claim. Test: Tape 100 %, 60 % feedback, 7 kHz tone at −3 dBFS; aliased partials 15 dB lower than today; CPU within +0.1 % per tap.
 
+*Step 5* (it changes the sound).
+
 **P6-DELAY-8. Separate flutter, and wow that follows the delay time.** Kind: feature. Priority: low. Effort: M. Changes output only when used. **Needs approval (parameter).** A per-tap Flutter amount (5 to 15 Hz plus random, as Valhalla's Tape mode and Chowdhury's measured spectra have) beside today's Rate. Test: flutter's spectrum peak between 5 and 15 Hz; Flutter 0 bit-exact.
+
+*Deferred to step 6* (parameter).
 
 **P6-DELAY-9. BBD clock at the chip's rate.** Kind: quality. Priority: low. Effort: S. **Changes output** for BBD taps (old path kept). No approval. Use 2048 ÷ d for the clock (or a "stages" constant of 2048), so the band limit tracks a 4096-stage chip. Test: the BBD test's cutoff at 500 ms falls from 3.3 to about 2 kHz; listening check first.
 
+*Step 5* (it changes BBD's sound).
+
 **P6-DELAY-10. Infinite tail while it can ring forever.** Kind: correctness. Priority: low. Effort: S. **Bit-exact** for audio. No approval. Return infinity from `getTailLengthSeconds` when Freeze is on or any tap's Feedback is ≥ 100 %, else 10 s (the host reads it outside the audio thread; flag it with an atomic). Test: host harness reads the tail in both states.
+
+*Waiting for a decision* (1 December 2026): JUCE 8.0.17's VST3 wrapper reports an infinite `getTailLengthSeconds` as `kInfiniteTail`, but its AU wrapper hands the value to the host as it is, and what Logic or `auval` make of an infinite tail time isn't documented. Choices: infinity on VST3 and a long finite tail on AU, or infinity on both after an `auval` check.
 
 **P6-DELAY-11. Feedback polarity and a "Stretch" time change.** Kind: feature. Priority: low. Effort: M (polarity S, Stretch L). Changes output only when used. **Needs approval (parameter).** Polarity per tap (Timeless's Feedback Invert); Stretch reuses `PitchShifter` to hold pitch while the time moves. Test: polarity bit-exact when off; Stretch keeps a 1 kHz tone within 5 cents during a 375 → 500 ms change.
 
+*Deferred to step 6* (parameter).
+
 **P6-DELAY-12. L/R-interleaved rings and a 2-wide channel loop.** Kind: performance. Priority: low. Effort: M. **Bit-exact** if each lane performs the same IEEE operations. No approval. Test: legacy renders bit-identical; CPU §0.4 at 16 modulated taps.
+
+*Left for a later session* (bit-exact, its own push).
 
 ## 7. Sources
 

@@ -90,13 +90,23 @@ Who is most used: chorus roundups for 2026 name Arturia Chorus JUN-6 and Dimensi
 
 **P6-CHORUS-1. Report the tail.** Kind: correctness. Priority: medium. Effort: S. **Bit-exact** for audio. No approval. Tail = the longest delay in use plus the feedback's decay to −60 dB: `delay × ln(1000) / −ln(|Feedback|)` (about 0.5 s at 90 % and 7 ms, 0.04 s at 0 %). Test: `getTailLengthSeconds` > 0 and follows Feedback; the host harness's offline render keeps the ring. (Part of `core.md` P6-CORE-9.)
 
+*As built* (1 December 2026): `ChorusProcessor::getTailLengthSeconds` is the Delay knob plus the sweep's 5 ms, times one plus the repeats Feedback takes to fall 60 dB (ln 1000 / -ln |Feedback|): 12 ms at the defaults, 0.80 s at Delay 7 ms and Feedback 90 %. Audio unchanged. Test: `tests/ChorusP6Tests.cpp` reads it at Feedback 0 and -90 %.
+
 **P6-CHORUS-2. Ducking without per-sample `log10`/`pow` while idle.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** §3 a. Test: the Ducking legacy render identical.
+
+*As built* (1 December 2026, every revision): Ducking's -24 dBFS test is `max (peak, 1e-9) >= ` the smallest peak whose level passes (`fancy::dsp::smallestLevelOverDb`, by bisection over the doubles), the same test to the bit; no `pow` at no duck. Test: `tests/ChorusP6Tests.cpp` against a frozen v1.7.4 copy (`tests/LegacyChorusV174Dsp.*`): four settings sets moving every 0.25 s (every mode, voices, Feedback, Ducking, the filters on and off, Age, a mono input), random blocks: identical. CPU (`chorus p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %, filters on): Windows −4 %, the Mac runner −4 %.
 
 **P6-CHORUS-3. Skip the off filters and the off voices' smoothers.** Kind: performance. Priority: low. Effort: S. Bit-exact while off; switching a filter on then starts it from rest under its 20 ms blend (changes output only then; old path kept). §3 b, c, d. Expected: up to 5 SVF ticks and 15 `next()` per sample with Low cut, High cut or Keep bass mono off. Test: legacy renders; a filter switched on mid-render has no click.
 
+*As built* (1 December 2026, Chorus's **revision 1**, `ChorusDsp::latestDspRevision`): Low cut, High cut and Keep bass mono rest while off and settled, and start again from rest under their 20 ms blend. Left out: the off voices' smoothers (a settled `next()` is one comparison since P6-CORE-2). Test: at revision 1, filters held on (the defaults) or off render as v1.7.4 to the bit; switched back on, no sample step beyond v1.7.4's own largest, and within -60 dB of it 0.3 s later. CPU with the three filters off: Windows 0.730 % to 0.618 % (−15 %), Mac 0.625 % to 0.450 % (−28 %).
+
 **P6-CHORUS-4. A light BBD model for Age (clock-tied filtering).** Kind: quality. Priority: low. Effort: M. **Changes output** with Age above 0; old path kept. Tie Age's low-pass to the delay in use (a BBD's bandwidth falls as its clock slows for longer delays), as Holters and Parker describe [6], and as `delay.md` P6-DELAY-9 proposes for Delay. Model first; no parameter. Test: at Age 100 %, the wet's −3 dB point falls as Delay rises (7 ms against 20 ms), and Age 0 stays bit-identical.
 
+*Step 5* (it changes Age's sound).
+
 **P6-CHORUS-5. 2x oversampling or ADAA for Age's saturation.** Kind: quality. Priority: low. Effort: S. **Changes output** with Age on; old path kept. Measure first: at Age 100 % (drive 4) on a −6 dBFS 5 kHz tone, the aliasing in the wet; propose only if above −80 dBFS. First-order ADAA of the fast `tanh` (its antiderivative `log cosh`) costs about one more evaluation per sample [11].
+
+*Step 5*, after its measurement.
 
 ## 7. Sources
 

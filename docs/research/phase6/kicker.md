@@ -88,15 +88,27 @@ Who is most used: bass-enhancer and sub-generator roundups name Waves MaxxBass, 
 
 **P6-KICKER-1. A ripple-free sub envelope.** Kind: quality. Priority: high. Effort: S. **Changes output** in Sub mode; old projects keep today's envelope through the DSP revision (P6-CORE-1). No parameter. Hold the envelope's peak for 25 ms before its 30 ms release (model: THD from −27...−38 dB to −113 dB at 40-80 Hz), or use the band's quadrature magnitude (no longer tail). Model both on the §6.4 kick and the sweeping kick before choosing. Test: a steady 50 Hz tone, sub THD under −80 dB; the existing Sub tests (energy at 40 Hz, the sweep within 5 %, no clicks) still pass.
 
+*Step 5* (it changes the sub's sound).
+
 **P6-KICKER-2. Sanitise non-finite input.** Kind: correctness. Priority: high. Effort: S. **Bit-exact** for finite input. Test: a NaN block then audio: finite output, recovering.
+
+*As built* (1 December 2026, every revision): `KickerDsp::sanitise` turns a NaN or infinite main-input sample into 0 at the top of `processAudio`, before the meters, the dry copy for the oversampled clip and the engine; Duck's key reads a NaN or infinity as silence. Test: `tests/KickerP6Tests.cpp`: through the processor, in Boost and in Sub mode with Duck from the sidechain and the clip at 4x, a render with a NaN and two infinities is the render with zeros there, sample for sample, and finite; Duck's gains with bad key samples are those with zeros.
 
 **P6-KICKER-3. Run only the chosen path once the mode crossfade has settled.** Kind: performance. Priority: low. Effort: S. **Changes output** by rounding in Sub mode; old path kept. §3 a. Expected: about a third of the Sub engine. Test: Sub render within 1e-7 of today's; mode switches still click-free.
 
+*Not in step 3* (it changes rounding; step 5).
+
 **P6-KICKER-4. Skip settled smoothers; Duck's ends without `log10`.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** §3 b, c. Test: legacy renders (Boost against `LegacyKickerDsp.h`, Sub and Duck against `LegacyKickerW1Dsp.h`).
+
+*As built* (1 December 2026, every revision), Duck's half: the key's peak below -24 dBFS and above -12 dBFS (each with a 1e-9 margin) gives the wanted duck without the `log10`, as the clamp gives there. The settled-smoother half is left out: since P6-CORE-2 a settled `next()` is one comparison. Test: Duck's gains against a frozen v1.7.4 copy (`tests/LegacyKickerDuckerV174.h`) on bursts from -60 to +6 dBFS, the edges exactly included, three depths and two releases: identical.
 
 **P6-KICKER-5. ADAA on the soft clip at Oversampling Off.** Kind: quality. Priority: low. Effort: S. **Changes output** with Soft clip on and Clip oversampling Off; old path kept. First-order ADAA of the `tanh` knee (its antiderivative is `log cosh`, cheap to tabulate) adds half a sample of delay to the clipped samples only; model first, as Wave 2's clip test does (error below 20 kHz, today −37.2 dB at Off). Test: that figure improves by at least 10 dB at Off.
 
+*Step 5* (it changes the sound).
+
 **P6-KICKER-6. A pitch-detecting tracker for unstable sources (later).** Kind: feature / quality. Priority: low. Effort: L. **Needs a parameter** (an engine choice; approval). SubCulture's adaptive engines (inferred: pitch detection) track sources whose zero crossings are unreliable (distorted bass, layered kicks). A YIN-style detector over 2-3 periods would add latency or a prediction; `harmony.md` already has a pitch detector to reuse. Model first.
+
+*Deferred to step 6* (parameter).
 
 ## 7. Sources
 

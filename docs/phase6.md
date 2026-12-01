@@ -328,6 +328,8 @@ Every *changes* item is proven with numbers (THD, steps, flatness), but a number
 
 **Cost.** No new dependency (WAV and AIFF through JUCE). FancyBench's other tests are unchanged. `docs/bench.md` gets a "Hearing a change" section with the steps: clips, test file, run, ABX tool, what to send back.
 
+*As built* (1 December 2026): the `revisions` test (`tools/bench/src/Revisions.cpp`), the state rewrite in `tools/bench/src/Revision.h` (header only: our binary-XML state found by its "VC2!" header and `stateVersion` attribute inside the VST3 component state, the attribute removed, JUCE's private-data trailer kept), checked by `tests/DspRevisionTests.cpp`; the smoke run's A/B check (Gate differs, EQ nulls exactly); `docs/bench.md`, "Hearing a change". `settings` is an object (name to extra params) or a list of names with the params under `params`; renders go to `<clips>/renders/<label>/` unless `output` is given.
+
 ### The decision rule
 
 For each *changes* item, before it becomes the default for new instances:
@@ -341,4 +343,4 @@ For each *changes* item, before it becomes the default for new instances:
 
 Old projects keep their sound either way (P6-CORE-1), so a wrong call only affects new instances, and a later revision can undo it.
 
-**Step 3's sound changes go through it before v1.7.5 is released.** They're in revision 1 of their plugins, which no release has shipped, so any of them can still be taken out of revision 1: COMP-5 and CORE-8 (Comp), MULTICOMP-9, LIMIT-1, 4 and 7, GATE-2, 3 and CORE-8 (Gate), TS-5 (CORE-8), and DS-11 (DS and DS-Mini). CORE-8 and the smoothing fixes (DS-11, LIMIT-7) only change the sound at a switch or while a control moves, so step 1 will most likely settle them; GATE-2, GATE-3, COMP-5, MULTICOMP-9 and LIMIT-4 are the ones most likely to need ears.
+**Step 3's sound changes go through it before v1.7.5 is released.** They're in revision 1 of their plugins, which no release has shipped, so any of them can still be taken out of revision 1: COMP-5 and CORE-8 (Comp), MULTICOMP-9, LIMIT-1, 4 and 7, GATE-2, 3 and CORE-8 (Gate), TS-5 (CORE-8), DS-11 (DS and DS-Mini), and, from 1 December 2026, EXCITER-1, DELAY-1 and 6, CHORUS-3, HARMONY-4, and CORE-6 (the output ceiling in Delay, DS, Exciter, Gate and Kicker). CORE-8 and the smoothing fixes (DS-11, LIMIT-7, DELAY-1 and 6), EXCITER-1, CHORUS-3 and HARMONY-4 only change the sound at a switch, while a control moves or while bypassed, so step 1 will most likely settle them; CORE-6 changes it only where the ceiling limits; GATE-2, GATE-3, COMP-5, MULTICOMP-9 and LIMIT-4 are the ones most likely to need ears.

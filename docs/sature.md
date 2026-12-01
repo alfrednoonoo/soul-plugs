@@ -345,3 +345,13 @@ One push; tests `tests/SatureW2bTests.cpp` against `tests/LegacySatureW2Dsp` (v1
 - **Spread** (item 38, `spread`, 0 to 50 %): the note's model divided the curve's output by Drive, so its added part was small. The plugin's added part carries much of the fundamental (Drive raises the level before Auto gain brings it back), so turning all of it would move the fundamental off centre. Spread turns only the harmonics: the added part minus its best linear fit to the clean signal over 50 ms, through Olli Niemitalo's 90-degree allpass pair (within 1.65 degrees from 20 Hz to 20 kHz at 48 kHz; the pair's band moves up with the sample rate), +/- Spread x 90 degrees per channel. Build check 2: correlation +0.006 at 50 %, the fundamental within 0.004 dB. Spread fades in and out over 20 ms, and at 0, settled, nothing runs.
 - **Channels** (item 39, `channels`, not automatable): Mid only or Side only drive the mid or side (`0.5 (L ± R)`) and nothing on the other, and the added parts are joined back to left and right; the matched path stays left and right. A change fades the added part out over 5 ms, switches, waits for the old setting to leave the oversampler, and fades back in. With one channel it stays Stereo. Test 6 checks bit identity at Oversampling Off, where the matched path is the input itself.
 - **The editor:** the Type switch widens from 240 to 336 px for six Types (mockup 61). The drawer's pages are `fancy::ui::ViewTabs`, Comp's drawer switch moved to `fancy-core` unchanged (Comp's `DrawerTabs` is now a thin subclass). Shape keeps everything it had and adds Offset under Input trim; Tone and stereo holds the cuts (slope and position dim while a cut is Off), Spread and Channels, placed from the mockup's source. Screenshots: `sature-page-shape` (panel 2), `sature-page-tone` (panel 3), `sature-type-fold` (panel 1, Fold chosen).
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/sature.md`.
+
+- **Same sound everywhere (every project):** P6-SATURE-1 (a mono bus in Stereo runs one channel), P6-SATURE-2 (Spread's angle and the settled settings checked only when needed), P6-SATURE-3 (no `%`).
+- **No DSP revision:** nothing in step 3 changes Sature's sound.
+- **Not in step 3:** P6-SATURE-4 (step 5), P6-SATURE-5 (with CORE-11), P6-SATURE-6 (step 6).
+- **State:** unchanged. **Tests:** `tests/SatureP6Tests.cpp` against `tests/LegacySatureV174Dsp.*`.
+- **CPU** (`sature p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), 4x), Windows / Mac: defaults +2 % (within spread) / +2 %; a mono bus 1.509 % to 1.090 % (−28 %) / 2.090 % to 1.799 % (−14 %); Spread 50 % −1 % / −5 %.

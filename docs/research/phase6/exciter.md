@@ -90,15 +90,27 @@ Who is most used: 2026 exciter and harmonic-enhancer roundups name iZotope Ozone
 
 **P6-EXCITER-1. Don't run the wet path while Harmonics is 0 %.** Kind: performance. Priority: high. Effort: S. **Bit-exact** while Harmonics is 0; changes output only when Harmonics rises from 0 during a render (the path starts from rest under Harmonics' 20 ms ramp, as Band 2 does); old projects keep today's always-on path through the DSP revision (P6-CORE-1). No approval. Expected: Exciter at its defaults from 1.37 % to about 0.05 % (the dry delay and smoothers). Test: legacy render at Harmonics 0 identical; a render raising Harmonics from 0 has no click (max sample step under the input's); CPU at defaults.
 
+*As built* (1 December 2026, Exciter's **revision 1**, `ExciterDsp::latestDspRevision`): while Harmonics is settled at 0 and Band 2 is off, the top band rests: no pre filter, oversampler, shaper or post filters, and Punch's followers wait (its amount still glides). When Harmonics moves, the top band starts from rest (filters, ADAA state, its oversampler and Punch reset) under Harmonics' 20 ms fade-in. While it rests, the output is the delayed input, as at revision 0. Test: `tests/ExciterP6Tests.cpp`: at revision 1, Harmonics held at 0 (with High cut, Width and Listen moving) or never at 0, or Band 2 on, renders as v1.7.4 to the bit; a 3 kHz tone with Harmonics stepped from 0 to 100 % has no step in the top band's part larger than its settled part's, and matches v1.7.4's within -80 dB of the tone 0.3 s later. CPU (`exciter p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), median of five, 48 kHz, 128 samples, 4x), at the defaults (Harmonics 0): Windows 1.643 % to 0.080 % (−95 %) at revision 1, +0 % at revision 0, the Mac runner 1.369 % to 0.053 % (−96 %), −11 % at revision 0.
+
 **P6-EXCITER-2. Mono buses processed once.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** §3 c. Expected: half the cost on mono tracks at every Oversampling setting. Test: mono-bus render identical; CPU on a mono bus.
+
+*As built* (1 December 2026, every revision): on a mono bus the right channel isn't run (its input was zeros and its output never written): the pre filters, the wet buffers, the shaper and the post filters run one channel, and the oversamplers get a one-channel block (JUCE's later stages still pass two, so the saving is a little under half). A bus that turns stereo without the host preparing again starts its right channel from rest; hosts prepare on a layout change. Test: as P6-EXCITER-4, mono included. CPU at Harmonics 50 % on a mono bus: Windows 1.713 % to 1.531 % (−11 %), Mac 1.648 % to 1.134 % (−31 %).
 
 **P6-EXCITER-3. SIMD half-band FIR for the oversampler (both channels per instruction).** Kind: performance. Priority: medium. Effort: M. **Bit-exact** if each lane is one channel and the tap order is unchanged; otherwise changes output (old path kept). No dependency if written in `fancy-core` (the same stages as JUCE's design, coefficients from JUCE's designer). Shared with Kicker and Sature (`SwitchedOversampler`) and with the linear-phase choices of Comp and Limit. Expected: up to 2x on the oversampler, the bulk of Exciter's cost at 2x-8x. Test: null against JUCE's output; `exciter.txt`'s aliasing figures unchanged; CPU rows.
 
+*Not in step 3*: with CORE-11 (step 4 or 5); the oversampler is shared with Kicker and Sature.
+
 **P6-EXCITER-4. Small bit-exact savings.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** `shape(bias)` per base sample, no `%`, no coefficient copies while settled, Punch's clamped ends without `log10` (§3 d-g). Test: legacy renders.
+
+*As built* (1 December 2026, every revision): `shape (bias)` once per input sample; the delay's write and read positions wrap with one comparison, not `%`; settled filters are used in place, not copied per sample; Punch's measure is 0 below a ratio of 10^(2/20) and 1 above 10^(12/20) (each with a 1e-9 margin) without the `log10`, as the clamp gives there. Test: `tests/ExciterP6Tests.cpp` against a frozen v1.7.4 copy (`tests/LegacyExciterV174Dsp.*`): five settings sets (Harmonics moving, at 0, to 0 and back with Band 2 and Punch, High cut and Width, everything), 44.1 and 96 kHz, mono and stereo, random blocks, every oversampling setting, a NaN: identical. CPU at Harmonics 50 %, stereo: Windows +1 % (within run-to-run spread), Mac −4 %.
 
 **P6-EXCITER-5. Compensate ADAA's half sample at Off.** Kind: quality. Priority: low. Effort: S. **Changes output** at Oversampling Off with Harmonics up; old path kept. Delay the dry by half a sample with a first-order all-pass or use the midpoint ADAA form so the wet path has no extra delay [4]. Expected: the parallel sum at Off flat within 0.1 dB to 18 kHz (to be modelled; today's dip has not been measured). Test: sweep through Off at Harmonics 100 %, Mix Back −6 dB, Clip Boost 0 (nearly linear): sum within 0.1 dB of the 4x sum.
 
+*Step 5* (it changes the sound at Off).
+
 **P6-EXCITER-6. More bands (3-4), as Ozone Exciter and Vitamin.** Kind: feature. Priority: low. Effort: M. **Needs parameters and the drawer layout** (approval); defaults off keep old output. Each band is a copy of Band 2's path (own oversampler), so CPU grows by one oversampler per band; only after P6-EXCITER-3. Test: as Wave 2's test 2 for each band.
+
+*Deferred to step 6* (parameters and layout).
 
 ## 7. Sources
 

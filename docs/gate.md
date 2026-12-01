@@ -637,7 +637,8 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
   - P6-GATE-2: the gate decides on the loudest level of the last 25 ms, so bass notes no longer make it chatter around Threshold; Hold is shortened by 25 ms, so the gate stays open for the longer of Hold and 25 ms after the level falls.
   - P6-GATE-3: Hold works in expander mode (Ratio under ∞), as the manual says, and the expander no longer distorts bass.
   - P6-CORE-8: a detector filter (Highpass or Lowpass) switched on after being off starts from rest.
-- **Not in step 3:** P6-GATE-9 (can't be bit-exact; not worth a revision), P6-GATE-12 (= P6-CORE-6, to be done once for its five plugins), P6-GATE-6 and 8 (quality, step 5), P6-GATE-10, 11 and 14 (parameters, step 6).
+  - P6-CORE-6: the output ceiling holds the true peak as Soul Limit does (Limit's 32-tap 8x guard, 0.05 dB under the ceiling, then a clip); with the ceiling on, its latency is shorter (64 samples at 48 kHz, not 104).
+- **Not in step 3:** P6-GATE-9 (can't be bit-exact; not worth a revision), P6-GATE-6 and 8 (quality, step 5), P6-GATE-10, 11 and 14 (parameters, step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/GateP6Tests.cpp` against `tests/LegacyGateV174Dsp.*`, a frozen v1.7.4 copy on the frozen v1.7.4 crossover; model `docs/research/phase6/gate-model.py`.
 - **CPU** (`gate p6 cpu`, run 46515685414, Windows, Range −40 dB, v1.7.4 against a new instance in the same run): stereo −24 %, a mono bus −31 %, three bands −17 %.
