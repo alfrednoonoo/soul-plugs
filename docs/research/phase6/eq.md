@@ -121,25 +121,47 @@ Who leads: Pro-Q 3 was "far and away the most popular" FabFilter plugin in a Pro
 
 **P6-EQ-1. Skip the per-step logs of settled bands.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval needed. Cache each band's last `frequencyHz`, `q` and their logs, and only call `std::log` when the input changes (`EqDsp.cpp:586-587`). Expected: about a third of a static EQ's CPU at 8 bands (estimate; to be measured). Test: the existing render-identity tests plus `eq cpu` before and after, five runs each.
 
+*As built* (1 December 2026, every project): each band keeps the Freq and Q it last took the log of, and the logs; `std::log` runs again only when the value asked for changes. Test: `tests/EqP6Tests.cpp` renders against a frozen v1.7.4 engine (`tests/LegacyEqV174Dsp.*`), audio identical to the bit, settings still and moved half-way. CPU (`eq p6 cpu`, run 46554131758, Windows, median of five, 48 kHz, 128 samples, v1.7.4 against today in the same run, EQ-1, 2, 3 and 11 together): 8 bells 0.445 % to 0.257 % (−42 %), 24 bells 0.945 % to 0.646 % (−32 %), 24 Brickwall cuts 5.002 % to 3.541 % (−29 %), 8 dynamic bells 1.146 % to 1.082 % (−6 %). On the Mac runner (Apple silicon) the same rows were −2 %, +7 %, −1 % and −6 %: clang already vectorised the old loops there, and the figures move by that much between runs.
+
 **P6-EQ-2. Run settled blocks in one pass.** Kind: performance. Priority: high. Effort: M. **Bit-exact** if each section processes its samples in the same order with the same coefficients. When no band is moving, mixing or due a redesign, filter the whole block per section, and only fall back to 16-sample chunks while something moves. Keep the 16-sample step clock counting so a later move starts on the same sample as today (otherwise the ramp timing, and so the output, would shift). Expected: 20-40 % less on static EQs. Test: render-identity on the existing fixtures, including automation that starts mid-block; CPU ratio to Comp.
+
+*As built* (1 December 2026, every project): when no band moves, fades or is asked to, and no dynamic change differs from the one applied, a block is filtered in one pass per section (up to 512 samples, a 128-sample block at 4x), not in 16-sample chunks; the step clock keeps counting, so a move that starts later starts on the same sample as before. Test: as P6-EQ-1, with automation starting mid-block.
 
 **P6-EQ-3. SSE2 for Stereo bands (both channels in one register).** Kind: performance. Priority: high. Effort: M. **Bit-exact** with SSE2 double, no FMA, the same operation order (check the build flags: `/fp:precise`, no `/arch:AVX2` contraction). Expected: about 1.7x on the band path; 24 Brickwall cuts from 5.03 % towards 3 %. Test: bit-identity against the scalar path on all band types and Brickwall; `eq w2` CPU.
 
+*As built* (1 December 2026, every project): a Stereo band's two channels share one register (SSE2 on x86, NEON on Apple silicon), the same operations in the same order; the suite builds without FMA contraction, so the bits are the same. Test: as P6-EQ-1, all band types and Brickwall.
+
 **P6-EQ-4. Show the realised linear-phase response.** Kind: correctness (display). Priority: high. Effort: S. **Bit-exact** (graph only). Needs layout approval only if a warning label is added. In Linear mode, draw the curve from the windowed FIR the worker designed (FFT of the final impulse), not the ideal bands, so a 2048 FIR's missing low end is visible. Test: a 60 Hz Q2 +6 dB bell at 2048 taps draws about +3 dB at 60 Hz (model value), matching a rendered sine sweep.
+
+*As built* (1 December 2026, display only): `eq::LinearPhase` works out, per path (L, R, Mid, Side), how far the windowed FIR falls short of the ideal curve at 128 log-spaced points, on the worker after each design; in Linear mode the graph adds that shortfall to the total curve, so a short FIR's missing low end shows. No label (decision 4). Model `docs/research/phase6/eq-model.py`: a 60 Hz Q2 +6 dB bell realises about +3 dB at 60 Hz at 2048 taps, about +5.4 dB at 8192. Test: `eq::LinearPhase`'s correction at 60 Hz against the model (−2.98 dB at 2048, −0.58 dB at 8192), and none for a flat EQ.
 
 **P6-EQ-5. Linear phase on the suite's own FFT.** Kind: performance. Priority: medium. Effort: M. **Changes output** on Windows (rounding), so projects saved before it keep `juce::dsp::FFT` via `stateVersion`; the Mac keeps vDSP and is unchanged. Use `fancy::dsp::RealFft` for the partition FFTs (`LinearPhase.cpp:39-40`). Expected: 2-4x on the convolver's FFT share (estimate from the spectral stage's experience, `ComplexFft.h:121-127`). Test: old-state renders bit-identical through the old path; new path within -120 dB of the old; CPU at each length.
 
+*Step 4*, with CORE-3.
+
 **P6-EQ-6. Longer linear-phase lengths, and a lighter window.** Kind: quality / feature. Priority: medium. Effort: S. **Changes output** for the window part (old path kept); adding a length is a **parameter change** (appended choice, needs approval). Add 32768 and 65536 at 48 kHz (latency 18432 and 36864 samples), to reach Pro-Q's "Very High" range [13]. Optionally replace Blackman with Hann or Kaiser β 6 for new instances: in my model, Hann cut the worst low-frequency error by 15-30 % at the same length (80 Hz 12 dB/oct high pass at 2048: 6.0 to 4.3 dB; at 8192: 0.57 to 0.35 dB), at the cost of higher sidelobe ripple far from the bands. Test: per-length error against the analog response for the five model cases; CPU at 65536 (more partitions or a non-uniform scheme may be needed, see P6-EQ-10).
+
+*Deferred to step 6* (parameter); the window part goes with it.
 
 **P6-EQ-7. Natural Phase mode.** Kind: feature. Priority: low. Effort: L. **Parameter** (an appended Phase choice) and approval needed. A mode whose phase follows the analog prototype rather than the matched minimum phase, which matters only near Nyquist where the matched filters' phase departs from analog. One known route is a short linear-phase FIR correction of the phase error above about 10 kHz on top of the IIR path (inferred; FabFilter doesn't document its method). Test: phase error against the analog prototype below 20 kHz at 44.1 kHz, and latency.
 
+*Deferred to step 6* (parameter).
+
 **P6-EQ-8. Decide on the topology with a modulation test.** Kind: correctness (verification first). Priority: medium. Effort: S for the test, M for a change. The test is **bit-exact** (no code change). Render a dynamic bell at Range -24 dB, attack 0.01 ms, on a 100 Hz sine plus noise, and measure the spectrum of the error against a smoothly modulated reference. If it shows clicks above -80 dB, move moving bands to a TPT/SVF form of the matched poles (**changes output**, old path kept), or smooth the dynamic change over at least the 16-sample ramp. Test: the same render after the change.
+
+*As built* (1 December 2026, no change to the filters): `eq p6 dynamic modulation` (run 46554131758) put the output's energy above 1 kHz at −35.9 dB of the whole at attack 0.01 ms, against the input's own −35.6 dB; its input switches level abruptly, so it can't see down to −80 dB. The model `docs/research/phase6/eq8-model.py` isolates the filter form instead: the same 100 Hz Q1 bell as our transposed direct form II (coefficients every 16 samples, ramped per sample) and as a TPT state-variable bell, the same gain trajectory (0 to −24 dB, attack 0.01 to 10 ms, release 60 ms), an input with 2 ms edges (−63.7 dB above 1 kHz). Above 1 kHz, ours gives −38.9, −40.9, −46.0 and −49.1 dB at attack 0.01, 0.1, 1 and 10 ms; the state-variable form −28.2, −32.3, −43.0 and −47.8 dB. Ours is the cleaner of the two at every attack: the energy comes from the gain moving fast, not from the form. **Decision: the topology stays.** No output change, so no revision.
 
 **P6-EQ-9. Analyzer: power averaging and fractional-octave smoothing.** Kind: quality. Priority: low. Effort: S. **Bit-exact** for audio (UI only). Adding an option needs **parameter/layout approval**; switching the existing smoothing to a power average without a new option needs only a decision. Average power, not dB, and add 1/3 to 1/12-octave smoothing like SPAN [19]. Test: white and pink noise read flat within 1 dB with tilt 3 and 4.5 dB/oct respectively, across 100 Hz-16 kHz.
 
+*Step 5* (approved without an option, decision 4; it changes what the analyzer shows).
+
 **P6-EQ-10. Non-uniform partitions for long linear-phase FIRs.** Kind: performance. Priority: low (only needed with P6-EQ-6). Effort: M. **Changes output** (rounding). Keep the first partitions at L/16 and use larger ones for the tail (Gardner; Wefers) [15], [16]; the suite already has a non-uniform convolver in Verb (`docs/research/2026-11-market-report-detailed.md:180`). Test: identical latency, CPU at 65536 under 1 %.
 
+*With P6-EQ-6*, step 6.
+
 **P6-EQ-11. Small bit-exact clean-ups.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** Replace per-sample `%` in the delay rings (`EqDsp.cpp:807-810`, `:842-844`), skip zero-filling static bands' change arrays (`:269`), and hoist the detector's channel switch (`:334-340`). Test: render-identity.
+
+*As built* (1 December 2026, every project): no `%` in the dry and detector rings; static bands don't fill their change arrays; the detector's channel switch hoisted. Test: as P6-EQ-1.
 
 Not proposed: the matched filter design (already best practice and tested); Match's fit (equal to Pro-Q's approach); the spectral stage's design (lower latency than Pro-Q's); parallel bands like Nova (a different product).
 

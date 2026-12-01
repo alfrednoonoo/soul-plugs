@@ -105,7 +105,7 @@ Dynamic bands add no latency. In Compact mode the floating card widens while the
 | Setting | Options | Default | What it does |
 |---|---|---|---|
 | Phase | Minimum, Linear | Minimum | Linear keeps every frequency time-aligned, at the cost of latency. Use it for multi-mic or parallel work |
-| FIR length | 2048–16384 | 8192 | Linear mode only. Longer holds low-frequency detail better and adds latency |
+| FIR length | 2048–16384 | 8192 | Linear mode only. Longer holds low-frequency detail better and adds latency. The graph's total curve shows what the chosen length really does: a 60 Hz bell at +6 dB, Q 2, draws about +3 dB at 2048 and +5.4 dB at 8192 |
 | Oversampling | Off, 2x, 4x | Off | Minimum mode only. Rarely needed, because the filters already hold their shape |
 | Slope | 6–48 dB/oct, Brickwall (96) | 12 dB/oct | For the selected band. Brickwall is for Low pass and High pass; a shelf or Tilt set to it stays at 48 dB/oct |
 | Analyzer | Off, Pre, Post | Post | Before or after the EQ. The graph's corner shows which |
