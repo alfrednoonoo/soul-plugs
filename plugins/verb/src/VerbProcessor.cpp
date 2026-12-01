@@ -283,6 +283,7 @@ VerbProcessor::VerbProcessor()
 
     getApvts().state.appendChild (verb::makeChain(), nullptr);
     shimmerAmount = getApvts().getRawParameterValue ("shimmer");
+    freezeOn = getApvts().getRawParameterValue ("freeze");
     pendingChain = verb::readChain (getChain());
 
     dsp.prepare (48000.0, Convolver::latencyOf (readMode()));
@@ -527,6 +528,10 @@ void VerbProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
 double VerbProcessor::getTailLengthSeconds() const
 {
+    // Phase 6 (P6-VERB-4): frozen, it rings for as long as Freeze stays on.
+    if (freezeOn != nullptr && freezeOn->load (std::memory_order_relaxed) >= 0.5f)
+        return unendingTailSeconds();
+
     // Phase 4 Wave 3: Shimmer lengthens the tail; at 100 % it takes about half as long again to die
     // away (the model), so three times the IR covers it.
     const auto shimmer = shimmerAmount != nullptr && shimmerAmount->load (std::memory_order_relaxed) > 0.0f;

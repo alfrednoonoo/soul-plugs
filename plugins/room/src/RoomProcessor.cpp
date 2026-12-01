@@ -257,7 +257,7 @@ bool RoomProcessor::isPredelayCapped() const noexcept
 double RoomProcessor::getTailLengthSeconds() const
 {
     if (isOn ("freeze"))
-        return std::numeric_limits<double>::infinity();
+        return unendingTailSeconds(); // Phase 6: a long finite tail on AU, as Delay and Verb
 
     // Phase 4 Wave 3: Shimmer lengthens the tail (to about twice at 100 %), so the host gets three
     // times as long while it's up, as Verb does.

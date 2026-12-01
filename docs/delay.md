@@ -443,11 +443,11 @@ One push, with every decision A and mockup 69 (`reference/phase4/69__delay_w3_mo
 
 Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/delay.md`.
 
-- **Same sound everywhere (every project):** P6-DELAY-2 (the loop's shaping shared with the output's when they're the same value).
+- **Same sound everywhere (every project):** P6-DELAY-2 (the loop's shaping shared with the output's when they're the same value), P6-DELAY-3 (a shorter loop for plain taps), P6-DELAY-10 (the host is told the tail is unending while Freeze is on or a tap's Feedback is 100 % or more: infinite on VST3, 60 s on AU).
 - **DSP revision 1, new instances only** (`DelayDsp::latestDspRevision`). For the v1.7.5 manual, the fixes only new instances get:
   - P6-DELAY-1: Mod rate and Random glide when they move, so turning or automating them doesn't click.
   - P6-DELAY-6: Character Amount and Duck's threshold glide likewise.
   - P6-CORE-6: the output ceiling holds the true peak as Soul Limit does; its latency is shorter (64 samples at 48 kHz, not 104).
-- **Not yet:** P6-DELAY-3, 4 and 12 (bit-exact, a later session), P6-DELAY-10 (waits for a decision on AU's infinite tail), P6-DELAY-5, 7 and 9 (step 5), P6-DELAY-8 and 11 (step 6).
+- **Not yet:** P6-DELAY-4 and 12 (bit-exact, a later session), P6-DELAY-5, 7 and 9 (step 5), P6-DELAY-8 and 11 (step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/DelayP6Tests.cpp` against `tests/LegacyDelayV174Dsp.*`; model `docs/research/phase6/delay-model.py`; `tests/CoreCeilingTests.cpp`.
-- **CPU** (`delay p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), four saturated taps), Windows / Mac: 1.218 % to 1.065 % (−13 %) / 1.035 % to 0.894 % (−14 %).
+- **CPU** (`delay p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), four saturated taps), Windows / Mac: 1.218 % to 1.065 % (−13 %) / 1.035 % to 0.894 % (−14 %). With P6-DELAY-3 (run 46609509655), v1.7.4 to today, Windows / Mac: 16 plain taps 3.458 to 1.635 % (−53 %) / 2.802 to 1.076 % (−62 %); 4 plain taps −51 % / −53 %; 1 plain tap −42 % / −45 %; four saturated taps −48 % / −49 %.

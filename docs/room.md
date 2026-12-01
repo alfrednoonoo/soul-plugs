@@ -450,6 +450,7 @@ One push, with every decision A and mockup 73 A. Tests in `tests/RoomW3Tests.cpp
 Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/room.md`.
 
 - **Same sound everywhere (every project):** P6-ROOM-1 (a NaN or infinity on the input or key reads as silence, so it can't stay in the network), P6-ROOM-2 (floors without the library call), P6-ROOM-3 (whole-sample reads when settled; each knot's sine reused), P6-ROOM-4's Ducking and gate parts.
+- **Host tail (every project, 1 December 2026):** frozen, Room tells the host its tail is unending as Delay and Verb do: infinite on VST3 as before, 60 s on AU (it was infinite there too; user's decision for P6-DELAY-10).
 - **No DSP revision:** nothing in step 3 changes Room's sound.
 - **Not in step 3:** the gate's linear-domain test (later), P6-ROOM-6 (step 5), P6-ROOM-5 and 7 (step 6).
 - **State:** unchanged. **Tests:** `tests/RoomP6Tests.cpp` against `tests/LegacyRoomV174Dsp.*`.

@@ -118,7 +118,7 @@ Live behaviour on IR changes: none of these vendors documents how a swap sounds.
 
 **P6-VERB-4. Infinite tail while frozen.** Kind: correctness. Priority: medium. Effort: S. Bit-exact (no audio change). No approval. Test: `getTailLengthSeconds()` returns infinity with Freeze on, the IR tail otherwise; host harness: frozen pad keeps sounding after input stops with silence suspension on.
 
-*Waiting for a decision*: as P6-DELAY-10, an infinite tail on AU (`docs/research/phase6/delay.md`).
+*As built* (1 December 2026, every revision, no change to the audio): infinity on VST3 and a 60 s tail on AU (user, 1 December 2026), through `FancyProcessor::unendingTailSeconds`, as P6-DELAY-10. Frozen, the tail is unending; otherwise the IR's length as before. Soul Room's Freeze, which returned infinity on every format since Wave 3, uses the same helper. Test: `tests/VerbW3Tests.cpp`, as VST3 and as AU.
 
 **P6-VERB-5. Freeze capture without allocation and with half the FFTs.** Kind: correctness and performance. Priority: medium. Effort: S. Pack L + iR into one `ComplexFft` per frame (8 transforms instead of 16), no JUCE real-only call on the audio thread. Changes output on Windows (Freeze is automatable, so keep the old capture for old projects). No approval. Test: an allocation-trap run at 384 kHz with Freeze toggled; capture spectrum within 0.01 dB of the old; worst block time at Freeze-on halves.
 

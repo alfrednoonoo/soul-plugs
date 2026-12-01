@@ -692,7 +692,7 @@ One push, with every decision A and mockup 72 A (`reference/phase4/72__verb_w3_m
 
 Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/verb.md`.
 
-- **Same sound everywhere (every project):** P6-VERB-3 (denormals flushed on the convolver's worker too), P6-VERB-8 in part (no `%` on the rings or the spectrum split).
+- **Same sound everywhere (every project):** P6-VERB-3 (denormals flushed on the convolver's worker too), P6-VERB-8 in part (no `%` on the rings or the spectrum split), P6-VERB-4 (frozen, the host is told the tail is unending: infinite on VST3, 60 s on AU).
 - **No DSP revision:** nothing in step 3 changes Verb's sound.
-- **Not yet:** P6-VERB-4 (waits for the AU tail decision), P6-VERB-6 and the rest of 8 (later), P6-VERB-1 (step 4), P6-VERB-2, 5, 7, 9 and 10 (step 5), P6-VERB-11 (step 6).
+- **Not yet:** P6-VERB-6 and the rest of 8 (later), P6-VERB-1 (step 4), P6-VERB-2, 5, 7, 9 and 10 (step 5), P6-VERB-11 (step 6).
 - **State:** unchanged. **Tests:** the existing Verb legacy renders.

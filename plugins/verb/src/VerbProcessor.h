@@ -141,6 +141,7 @@ private:
 
     // Phase 4 Wave 3: read by getTailLengthSeconds(), which is const.
     std::atomic<float>* shimmerAmount = nullptr;
+    std::atomic<float>* freezeOn = nullptr; // Phase 6 (P6-VERB-4)
 
     BuildThread buildThread;
 

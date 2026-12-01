@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
+#include <limits>
 
 namespace fancy
 {
@@ -42,6 +43,18 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
+
+    // The tail while a plugin can ring forever (Freeze, or Feedback at 100 % and over). JUCE's
+    // VST3 wrapper reports infinity as kInfiniteTail; its AU wrapper hands the number to the host
+    // as it is, and what Logic or auval do with infinity isn't documented, so an AU gets a long
+    // finite tail instead (user, 1 December 2026; P6-DELAY-10, P6-VERB-4).
+    static constexpr double unendingTailOnAuSeconds = 60.0;
+
+    double unendingTailSeconds() const noexcept
+    {
+        const auto isAu = wrapperType == wrapperType_AudioUnit || wrapperType == wrapperType_AudioUnitv3;
+        return isAu ? unendingTailOnAuSeconds : std::numeric_limits<double>::infinity();
+    }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }

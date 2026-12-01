@@ -320,6 +320,18 @@ float DelayProcessor::read (const char* parameterId) const
     return const_cast<DelayProcessor*> (this)->getApvts().getRawParameterValue (parameterId)->load (std::memory_order_relaxed);
 }
 
+double DelayProcessor::getTailLengthSeconds() const
+{
+    if (read ("freeze") >= 0.5f)
+        return unendingTailSeconds();
+
+    for (int tap = 0; tap < delay::maxTaps; ++tap)
+        if (isTapUsed (tap) && tapValues[(size_t) tap].feedback->load (std::memory_order_relaxed) >= 100.0f)
+            return unendingTailSeconds();
+
+    return delay::maxDelayMs * 0.001;
+}
+
 bool DelayProcessor::isTapUsed (int tap) const
 {
     return tapValues[(size_t) tap].used->load (std::memory_order_relaxed) >= 0.5f;

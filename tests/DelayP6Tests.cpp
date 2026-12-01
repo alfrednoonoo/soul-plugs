@@ -5,6 +5,7 @@
 // threshold glide). LegacyDelayV174Dsp is DelayDsp as released in v1.7.4.
 
 #include "DelayDsp.h"
+#include "DelayProcessor.h"
 #include "LegacyDelayV174Dsp.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -420,6 +421,45 @@ TEST_CASE ("Delay P6-DELAY-3: every preset with plain taps renders as v1.7.4 in 
         differing += (a.left[(size_t) i] != b.left[(size_t) i] ? 1 : 0) + (a.right[(size_t) i] != b.right[(size_t) i] ? 1 : 0);
 
     CHECK (differing == 0);
+}
+
+TEST_CASE ("Delay P6-DELAY-10: the tail is unending while it can ring forever, finite on AU", "[delay][p6]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    for (const auto au : { false, true })
+    {
+        juce::AudioProcessor::setTypeOfNextNewPlugin (au ? juce::AudioProcessor::wrapperType_AudioUnit
+                                                         : juce::AudioProcessor::wrapperType_VST3);
+        DelayProcessor processor;
+        juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+        INFO ("AU " << au);
+
+        const auto set = [&] (const juce::String& id, float value)
+        {
+            auto& parameter = *processor.getApvts().getParameter (id);
+            parameter.setValueNotifyingHost (parameter.convertTo0to1 (value));
+        };
+
+        const auto unending = [&] (double tail)
+        {
+            return au ? tail == fancy::FancyProcessor::unendingTailOnAuSeconds : std::isinf (tail);
+        };
+
+        CHECK (processor.getTailLengthSeconds() == delay::maxDelayMs * 0.001);
+
+        set ("freeze", 1.0f);
+        CHECK (unending (processor.getTailLengthSeconds()));
+        set ("freeze", 0.0f);
+
+        // A tap at 100 % rings forever; an unused tap at 100 % plays nothing.
+        set (DelayProcessor::id (1, "fb"), 100.0f);
+        CHECK (processor.getTailLengthSeconds() == delay::maxDelayMs * 0.001);
+        set (DelayProcessor::id (1, "used"), 1.0f);
+        CHECK (unending (processor.getTailLengthSeconds()));
+        set (DelayProcessor::id (1, "fb"), 99.0f);
+        CHECK (processor.getTailLengthSeconds() == delay::maxDelayMs * 0.001);
+    }
 }
 
 TEST_CASE ("delay p6 cpu measurement", "[.measure]")

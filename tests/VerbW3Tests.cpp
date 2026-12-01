@@ -782,3 +782,31 @@ TEST_CASE ("verb w3 cpu measurement", "[.measure]")
                  frozen, x (frozen).c_str(), frozen - plain, x (frozen - plain).c_str());
     SUCCEED();
 }
+
+TEST_CASE ("Verb P6-VERB-4: frozen, the tail is unending, finite on AU", "[verb][p6]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    for (const auto au : { false, true })
+    {
+        juce::AudioProcessor::setTypeOfNextNewPlugin (au ? juce::AudioProcessor::wrapperType_AudioUnit
+                                                         : juce::AudioProcessor::wrapperType_VST3);
+        VerbProcessor processor;
+        juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+        INFO ("AU " << au);
+
+        const auto plain = processor.getTailLengthSeconds();
+        CHECK (std::isfinite (plain));
+
+        setParameter (processor, "freeze", 1.0f);
+        const auto frozen = processor.getTailLengthSeconds();
+
+        if (au)
+            CHECK (frozen == fancy::FancyProcessor::unendingTailOnAuSeconds);
+        else
+            CHECK (std::isinf (frozen));
+
+        setParameter (processor, "freeze", 0.0f);
+        CHECK (processor.getTailLengthSeconds() == plain);
+    }
+}

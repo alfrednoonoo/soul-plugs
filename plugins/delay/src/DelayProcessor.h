@@ -19,7 +19,8 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
-    double getTailLengthSeconds() const override { return delay::maxDelayMs * 0.001; }
+    // Phase 6 (P6-DELAY-10): unending while Freeze is on or a tap's Feedback is 100 % or more.
+    double getTailLengthSeconds() const override;
 
     juce::AudioProcessorEditor* createEditor() override;
 
