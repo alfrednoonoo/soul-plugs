@@ -1,0 +1,221 @@
+// Soul Delay's DSP as released in v1.7.4, a copy of plugins/delay/src/LegacyDelayV174Dsp.h at commit 98d877f,
+// renamed, kept so tests/DelayP6Tests.cpp can check Phase 6's changes against it.
+
+#pragma once
+
+#include <fancy/dsp/DelayTime.h>
+#include <fancy/dsp/PitchShifter.h>
+
+#include <fancy/dsp/Smoother.h>
+#include <fancy/dsp/Svf.h>
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+// See docs/delay.md.
+class LegacyDelayV174Dsp
+{
+public:
+    enum Character { clean, tape, bbd };
+    enum ModShape { sine, triangle };
+
+    struct TapSpec
+    {
+        bool used = false, on = true, solo = false;
+        bool noteMode = true, pingPong = false, filtersInLoop = true, saturate = false;
+        double lengthMs = 375.0;
+        delay::NoteLength noteLength;
+        double feedback = 0.0;          // 1 is 100 %
+        double lowpassHz = 22000.0, highpassHz = 20.0;
+        double bits = 24.0, width = 1.0, volumeGain = 1.0, pan = 0.0;
+
+        // Phase 3 Q2.3. The defaults leave the tap as it was, to the bit.
+        int character = clean;
+        double characterAmount = 0.5;   // 0 to 1
+        double modRateHz = 0.8, modDepthCents = 0.0, modRandom = 0.3;
+        double diffusion = 0.0;         // 0 to 1
+
+        // Phase 4 Wave 2: the LFO's shape, and how far ahead the right channel's LFO runs.
+        // Sine at 90 degrees is the modulation as it was, to the bit.
+        int modShape = sine;
+        double modStereoDegrees = 90.0; // 0 to 180
+
+        // Phase 4 Wave 3: the repeats played backwards, and shifted in pitch. Off and 0 are the
+        // tap as it was, to the bit.
+        bool reverse = false;
+        double pitchSemitones = 0.0;    // -12 to 12
+    };
+
+    struct Targets
+    {
+        std::array<TapSpec, delay::maxTaps> taps {};
+        double bpm = 120.0;
+        double wetGain = 1.0, dryGain = 1.0, outputGain = 1.0;
+        bool smoothTime = true, bypass = false;
+
+        // Phase 3 Q2.3: ducking, swing, and the fast tanh (off for states saved before it).
+        double duckAmountDb = 0.0, duckThresholdDb = -24.0, duckReleaseMs = 250.0;
+        double swing = 0.5;
+        bool fastTanh = false;
+
+        // Phase 4 Wave 1 (docs/delay.md): the loops hold and the input stops. Off is the delay as it was.
+        bool freeze = false;
+
+        // Phase 4 Wave 3: the host's transport at the start of the block, so a Note-mode reverse
+        // tap's windows start on its note grid.
+        bool hostPlaying = false;
+        double hostPpq = 0.0;
+    };
+
+    // tanh within 5e-4, never above 1 in size (Phase 3 Q2.3).
+    static double fastTanh (double x) noexcept;
+
+    static constexpr double lowpassOffHz = 22000.0, highpassOffHz = 20.0;
+    static constexpr double fullBits = 24.0;
+
+    static double tapMs (const TapSpec& spec, double bpm, double swing = 0.5) noexcept;
+
+    void prepare (double sampleRate);
+    void reset();
+
+    // Call once per block before process().
+    void setTargets (const Targets& targets, bool isMono = false) noexcept;
+
+    // Jumps to the targets with no smoothing, for prepare and offline starts.
+    void snapToTargets (const Targets& targets, bool isMono = false) noexcept;
+
+    void process (float* const* channels, int numChannels, int numSamples) noexcept;
+
+    // The tap's current delay. Exposed for tests.
+    int getDelaySamples (int tap) const noexcept { return taps[(size_t) tap].targetDelay; }
+
+    // Phase 4 Wave 3: how far ahead of the tap time a pitched tap reads the ring, the shifter's
+    // average delay; and the reverse window, for tests.
+    int getPitchLeadSamples() const noexcept { return pitchLead; }
+    int getReverseWindowSamples (int tap) const noexcept { return taps[(size_t) tap].reverseWindow; }
+    bool isTapAsleep (int tap) const noexcept { return taps[(size_t) tap].asleep; }
+
+private:
+    using Smoother = fancy::dsp::Smoother;
+
+    struct Tap
+    {
+        std::vector<float> ring[2];
+
+        Smoother feedback, width, volume, panLeft, panRight, inGate, outGate;
+        Smoother lowpassMix, highpassMix, crushMix, loopMix, saturateMix, pingMix, startLeft;
+        Smoother lowpassOctaves, highpassOctaves, bits;
+
+        fancy::dsp::SvfCoefficients lowpassCoefficients, highpassCoefficients;
+        fancy::dsp::Svf lowpass[2], highpass[2];
+
+        double crushScale = 8388608.0;
+        double dcInput[2] {}, dcOutput[2] {};
+
+        int targetDelay = 1;
+        int headA = 1, headB = 1, fadeLeft = 0;
+        double glidePosition = 1.0;
+        bool smoothTime = true;
+
+        int quietSamples = 0;
+        bool asleep = true;
+
+        // Phase 3 Q2.3.
+        Smoother modDepth, tapeMix, bbdMix, diffusion;
+        double modRate = 0.8, modRandom = 0.3, characterAmount = 0.5, bbdCutoffHz = 15000.0;
+        double modPhase = 0.0, walk = 0.0, walkTarget = 0.0;
+
+        // The modulation sine as a rotating phasor (sin, cos), and the amplitude for the
+        // depth and rate it was last worked out for.
+        double modSin = 0.0, modCos = 1.0, modStepSin = 0.0, modStepCos = 1.0, modStepRate = -1.0;
+        double modAmplitude = 0.0, modAmplitudeDepth = -1.0, modAmplitudeRate = -1.0;
+        int walkCountdown = 0;
+        std::uint32_t noiseState = 1;
+
+        // Phase 4 Wave 2: Shape's crossfade (0 sine, 1 triangle), the stereo offset as a fraction
+        // of a cycle (a quarter is 90 degrees), and its sine and cosine for the value last used.
+        Smoother shapeMix, stereoOffset;
+        double stereoSin = 1.0, stereoCos = 0.0, stereoFor = 0.25;
+
+        struct ToneState
+        {
+            double bump1 = 0.0, bump2 = 0.0, loss = 0.0;
+            fancy::dsp::Svf bbdA, bbdB;
+            double envelope = 0.0;
+        };
+
+        ToneState tone[2];
+        fancy::dsp::SvfCoefficients bbdCoefficients;
+        double bumpB0 = 1.0, bumpB1 = 0.0, bumpB2 = 0.0, bumpA1 = 0.0, bumpA2 = 0.0, lossCoefficient = 1.0;
+        double lastCharacterAmount = -1.0, lastCutoff = -1.0;
+        bool characterActive = false, diffusionActive = false;
+
+        std::vector<float> diffusers[2][4];
+        int diffuserLength[2][4] {};
+        int diffuserIndex[2][4] {};
+
+        // Phase 4 Wave 3. Pitch in semitones, glided; the pitched path's and the reverse head's
+        // crossfades. The shifter runs only while its crossfade is above 0.
+        fancy::dsp::PitchShifter shifter;
+        Smoother pitch, pitchMix, reverseMix;
+        double ratio = 1.0, ratioFor = 0.0;
+        bool shifterRunning = false, noteMode = true;
+
+        // Pitch is wanted; the pitched path's crossfade waits until the shifter has heard
+        // shifterWarmMs of the ring, so it never fades in on its own empty line.
+        bool pitchWanted = false;
+        int warmed = 0;
+
+        // The reverse head: the window it is in (latched at each window's start), the sample
+        // within it, its delay (growing by 1 + ratio a sample), and the fade-in after a jump to
+        // the host's grid.
+        int reverseWindow = 1, reverseK = 0, sinceJump = 1 << 30;
+        double reverseDelay = 0.0;
+        fancy::dsp::Svf reverseLowpass[2], reverseHighpass[2];
+    };
+
+    void updateCoefficients (Tap&) noexcept;
+    void processTap (Tap&, const float* inLeft, const float* inRight, double* wetLeft, double* wetRight, int numSamples, const double* frozen = nullptr) noexcept;
+    float readHead (const Tap&, int channel, int writeAt, int head) const noexcept;
+    float readGlide (const Tap&, int channel, int writeAt) const noexcept;
+    float readAt (const Tap&, int channel, int writeAt, double position) const noexcept;
+    double applyCharacter (Tap&, int channel, double value, double tapeMix, double bbdMix) noexcept;
+    void updateCharacter (Tap&) noexcept;
+    double diffuse (Tap&, int channel, double value, double coefficient) noexcept;
+    void setTapTargets (Tap&, const TapSpec&, bool anySolo, double bpm, double swing, bool smoothTime, bool isMono) noexcept;
+    void snapTap (Tap&) noexcept;
+
+    // Phase 4 Wave 3.
+    int reverseWindowFor (const Tap&) const noexcept;
+    void restartReverse (Tap&) noexcept;
+    void followHostGrid (Tap&) noexcept;
+
+    double rate = 44100.0;
+    int ringSize = 0, ringMask = 0, maxDelaySamples = 1, fadeSamples = 1;
+    int writeIndex = 0;
+    double dcCoefficient = 0.999, glideCoefficient = 0.001;
+
+    std::array<Tap, delay::maxTaps> taps;
+
+    Smoother wetGain, dryGain, outputGain, bypassMix;
+
+    // Phase 3 Q2.3.
+    // Phase 4 Wave 1: Freeze's crossfade, 30 ms, worked out once per chunk for every tap.
+    fancy::dsp::Smoother freezeMix;
+    bool freezeOn = false;
+    Smoother duckAmount;
+    double duckThresholdDb = -24.0, duckEnvelope = 0.0, duckAttack = 1.0, duckRelease = 1.0;
+
+    // The duck gain is worked out every duckInterval samples and ramped in between.
+    static constexpr int duckInterval = 8;
+    double duckGain = 1.0, duckStep = 0.0;
+    int duckCountdown = 0;
+    bool useFastTanh = false;
+
+    // Phase 4 Wave 3: the shifter's average delay in whole samples, the reverse windows' 5 ms
+    // fades, and the host's transport for this block.
+    int pitchLead = 1, reverseFade = 1, shifterWarm = 1;
+    bool hostPlaying = false;
+    double hostPpq = 0.0, hostBpm = 120.0;
+};

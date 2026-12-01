@@ -299,7 +299,7 @@ DelayProcessor::DelayProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), DelayDsp::latestDspRevision)
 {
     auto& apvts = getApvts();
 
@@ -398,6 +398,8 @@ DelayDsp::Targets DelayProcessor::readTargets() const
     targets.fastTanh = read ("satCurve") >= 0.5f;
     targets.freeze = read ("freeze") >= 0.5f;
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

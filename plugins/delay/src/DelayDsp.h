@@ -63,7 +63,13 @@ public:
         // tap's windows start on its note grid.
         bool hostPlaying = false;
         double hostPpq = 0.0;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-DELAY-1 and P6-DELAY-6.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     // tanh within 5e-4, never above 1 in size (Phase 3 Q2.3).
     static double fastTanh (double x) noexcept;
@@ -135,6 +141,11 @@ private:
         Smoother shapeMix, stereoOffset;
         double stereoSin = 1.0, stereoCos = 0.0, stereoFor = 0.25;
 
+        // Phase 6, revision 1: Mod rate (in log Hz), Random (P6-DELAY-1) and Character Amount
+        // (P6-DELAY-6) glide, and land exactly on the values asked for.
+        Smoother logModRate, modRandomGlide, characterGlide;
+        double modRateWanted = 0.8, modRandomWanted = 0.3, characterWanted = 0.5;
+
         struct ToneState
         {
             double bump1 = 0.0, bump2 = 0.0, loss = 0.0;
@@ -203,6 +214,10 @@ private:
     bool freezeOn = false;
     Smoother duckAmount;
     double duckThresholdDb = -24.0, duckEnvelope = 0.0, duckAttack = 1.0, duckRelease = 1.0;
+
+    // Phase 6 (P6-CORE-1): this instance's DSP revision; at 1, Duck's threshold glides (P6-DELAY-6).
+    int dspRevision = 0;
+    Smoother duckThreshold;
 
     // The duck gain is worked out every duckInterval samples and ramped in between.
     static constexpr int duckInterval = 8;

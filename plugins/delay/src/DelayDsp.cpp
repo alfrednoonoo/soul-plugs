@@ -181,6 +181,10 @@ void DelayDsp::prepare (double sampleRate)
         for (auto* smoother : { &tap.modDepth, &tap.diffusion })
             smoother->setTime (parameterMs, rate);
 
+        // Phase 6, revision 1 (P6-DELAY-1 and 6).
+        for (auto* smoother : { &tap.logModRate, &tap.modRandomGlide, &tap.characterGlide })
+            smoother->setTime (parameterMs, rate);
+
         for (auto* smoother : { &tap.tapeMix, &tap.bbdMix })
             smoother->setTime (characterMs, rate);
 
@@ -216,6 +220,7 @@ void DelayDsp::prepare (double sampleRate)
     shifterWarm = std::max (1, (int) std::lround (shifterWarmMs * 0.001 * rate));
 
     duckAmount.setTime (parameterMs, rate);
+    duckThreshold.setTime (parameterMs, rate);
     duckAttack = 1.0 - std::exp (-1.0 / (0.001 * rate));
 
     for (auto* smoother : { &wetGain, &dryGain, &outputGain })
@@ -287,9 +292,24 @@ void DelayDsp::setTapTargets (Tap& tap, const TapSpec& spec, bool anySolo, doubl
 {
     // Phase 3 Q2.3.
     tap.modDepth.setTarget (spec.used ? std::max (0.0, spec.modDepthCents) : 0.0);
-    tap.modRate = std::clamp (spec.modRateHz, 0.05, 20.0);
-    tap.modRandom = std::clamp (spec.modRandom, 0.0, 1.0);
-    tap.characterAmount = std::clamp (spec.characterAmount, 0.0, 1.0);
+    tap.modRateWanted = std::clamp (spec.modRateHz, 0.05, 20.0);
+    tap.modRandomWanted = std::clamp (spec.modRandom, 0.0, 1.0);
+    tap.characterWanted = std::clamp (spec.characterAmount, 0.0, 1.0);
+
+    // Phase 6, revision 1 (P6-DELAY-1 and 6): Mod rate, Random and Character Amount glide; at
+    // revision 0 they jump, as in v1.7.4.
+    if (dspRevision >= 1)
+    {
+        tap.logModRate.setTarget (std::log (tap.modRateWanted));
+        tap.modRandomGlide.setTarget (tap.modRandomWanted);
+        tap.characterGlide.setTarget (tap.characterWanted);
+    }
+    else
+    {
+        tap.modRate = tap.modRateWanted;
+        tap.modRandom = tap.modRandomWanted;
+        tap.characterAmount = tap.characterWanted;
+    }
     tap.tapeMix.setTarget (spec.character == tape ? 1.0 : 0.0);
     tap.bbdMix.setTarget (spec.character == bbd ? 1.0 : 0.0);
     tap.diffusion.setTarget (std::clamp (spec.diffusion, 0.0, 1.0));
@@ -379,6 +399,14 @@ void DelayDsp::snapTap (Tap& tap) noexcept
     tap.glidePosition = (double) tap.targetDelay;
     tap.fadeLeft = 0;
 
+    // Phase 6, revision 1: the glides start where they're asked to be.
+    tap.logModRate.snapToTarget();
+    tap.modRandomGlide.snapToTarget();
+    tap.characterGlide.snapToTarget();
+    tap.modRate = tap.modRateWanted;
+    tap.modRandom = tap.modRandomWanted;
+    tap.characterAmount = tap.characterWanted;
+
     tap.lowpassCoefficients.set (std::exp2 (tap.lowpassOctaves.getCurrent()), filterQ, rate);
     tap.highpassCoefficients.set (std::exp2 (tap.highpassOctaves.getCurrent()), filterQ, rate);
     tap.crushScale = std::exp2 (tap.bits.getCurrent() - 1.0);
@@ -442,6 +470,8 @@ void DelayDsp::setTargets (const Targets& targets, bool isMono) noexcept
     const auto anySolo = std::any_of (targets.taps.begin(), targets.taps.end(),
                                       [] (const TapSpec& spec) { return spec.used && spec.on && spec.solo; });
 
+    dspRevision = targets.dspRevision;
+
     for (size_t i = 0; i < taps.size(); ++i)
         setTapTargets (taps[i], targets.taps[i], anySolo, targets.bpm, targets.swing, targets.smoothTime, isMono);
 
@@ -452,7 +482,11 @@ void DelayDsp::setTargets (const Targets& targets, bool isMono) noexcept
 
     // Phase 3 Q2.3.
     duckAmount.setTarget (std::clamp (targets.duckAmountDb, 0.0, 24.0));
-    duckThresholdDb = targets.duckThresholdDb;
+    // Phase 6, revision 1 (P6-DELAY-6): the threshold glides; at revision 0 it jumps.
+    if (dspRevision >= 1)
+        duckThreshold.setTarget (targets.duckThresholdDb);
+    else
+        duckThresholdDb = targets.duckThresholdDb;
     duckRelease = 1.0 - std::exp (-1.0 / (std::max (1.0, targets.duckReleaseMs) * 0.001 * rate));
     useFastTanh = targets.fastTanh;
 
@@ -474,6 +508,12 @@ void DelayDsp::snapToTargets (const Targets& targets, bool isMono) noexcept
 
     for (auto* smoother : { &wetGain, &dryGain, &outputGain, &bypassMix, &duckAmount, &freezeMix })
         smoother->snapToTarget();
+
+    if (dspRevision >= 1)
+    {
+        duckThreshold.snapTo (targets.duckThresholdDb);
+        duckThresholdDb = targets.duckThresholdDb;
+    }
 }
 
 float DelayDsp::readHead (const Tap& tap, int channel, int writeAt, int head) const noexcept
@@ -617,9 +657,27 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
     auto writeAt = writeIndex;
     auto wroteSound = false;
 
+    const auto revised = dspRevision >= 1;
+
     for (int i = 0; i < numSamples; ++i)
     {
         updateCoefficients (tap);
+
+        // Phase 6, revision 1 (P6-DELAY-1 and 6): each glide lands on the value asked for, to the bit.
+        if (revised)
+        {
+            if (! tap.logModRate.isSettled())
+            {
+                const auto logRate = tap.logModRate.next();
+                tap.modRate = tap.logModRate.isSettled() ? tap.modRateWanted : std::exp (logRate);
+            }
+
+            if (! tap.modRandomGlide.isSettled())
+                tap.modRandom = tap.modRandomGlide.next();
+
+            if (! tap.characterGlide.isSettled())
+                tap.characterAmount = tap.characterGlide.next();
+        }
 
         const auto feedback = tap.feedback.next();
         const auto inGate = tap.inGate.next();
@@ -889,7 +947,15 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
             const auto looped = read[ch] + (value - read[ch]) * loopMix;
 
             output[ch] = shaped ? shape (value, saturation, useFastTanh) : value;
-            loop[ch] = shaped ? shape (looped, saturation, useFastTanh) : looped;
+
+            // P6-DELAY-2: with Filters inside the loop the loop's input is usually the output's,
+            // so its shaping is too (the same value, sign of zero included).
+            if (! shaped)
+                loop[ch] = looped;
+            else if (looped == value && std::signbit (looped) == std::signbit (value))
+                loop[ch] = output[ch];
+            else
+                loop[ch] = shape (looped, saturation, useFastTanh);
 
             const auto blocked = loop[ch] - tap.dcInput[ch] + dcCoefficient * tap.dcOutput[ch];
             tap.dcInput[ch] = loop[ch];
@@ -1071,6 +1137,10 @@ void DelayDsp::process (float* const* channels, int numChannels, int numSamples)
         for (int i = 0; i < count; ++i)
         {
             auto wet = wetGain.next();
+
+            // Phase 6, revision 1 (P6-DELAY-6): the threshold glides, landing on the value asked for.
+            if (dspRevision >= 1 && ! duckThreshold.isSettled())
+                duckThresholdDb = duckThreshold.next();
 
             // Phase 3 Q2.3: the wet signal ducks while the input is over the threshold.
             if (const auto duck = duckAmount.next(); duck > 0.0)
