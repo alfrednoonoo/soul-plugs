@@ -294,6 +294,9 @@ void KickerProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Midi
     const float* sidechain[2] { numSidechain > 0 ? sidechainBuffer.getReadPointer (0) : nullptr,
                                 numSidechain > 1 ? sidechainBuffer.getReadPointer (1) : nullptr };
 
+    // Phase 6 (P6-KICKER-2): NaN and infinity read as silence, so one bad sample can't stop Kicker.
+    KickerDsp::sanitise (channels, numChannels, numSamples);
+
     inputMeter.push (channels, numChannels, numSamples);
 
     // Phase 4: Duck. The notice shows only while Duck is keyed by a sidechain that's silent.

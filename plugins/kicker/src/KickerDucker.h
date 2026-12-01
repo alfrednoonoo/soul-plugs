@@ -46,11 +46,29 @@ public:
     {
         for (int i = 0; i < numSamples; ++i)
         {
-            const auto level = key != nullptr ? (double) std::abs (key[i]) : 0.0;
+            // Phase 6 (P6-KICKER-2): a NaN or infinite key reads as silence, so it can't stick.
+            const auto raw = key != nullptr ? key[i] : 0.0f;
+            const auto level = std::isfinite (raw) ? (double) std::abs (raw) : 0.0;
             peak = level > peak ? level : peak + (level - peak) * peakRelease;
 
-            const auto db = 20.0 * std::log10 (std::max (peak, 1.0e-9));
-            const auto wanted = depthDb * std::clamp ((db - noneDb) / (fullDb - noneDb), 0.0, 1.0);
+            // P6-KICKER-4: below -24 dBFS the duck wanted is 0 and above -12 dBFS all of Depth,
+            // as the log10 gives there, so it's worked out only in between. The margins are far
+            // wider than log10's rounding.
+            auto wanted = 0.0;
+
+            if (peak > fullPeak)
+            {
+                wanted = depthDb * 1.0;
+            }
+            else if (peak >= nonePeak)
+            {
+                const auto db = 20.0 * std::log10 (std::max (peak, 1.0e-9));
+                wanted = depthDb * std::clamp ((db - noneDb) / (fullDb - noneDb), 0.0, 1.0);
+            }
+            else
+            {
+                wanted = depthDb * 0.0;
+            }
             envelopeDb += (wanted - envelopeDb) * (wanted > envelopeDb ? attack : release);
 
             // Let go completely once it's inaudible, so an idle Duck costs nothing.
@@ -73,4 +91,8 @@ private:
     double depthDb = 0.0, releaseMs = 120.0;
     double attack = 0.02, release = 0.0002, peakRelease = 0.0007;
     double peak = 0.0, envelopeDb = 0.0;
+
+    // P6-KICKER-4: the key's peak safely below -24 dBFS and above -12 dBFS.
+    const double nonePeak = std::pow (10.0, noneDb / 20.0) * (1.0 - 1.0e-9);
+    const double fullPeak = std::pow (10.0, fullDb / 20.0) * (1.0 + 1.0e-9);
 };

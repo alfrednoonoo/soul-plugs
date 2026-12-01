@@ -163,6 +163,16 @@ public:
         return std::copysign (knee + (1.0 - knee) * std::tanh ((magnitude - knee) / (1.0 - knee)), x);
     }
 
+    // Phase 6 (P6-KICKER-2): a NaN or infinite input sample becomes silence before anything reads
+    // it, so it can't stick in the filters or the sub generators. Finite input is untouched.
+    static void sanitise (float* const* channels, int numChannels, int numSamples) noexcept
+    {
+        for (int ch = 0; ch < numChannels; ++ch)
+            for (int i = 0; i < numSamples; ++i)
+                if (! std::isfinite (channels[ch][i]))
+                    channels[ch][i] = 0.0f;
+    }
+
     // For tests: the generator used with Mono sub on.
     const SubGenerator& getMonoGenerator() const noexcept { return generators[0]; }
 
