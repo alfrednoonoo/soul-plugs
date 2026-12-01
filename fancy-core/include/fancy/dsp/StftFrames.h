@@ -166,6 +166,17 @@ public:
         inputRings[(size_t) input][(size_t) (time & inputMask)] = value;
     }
 
+    // Phase 6 (P6-FIR-6): zeros in the last numSamples samples of one input, as if they had been
+    // written as zeros, for an owner that skips writing a silent input.
+    void clearRecentInput (int input, long long numSamples) noexcept
+    {
+        auto& ring = inputRings[(size_t) input];
+        const auto count = std::min (numSamples, std::min (time, (long long) inputSize));
+
+        for (long long j = 1; j <= count; ++j)
+            ring[(size_t) ((time - j) & inputMask)] = 0.0f;
+    }
+
     // One sample on. Starts a frame when one is due (finishing the last one's stages first), and
     // runs the stages whose time has come.
     template <typename RunStage, typename StartFrame>

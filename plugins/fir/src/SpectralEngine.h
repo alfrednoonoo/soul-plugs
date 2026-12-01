@@ -142,6 +142,13 @@ private:
     int seenProfileVersion = -1;
     bool profileReady[2] { false, false };
 
+    // P6-FIR-4: EQ mode's linear gains per domain, worked out again only after its curve changes.
+    std::vector<float> eqGain[2];
+    bool eqGainStale[2] { true, true };
+
+    // P6-FIR-6: how many samples the key's inputs have gone unwritten, since there was no key.
+    long long keySilentSamples = 0;
+
     std::vector<double> learnSum[2];
     int learnFrames = 0;
 

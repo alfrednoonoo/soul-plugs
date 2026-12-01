@@ -87,6 +87,7 @@ SpectralEngine::SpectralEngine (const Config& config, double sampleRate, Shared&
         priorSnr[ch].assign ((size_t) bins, 0.0f);
         smoothedKey[ch].assign ((size_t) bins, 0.0f);
         mask[ch].assign ((size_t) bins, 1.0f);
+        eqGain[ch].assign ((size_t) bins, 1.0f);
     }
 
     binHz.resize ((size_t) bins);
@@ -149,6 +150,7 @@ void SpectralEngine::reset() noexcept
     }
 
     resStarted[0] = resStarted[1] = false;
+    keySilentSamples = 0;
 }
 
 double SpectralEngine::perHop (double milliseconds) const noexcept
@@ -205,6 +207,10 @@ void SpectralEngine::refreshCurve (int curve) noexcept
     // Phase 4 Wave 2: a flat depth curve leaves Resonance on its old path, and a flat ratio curve
     // Compressor mode on its, to the bit.
     const auto domain = curve >= curvesPerDomain ? 1 : 0;
+
+    // P6-FIR-4: EQ mode's gains are worked out again only after the curve has changed.
+    if (baseCurve (curve) == eq)
+        eqGainStale[domain] = true;
 
     if (baseCurve (curve) == depthCurve)
         depthFlat[domain] = std::all_of (curveDb[curve].begin(), curveDb[curve].end(), [] (float value) { return value == 100.0f; });
@@ -688,6 +694,12 @@ void SpectralEngine::computeMasks() noexcept
 
     double reductionColumns[displayColumns] {};
 
+    // P6-FIR-6: Gate's and Subtract's display keeps each column's lowest gain and converts it once
+    // after the frame. The conversion never rises as the gain does, so each column reads exactly
+    // what converting every bin and keeping the largest gave.
+    double lowestGain[displayColumns];
+    std::fill (std::begin (lowestGain), std::end (lowestGain), std::numeric_limits<double>::infinity());
+
     // Resonance is linked: one gain for both channels, worked out once (in Mid/Side, once for
     // each domain).
     if (settings.mode == resonance)
@@ -714,10 +726,22 @@ void SpectralEngine::computeMasks() noexcept
 
         if (settings.mode == eq)
         {
-            const auto& curve = curveDb[curveFor (eq, ch)];
+            // P6-FIR-4: the curve's gains, kept until the curve changes.
+            const auto curveIndex = curveFor (eq, ch);
+            const auto eqDomain = curveIndex >= curvesPerDomain ? 1 : 0;
+            auto& cached = eqGain[eqDomain];
 
-            for (int k = 0; k < bins; ++k)
-                result[(size_t) k] = (float) std::pow (10.0, (double) curve[(size_t) k] / 20.0);
+            if (eqGainStale[eqDomain])
+            {
+                const auto& curve = curveDb[curveIndex];
+
+                for (int k = 0; k < bins; ++k)
+                    cached[(size_t) k] = (float) std::pow (10.0, (double) curve[(size_t) k] / 20.0);
+
+                eqGainStale[eqDomain] = false;
+            }
+
+            std::copy (cached.begin(), cached.end(), result.begin());
         }
         else if (settings.mode == gate)
         {
@@ -740,7 +764,7 @@ void SpectralEngine::computeMasks() noexcept
                 const auto column = binColumn[(size_t) k];
 
                 if (column >= 0 && shows)
-                    reductionColumns[column] = std::max (reductionColumns[column], -20.0 * std::log10 (std::max (value, 1.0e-6)));
+                    lowestGain[column] = std::min (lowestGain[column], value);
             }
         }
         else if (settings.mode == compressor)
@@ -773,7 +797,8 @@ void SpectralEngine::computeMasks() noexcept
                 envelopes[ch][(size_t) k] = (float) envelope;
 
                 const auto changeDb = expanding ? -std::min (envelope, maxExpansionDb) : envelope;
-                result[(size_t) k] = (float) std::pow (10.0, -changeDb / 20.0);
+                // P6-FIR-6: pow (10, 0) is exactly 1.
+                result[(size_t) k] = changeDb == 0.0 ? 1.0f : (float) std::pow (10.0, -changeDb / 20.0);
 
                 const auto column = binColumn[(size_t) k];
 
@@ -858,7 +883,7 @@ void SpectralEngine::computeMasks() noexcept
                 const auto column = binColumn[(size_t) k];
 
                 if (column >= 0 && shows)
-                    reductionColumns[column] = std::max (reductionColumns[column], -20.0 * std::log10 (std::max (value, 1.0e-6)));
+                    lowestGain[column] = std::min (lowestGain[column], value);
             }
         }
 
@@ -874,6 +899,10 @@ void SpectralEngine::computeMasks() noexcept
             for (auto& value : result)
                 value = 1.0f - value;
     }
+
+    for (int column = 0; column < displayColumns; ++column)
+        if (lowestGain[column] != std::numeric_limits<double>::infinity())
+            reductionColumns[column] = std::max (reductionColumns[column], -20.0 * std::log10 (std::max (lowestGain[column], 1.0e-6)));
 
     if (frameLearns)
         for (int column = 0; column < displayColumns; ++column)
@@ -1049,7 +1078,8 @@ void SpectralEngine::computeResonance (int domain, double* reductionColumns) noe
         reduction += (target - reduction) * (target > reduction ? attack : release);
         reductionState[(size_t) k] = (float) reduction;
 
-        resonanceGain[domain][(size_t) k] = (float) std::pow (10.0, -reduction / 20.0);
+        // P6-FIR-6: pow (10, 0) is exactly 1.
+        resonanceGain[domain][(size_t) k] = reduction == 0.0 ? 1.0f : (float) std::pow (10.0, -reduction / 20.0);
 
         const auto column = binColumn[(size_t) k];
 
@@ -1128,6 +1158,19 @@ void SpectralEngine::process (const float* inLeft, const float* inRight, const f
 
     const auto runOne = [this] (int stage) { runStage (stage); };
 
+    // P6-FIR-6: without a key, its inputs aren't written. When a key comes back, the samples it
+    // missed are made zeros, as they would have been written.
+    if (hasKey && keySilentSamples > 0)
+    {
+        framing.clearRecentInput (2, keySilentSamples);
+        framing.clearRecentInput (3, keySilentSamples);
+        keySilentSamples = 0;
+    }
+    else if (! hasKey)
+    {
+        keySilentSamples = std::min (keySilentSamples + (long long) numSamples, (long long) 1 << 40);
+    }
+
     const auto startFrame = [&]
     {
         frameChannels = numChannels > 1 ? 2 : 1;
@@ -1142,15 +1185,21 @@ void SpectralEngine::process (const float* inLeft, const float* inRight, const f
         {
             framing.write (0, 0.5f * (inLeft[i] + inRight[i]));
             framing.write (1, 0.5f * (inLeft[i] - inRight[i]));
-            framing.write (2, hasKey ? 0.5f * (keyLeft[i] + keyRight[i]) : 0.0f);
-            framing.write (3, hasKey ? 0.5f * (keyLeft[i] - keyRight[i]) : 0.0f);
+            if (hasKey)
+            {
+                framing.write (2, 0.5f * (keyLeft[i] + keyRight[i]));
+                framing.write (3, 0.5f * (keyLeft[i] - keyRight[i]));
+            }
         }
         else
         {
             framing.write (0, inLeft[i]);
             framing.write (1, numChannels > 1 ? inRight[i] : inLeft[i]);
-            framing.write (2, hasKey ? keyLeft[i] : 0.0f);
-            framing.write (3, hasKey ? keyRight[i] : 0.0f);
+            if (hasKey)
+            {
+                framing.write (2, keyLeft[i]);
+                framing.write (3, keyRight[i]);
+            }
         }
 
         // A frame is ready every hop, once the first frame has filled; an unfinished frame can't
