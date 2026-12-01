@@ -110,10 +110,19 @@ public:
     // 2 at 16 kHz and 0.5 at 62.5 Hz for +1.
     static double tiltFactor (double hz, double tilt) noexcept;
 
+    // A detector power's level in dB, as Gate and Compressor modes compare it with their curves.
+    static float levelDbOf (float loudest, double scale) noexcept;
+
+    // P6-FIR-6 (section 3 f): the smallest power (a float, 0 or more) whose levelDbOf is at or
+    // over thresholdDb, so `loudest >= smallestLoudestAt (t, scale)` decides as Gate's dB compare
+    // does. NaN when no power reaches it.
+    static float smallestLoudestAt (float thresholdDb, double scale) noexcept;
+
 private:
 
     double perHop (double milliseconds) const noexcept;
     void measureLevels (const std::vector<float>& spectrum) noexcept;
+    void measureLoudest (const std::vector<float>& spectrum) noexcept;
     float binPower (const std::vector<float>& spectrum, int bin) const noexcept;
 
     Config engineConfig;
@@ -145,6 +154,11 @@ private:
     // P6-FIR-4: EQ mode's linear gains per domain, worked out again only after its curve changes.
     std::vector<float> eqGain[2];
     bool eqGainStale[2] { true, true };
+
+    // P6-FIR-6 (section 3 f): Gate mode's thresholds as detector powers per domain, each worked
+    // out again only when its bin's threshold has changed, and the thresholds they were found for.
+    std::vector<float> gateOpensAt[2], gateThresholdSeen[2], detectorPowers;
+    bool gateOpensStale[2] { true, true };
 
     // P6-FIR-6: how many samples the key's inputs have gone unwritten, since there was no key.
     long long keySilentSamples = 0;

@@ -1,7 +1,7 @@
 // Phase 6 for Soul FIR (docs/research/phase6/fir.md, section 6): P6-FIR-4 (EQ mode's gains only
 // when the curve changes) and P6-FIR-6 (the display's levels converted once per column, no pow at
-// no reduction, no key writes without a key), bit-exact for every project. LegacyFirV174Engine is
-// SpectralEngine as released in v1.7.4.
+// no reduction, no key writes without a key, Gate's thresholds compared as powers), bit-exact for
+// every project. LegacyFirV174Engine is SpectralEngine as released in v1.7.4.
 
 #include "FirShared.h"
 #include "LegacyFirV174Engine.h"
@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -150,6 +151,8 @@ TEST_CASE ("FIR P6: every project renders as v1.7.4, to the bit, display include
                              Case { 1024, true, false, false, fir::eq, 1, 0, false },        // mono, low latency
                              Case { 2048, true, false, false, fir::gate, 2, 0, false },
                              Case { 2048, false, false, true, fir::gate, 2, 2, true },       // Mid/Side, key on and off, Listen
+                             Case { 4096, false, false, false, fir::gate, 1, 1, false },      // mono, key
+                             Case { 8192, true, false, false, fir::gate, 2, 0, false },       // staged, low latency
                              Case { 1024, false, false, false, fir::compressor, 2, 1, false },
                              Case { 4096, false, false, false, fir::compressor, 2, 2, false }, // key on and off
                              Case { 4096, false, false, true, fir::resonance, 2, 0, false },
@@ -182,6 +185,50 @@ TEST_CASE ("FIR P6: every project renders as v1.7.4, to the bit, display include
         peak = std::max (peak, std::abs (sample));
 
     CHECK (peak > 0.01f);
+}
+
+TEST_CASE ("FIR P6-FIR-6: Gate's power thresholds decide as the dB compare does", "[fir][p6]")
+{
+    std::mt19937 random (23);
+    std::uniform_real_distribution<float> thresholds (-120.0f, 10.0f);
+    std::vector<float> list { -std::numeric_limits<float>::infinity(), -200.0f, -199.99f, -100.0f, -60.0f, -45.0f,
+                              -38.0f, -30.0f, 0.0f, 6.0f };
+
+    for (int i = 0; i < 1000; ++i)
+        list.push_back (thresholds (random));
+
+    // 2 / window sum for Hann frames of 1024 to 16384, and others.
+    for (const auto scale : { 2.0 / 512.0, 2.0 / 2048.0, 2.0 / 8192.0, 1.0, 0.37, 3.0e-5 })
+    {
+        for (const auto thresholdDb : list)
+        {
+            INFO ("scale " << scale << ", threshold " << thresholdDb);
+            const auto at = fir::SpectralEngine::smallestLoudestAt (thresholdDb, scale);
+            REQUIRE (at >= 0.0f);
+
+            std::vector<float> powers { 0.0f, 1.0e-30f, 1.0e-12f, 1.0e-6f, 0.001f, 1.0f, 1000.0f, 1.0e30f,
+                                        std::numeric_limits<float>::infinity() };
+            auto below = at, above = at;
+
+            for (int k = 0; k < 8; ++k)
+            {
+                powers.push_back (below);
+                powers.push_back (above);
+                below = std::nextafter (below, 0.0f);
+                above = std::nextafter (above, std::numeric_limits<float>::infinity());
+            }
+
+            for (const auto power : powers)
+            {
+                INFO ("power " << power);
+                const auto byDb = (double) fir::SpectralEngine::levelDbOf (power, scale) >= (double) thresholdDb;
+                REQUIRE ((power >= at) == byDb);
+            }
+        }
+    }
+
+    // A threshold no power reaches.
+    REQUIRE (std::isnan (fir::SpectralEngine::smallestLoudestAt (std::numeric_limits<float>::quiet_NaN(), 1.0)));
 }
 
 // CPU before and after, in the same run: v1.7.4's engine against today's, stereo, at 4096 (the

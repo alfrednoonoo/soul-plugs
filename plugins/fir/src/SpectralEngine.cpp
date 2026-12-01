@@ -5,7 +5,9 @@
 #include <fancy/dsp/Compression.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
 #include <limits>
 #include <numbers>
@@ -127,6 +129,14 @@ SpectralEngine::SpectralEngine (const Config& config, double sampleRate, Shared&
     }
 
     detectorLevels.assign ((size_t) bins, 0.0f);
+    detectorPowers.assign ((size_t) bins, 0.0f);
+
+    // NaN is also the answer for a NaN threshold, so a bin never worked out reads right.
+    for (int domain = 0; domain < 2; ++domain)
+    {
+        gateOpensAt[domain].assign ((size_t) bins, std::numeric_limits<float>::quiet_NaN());
+        gateThresholdSeen[domain].assign ((size_t) bins, std::numeric_limits<float>::quiet_NaN());
+    }
 
     for (auto* state : { &resLevel, &resClipped, &resEnvelope, &resWeight })
         state->assign ((size_t) bins, 0.0f);
@@ -164,7 +174,7 @@ float SpectralEngine::binPower (const std::vector<float>& spectrum, int bin) con
     return re * re + im * im;
 }
 
-void SpectralEngine::measureLevels (const std::vector<float>& spectrum) noexcept
+void SpectralEngine::measureLoudest (const std::vector<float>& spectrum) noexcept
 {
     for (int k = 0; k < bins; ++k)
         scratch[(size_t) k] = binPower (spectrum, k);
@@ -176,9 +186,95 @@ void SpectralEngine::measureLevels (const std::vector<float>& spectrum) noexcept
         for (int j = std::max (0, k - detectorReach); j <= std::min (bins - 1, k + detectorReach); ++j)
             loudest = std::max (loudest, scratch[(size_t) j]);
 
-        const auto level = (double) loudest * levelScale * levelScale;
-        detectorLevels[(size_t) k] = (float) (10.0 * std::log10 (std::max (level, powerFloor)));
+        detectorPowers[(size_t) k] = loudest;
     }
+}
+
+void SpectralEngine::measureLevels (const std::vector<float>& spectrum) noexcept
+{
+    measureLoudest (spectrum);
+
+    for (int k = 0; k < bins; ++k)
+        detectorLevels[(size_t) k] = levelDbOf (detectorPowers[(size_t) k], levelScale);
+}
+
+float SpectralEngine::levelDbOf (float loudest, double scale) noexcept
+{
+    const auto level = (double) loudest * scale * scale;
+    return (float) (10.0 * std::log10 (std::max (level, powerFloor)));
+}
+
+float SpectralEngine::smallestLoudestAt (float thresholdDb, double scale) noexcept
+{
+    const auto passes = [thresholdDb, scale] (std::uint32_t bits)
+    { return (double) levelDbOf (std::bit_cast<float> (bits), scale) >= (double) thresholdDb; };
+
+    // Non-negative floats sort as their bit patterns do. under fails, above passes.
+    auto under = std::bit_cast<std::uint32_t> (0.0f);
+    auto above = std::bit_cast<std::uint32_t> (std::numeric_limits<float>::infinity());
+
+    // A power is never negative, so 0 passing means every one does.
+    if (passes (under))
+        return 0.0f;
+
+    if (! passes (above))
+        return std::numeric_limits<float>::quiet_NaN();
+
+    // Start at the threshold's power, then step away from it, doubling, until the edge is
+    // bracketed, then halve: about 8 log10s a threshold, as the guess lands near the edge.
+    const auto guess = (float) (std::pow (10.0, (double) thresholdDb / 10.0) / (scale * scale));
+
+    if (guess > 0.0f && guess < std::numeric_limits<float>::infinity())
+    {
+        const auto start = std::bit_cast<std::uint32_t> (guess);
+
+        if (passes (start))
+        {
+            above = start;
+
+            for (std::uint32_t step = 1; above - under > 1; step *= 2)
+            {
+                const auto next = above - std::min (step, above - under - 1);
+
+                if (! passes (next))
+                {
+                    under = next;
+                    break;
+                }
+
+                above = next;
+            }
+        }
+        else
+        {
+            under = start;
+
+            for (std::uint32_t step = 1; above - under > 1; step *= 2)
+            {
+                const auto next = under + std::min (step, above - under - 1);
+
+                if (passes (next))
+                {
+                    above = next;
+                    break;
+                }
+
+                under = next;
+            }
+        }
+    }
+
+    while (above - under > 1)
+    {
+        const auto middle = under + (above - under) / 2;
+
+        if (passes (middle))
+            above = middle;
+        else
+            under = middle;
+    }
+
+    return std::bit_cast<float> (above);
 }
 
 void SpectralEngine::refreshCurve (int curve) noexcept
@@ -211,6 +307,10 @@ void SpectralEngine::refreshCurve (int curve) noexcept
     // P6-FIR-4: EQ mode's gains are worked out again only after the curve has changed.
     if (baseCurve (curve) == eq)
         eqGainStale[domain] = true;
+
+    // P6-FIR-6 (section 3 f): and Gate mode's thresholds as powers.
+    if (baseCurve (curve) == gate)
+        gateOpensStale[domain] = true;
 
     if (baseCurve (curve) == depthCurve)
         depthFlat[domain] = std::all_of (curveDb[curve].begin(), curveDb[curve].end(), [] (float value) { return value == 100.0f; });
@@ -746,14 +846,37 @@ void SpectralEngine::computeMasks() noexcept
         else if (settings.mode == gate)
         {
             const auto attack = perHop (settings.gateAttackMs), release = perHop (settings.gateReleaseMs);
-            const auto& threshold = curveDb[curveFor (gate, ch)];
+            const auto curveIndex = curveFor (gate, ch);
+            const auto& threshold = curveDb[curveIndex];
 
-            measureLevels (useKey ? key : spectrum);
+            // P6-FIR-6 (section 3 f): each bin's power compared with its threshold's power, the
+            // same decision as comparing the levels in dB, without a log10 per bin.
+            const auto gateDomain = curveIndex >= curvesPerDomain ? 1 : 0;
+            auto& opensAt = gateOpensAt[gateDomain];
+
+            if (gateOpensStale[gateDomain])
+            {
+                auto& seen = gateThresholdSeen[gateDomain];
+
+                for (int k = 0; k < bins; ++k)
+                {
+                    const auto thresholdDb = threshold[(size_t) k];
+
+                    if (std::bit_cast<std::uint32_t> (thresholdDb) != std::bit_cast<std::uint32_t> (seen[(size_t) k]))
+                    {
+                        seen[(size_t) k] = thresholdDb;
+                        opensAt[(size_t) k] = smallestLoudestAt (thresholdDb, levelScale);
+                    }
+                }
+
+                gateOpensStale[gateDomain] = false;
+            }
+
+            measureLoudest (useKey ? key : spectrum);
 
             for (int k = 0; k < bins; ++k)
             {
-                const auto levelDb = (double) detectorLevels[(size_t) k];
-                const auto target = levelDb >= (double) threshold[(size_t) k] ? 1.0 : settings.gateFloorGain;
+                const auto target = detectorPowers[(size_t) k] >= opensAt[(size_t) k] ? 1.0 : settings.gateFloorGain;
 
                 auto value = (double) gain[(size_t) k];
                 value += (target - value) * (target > value ? attack : release);
