@@ -1,7 +1,8 @@
 // Phase 6 for Soul Room (docs/research/phase6/room.md, section 6): P6-ROOM-1 (a NaN or infinite
 // input or key sample reads as silence), P6-ROOM-2 (floors without the library call), P6-ROOM-3
 // (whole-sample reads when settled; each knot's sine reused) and P6-ROOM-4's Ducking and gate
-// parts, bit-exact for finite input. LegacyRoomV174Dsp is RoomDsp as released in v1.7.4.
+// parts (Ducking's log10 only where it matters, the gate's threshold compared as a level),
+// bit-exact for finite input. LegacyRoomV174Dsp is RoomDsp as released in v1.7.4.
 
 #include "LegacyRoomV174Dsp.h"
 #include "RoomDsp.h"
@@ -52,6 +53,7 @@ RoomDsp::Targets variantTargets (int variant, int step)
         case 2: t.ducking = 0.8; t.duckSidechain = true; t.listenDucking = step == 5; break;
         case 3: t.freeze = step >= 4 && step < 7; t.lowDecay = 2.0; t.attackMs = 150.0; break;
         case 4: t.shimmer = 0.5; t.eqMidDb = 3.0; t.autoGain = true; break;
+        case 5: t.gate = true; t.gateThresholdDb = -41.3 + 2.71 * step; t.gateHoldMs = 10.0; t.gateDecayMs = 5.0; break;
         default: break;
     }
 
@@ -127,7 +129,7 @@ std::vector<float> render (int variant, const Input& in, Convert&& convert)
 
 TEST_CASE ("Room P6: every project renders as v1.7.4, to the bit", "[room][p6]")
 {
-    const auto variant = GENERATE (0, 1, 2, 3, 4);
+    const auto variant = GENERATE (0, 1, 2, 3, 4, 5);
     INFO ("variant " << variant);
 
     const auto input = makeInput (96000, false);
@@ -150,6 +152,48 @@ TEST_CASE ("Room P6-ROOM-1: a NaN or infinity on the input or key renders as a z
         REQUIRE (std::isfinite (sample));
 
     REQUIRE (withBad == withZero);
+}
+
+TEST_CASE ("Room P6-ROOM-4: the gate's level threshold decides as the dB compare does", "[room][p6]")
+{
+    const auto overDb = [] (double level, double thresholdDb)
+    { return 20.0 * std::log10 (std::max (level, 1.0e-9)) > thresholdDb; };
+
+    std::mt19937 random (11);
+    std::uniform_real_distribution<double> thresholds (-100.0, 0.0);
+    std::vector<double> list { -std::numeric_limits<double>::infinity(), -180.0, -179.999, -100.0, -60.0, -30.0,
+                               -20.0, -6.0, 0.0, 6.0 };
+
+    for (int i = 0; i < 2000; ++i)
+        list.push_back (thresholds (random));
+
+    for (const auto thresholdDb : list)
+    {
+        INFO ("threshold " << thresholdDb);
+        const auto at = RoomDsp::smallestLevelOver (thresholdDb);
+        REQUIRE (at >= 0.0);
+
+        // The levels around the edge, a few doubles each way, and some far from it.
+        std::vector<double> levels { 0.0, 1.0e-12, 1.0e-9, 1.0e-6, 0.001, 0.5, 1.0, 4.0 };
+        auto below = at, above = at;
+
+        for (int k = 0; k < 8; ++k)
+        {
+            levels.push_back (below);
+            levels.push_back (above);
+            below = std::nextafter (below, 0.0);
+            above = std::nextafter (above, 10.0);
+        }
+
+        for (const auto level : levels)
+        {
+            INFO ("level " << level);
+            REQUIRE ((level >= at) == overDb (level, thresholdDb));
+        }
+    }
+
+    // A threshold no level is over: nothing opens the gate, as before.
+    REQUIRE (std::isnan (RoomDsp::smallestLevelOver (std::numeric_limits<double>::infinity())));
 }
 
 TEST_CASE ("room p6 cpu measurement", "[.measure]")
@@ -197,11 +241,12 @@ TEST_CASE ("room p6 cpu measurement", "[.measure]")
         RoomDsp::Targets t;
         t.quality = quality;
         t.ducking = 0.5;
+        t.gate = true;
 
         const auto old = measure.template operator()<LegacyRoomV174Dsp> (toLegacy (t));
         const auto now = measure.template operator()<RoomDsp> (t);
 
-        std::printf ("room p6 cpu (median of 5, 48 kHz, 128 samples, stereo, Ducking 50 %%), quality %d: v1.7.4 %.3f %%; today %.3f %% (%+.0f %%)\n",
+        std::printf ("room p6 cpu (median of 5, 48 kHz, 128 samples, stereo, Ducking 50 %%, gate on), quality %d: v1.7.4 %.3f %%; today %.3f %% (%+.0f %%)\n",
                      quality, old, now, 100.0 * (now / old - 1.0));
     }
 

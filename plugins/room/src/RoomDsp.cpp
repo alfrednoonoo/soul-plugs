@@ -1,6 +1,7 @@
 #include "RoomDsp.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numbers>
 
@@ -777,6 +778,14 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
     const auto holdSamples = (int) (std::clamp (targets.gateHoldMs, 10.0, 500.0) * 0.001 * sampleRate);
     const auto closeStep = 1.0 / std::max (1.0, std::clamp (targets.gateDecayMs, 5.0, 500.0) * 0.001 * sampleRate);
 
+    // P6-ROOM-4: the gate compares levels, not dB; the level is found again only when the
+    // threshold moves (bisection, about 64 log10s).
+    if (targets.gate && ! (targets.gateThresholdDb == gateThresholdSeen))
+    {
+        gateThresholdSeen = targets.gateThresholdDb;
+        gateOpenLevel = smallestLevelOver (gateThresholdSeen);
+    }
+
     for (int i = 0; i < numSamples; ++i)
     {
         // P6-ROOM-1: a NaN or infinite input sample reads as silence, so it can't stay in the
@@ -1107,7 +1116,7 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
         // Phase 4 Wave 1: the gate reads the input, so the reverb stops when the drum does.
         if (targets.gate || gateGain < 1.0)
         {
-            const auto open = ! targets.gate || 20.0 * std::log10 (std::max (level, 1.0e-9)) > targets.gateThresholdDb;
+            const auto open = ! targets.gate || level >= gateOpenLevel;
 
             if (open)
             {
@@ -1155,4 +1164,33 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
 
         ++sampleCount;
     }
+}
+
+double RoomDsp::smallestLevelOver (double thresholdDb) noexcept
+{
+    // The same expression as the gate's compare up to v1.7.4.
+    const auto over = [thresholdDb] (double level) { return 20.0 * std::log10 (std::max (level, 1.0e-9)) > thresholdDb; };
+    const auto infinity = std::numeric_limits<double>::infinity();
+
+    if (over (0.0))
+        return 0.0;
+
+    if (! over (infinity))
+        return std::numeric_limits<double>::quiet_NaN();
+
+    // Non-negative doubles sort as their bit patterns do. under isn't over, above is.
+    auto under = std::bit_cast<std::uint64_t> (0.0);
+    auto above = std::bit_cast<std::uint64_t> (infinity);
+
+    while (above - under > 1)
+    {
+        const auto middle = under + (above - under) / 2;
+
+        if (over (std::bit_cast<double> (middle)))
+            above = middle;
+        else
+            under = middle;
+    }
+
+    return std::bit_cast<double> (above);
 }

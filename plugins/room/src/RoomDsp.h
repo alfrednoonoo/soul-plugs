@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 // Fancy Room's engine: a transcription of docs/research/room-model.py, with the same constants
@@ -84,6 +85,11 @@ public:
 
     // The gate's gain now, for the display and tests (1 open, 0 closed).
     double getGateGain() const noexcept { return gateGain; }
+
+    // P6-ROOM-4: the smallest input level (a double, 0 or more) whose 20 log10 (max (level, 1e-9))
+    // is over thresholdDb, found by bisection on the doubles with that same expression, so
+    // `level >= smallestLevelOver (t)` decides as the dB compare does. NaN when no level is over it.
+    static double smallestLevelOver (double thresholdDb) noexcept;
 
     static constexpr int maxLines = 16;
     static constexpr int erTaps = 16;
@@ -236,6 +242,8 @@ private:
     // Decay. It opens in 1 ms, and when switched off it opens and stays out of the path.
     double gateGain = 1.0, gateOpenStep = 1.0;
     int gateHoldCount = 0;
+    // P6-ROOM-4: the gate's threshold as a level, worked out again only when it moves.
+    double gateThresholdSeen = std::numeric_limits<double>::quiet_NaN(), gateOpenLevel = 0.0;
 
     // Auto gain's trim, as a gain, smoothed over 50 ms.
     fancy::dsp::Smoother autoTrim;
