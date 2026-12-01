@@ -89,7 +89,13 @@ public:
         double lagMs = 15.0, vibRateHz = 5.5;
         double wetGain = 0.7079457843841379, dryGain = 1.0, outputGain = 1.0;
         bool listen = false, bypass = false;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-HARMONY-4.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     HarmonyDsp();
 
@@ -227,6 +233,10 @@ private:
     double periodAt (long long sample) const noexcept;
     double offsetAt (int shifter, double sample) const noexcept;
     double inputAt (int channel, double position) const noexcept;
+
+    // P6-HARMONY-2: inputAt for a position known to lie from 0 up to the newest sample (both its
+    // neighbours in range), so neither read needs its range check.
+    double inputAtInRange (int channel, double position) const noexcept;
     float inputSample (int channel, long long index) const noexcept;
     double markAt (long long index) const noexcept { return marks[(size_t) (index & (markCapacity - 1))]; }
 

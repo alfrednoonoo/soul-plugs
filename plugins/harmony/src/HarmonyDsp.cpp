@@ -446,6 +446,17 @@ double HarmonyDsp::inputAt (int channel, double position) const noexcept
     return a + (b - a) * frac;
 }
 
+double HarmonyDsp::inputAtInRange (int channel, double position) const noexcept
+{
+    // position >= 0, so the cast is floor; whole and whole + 1 are both from 0 to n.
+    const auto whole = (long long) position;
+    const auto frac = position - (double) whole;
+    const auto& ring = input[(size_t) channel];
+    const auto a = (double) ring[(size_t) (whole & ringMask)];
+    const auto b = (double) ring[(size_t) ((whole + 1) & ringMask)];
+    return a + (b - a) * frac;
+}
+
 void HarmonyDsp::writeInput (float left, float right) noexcept
 {
     const auto index = (size_t) (n & ringMask);
@@ -1320,14 +1331,15 @@ void HarmonyDsp::placeGrains (int index, long long outputTime) noexcept
 
                 const auto slot = (size_t) (k & ringMask);
 
+                // P6-HARMONY-2: the test above keeps source from 0 to below the newest sample.
                 if (stereo)
                 {
-                    shifter.output[0][slot] += (float) (w * inputAt (0, source));
-                    shifter.output[1][slot] += (float) (w * inputAt (1, source));
+                    shifter.output[0][slot] += (float) (w * inputAtInRange (0, source));
+                    shifter.output[1][slot] += (float) (w * inputAtInRange (1, source));
                 }
                 else
                 {
-                    shifter.output[0][slot] += (float) (w * inputAt (2, source));
+                    shifter.output[0][slot] += (float) (w * inputAtInRange (2, source));
                 }
             }
         }
@@ -1395,6 +1407,7 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
         return;
 
     const auto& t = current;
+    const auto revised = t.dspRevision >= 1;   // Phase 6 (P6-CORE-1)
 
     // A change of range, quality or input fades out, resets the analysis and fades back in.
     if (t.range != activeRange || t.highQuality != activeHighQuality || t.stereoInput != activeStereo)
@@ -1612,6 +1625,19 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
             auto out = (w * wetGain + lead[c] * dryGain) * outGain;
 
+            // Phase 6, revision 1 (P6-HARMONY-4): a reconfiguration's fade is on the processed
+            // signal only, so a bypassed track doesn't dip. Not bypassed, the same to the bit.
+            if (revised)
+            {
+                out *= switchAmount;
+
+                if (bypassAmount > 0.0)
+                    out += (x[c] - out) * bypassAmount;
+
+                channels[c][i] = (float) out;
+                continue;
+            }
+
             if (bypassAmount > 0.0)
                 out += (x[c] - out) * bypassAmount;
 
@@ -1620,4 +1646,9 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         ++n;
     }
+
+    // P6-HARMONY-5: MIDI in a block with no samples, or timed past its end, is applied now rather
+    // than dropped, so no note is lost or left hanging.
+    for (; midiIterator != midiEnd; ++midiIterator)
+        handleMidi ((*midiIterator).getMessage());
 }

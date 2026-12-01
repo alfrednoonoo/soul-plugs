@@ -236,7 +236,7 @@ HarmonyProcessor::HarmonyProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), HarmonyDsp::latestDspRevision)
 {
     for (int v = 0; v < HarmonyDsp::numVoices; ++v)
     {
@@ -309,6 +309,8 @@ HarmonyDsp::Targets HarmonyProcessor::readTargets() const
     targets.listen = isListening();
     targets.bypass = isOn ("bypass");
 
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 
