@@ -8,6 +8,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <limits>
 #include <vector>
 
 // Fancy Sature's signal path. See docs/sature.md.
@@ -225,6 +226,9 @@ private:
     int delayWritePosition = 0;
     int delayLength = 1;
 
+    // P6-SATURE-1: the channels this chunk runs: 1 on a mono bus in Stereo, otherwise 2.
+    int runChannels = 2;
+
     fancy::dsp::Smoother trim, drive, character, tone, logLow, logHigh, lowOn, highOn, autoGain,
         wet, dry, output, bypass, listen, dcOn, typeFade;
 
@@ -239,6 +243,9 @@ private:
     std::array<SpreadState, 2> spreadStates;
     fancy::dsp::Smoother spreadAmount, spreadOn;
     bool spreadRunning = false;
+
+    // P6-SATURE-2: the cos and sin of Spread's angle, for the amount they were worked out for.
+    double spreadTurnedBy = std::numeric_limits<double>::quiet_NaN(), spreadCos = 1.0, spreadSin = 0.0;
     double spreadCoefficient = 0.0;
 
     // Channels: a change fades the added part out, switches once it's silent and the old setting

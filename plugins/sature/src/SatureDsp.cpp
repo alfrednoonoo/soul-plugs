@@ -500,6 +500,10 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
     const auto midSide = activeChannels != stereo;
 
+    // P6-SATURE-1: on a mono bus in Stereo, the right channel would only process zeros that are
+    // never heard, so it isn't run. Mid/Side needs both (the right reads zeros there).
+    runChannels = numChannels == 1 && ! midSide ? 1 : 2;
+
     // Items 37 and 38: the cuts and Spread run while on or fading; off and settled, they're skipped.
     for (auto& cut : cuts)
         cut.running = cut.on.getCurrent() != 0.0 || ! cut.on.isSettled();
@@ -507,13 +511,19 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
     const auto anyCut = cuts[0].running || cuts[1].running;
     spreadRunning = spreadOn.getCurrent() != 0.0 || ! spreadOn.isSettled();
 
+    // P6-SATURE-2: smoothers settled at the chunk's start stay so through it (targets change only
+    // between blocks), so they're checked once.
+    const auto settledAtStart = typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
+                             && biasOffset.isSettled();
+
     // Settings for each input sample, and the band split.
     for (int i = 0; i < numSamples; ++i)
     {
         updateBandFilters (false);
 
-        const auto settled = typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
-                          && biasOffset.isSettled();
+        const auto settled = settledAtStart
+                          || (typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
+                              && biasOffset.isSettled());
 
         if (settled && settingsCached)
         {
@@ -614,11 +624,16 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
             outerGain[(size_t) band][(size_t) i] = gainDb == 0.0 ? 1.0 : dbToGain (gainDb);
         }
-        const auto writePosition = (delayWritePosition + i) % delayLength;
+
+        // P6-SATURE-3: no %; i is under maxChunk, which is under delayLength.
+        auto writePosition = delayWritePosition + i;
+
+        if (writePosition >= delayLength)
+            writePosition -= delayLength;
 
         std::array<double, 2> inputs {}, driven {};
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < runChannels; ++ch)
         {
             const auto raw = ch < numChannels ? channels[ch][offset + i] : 0.0f;
             const auto in = std::isfinite (raw) ? raw : 0.0f;
@@ -658,7 +673,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
                 const auto pre = amount * (1.0 - post);
 
-                for (int ch = 0; ch < 2; ++ch)
+                for (int ch = 0; ch < runChannels; ++ch)
                 {
                     const auto filtered = cut.pre[(size_t) ch].process (cut.coefficients, driven[(size_t) ch], steep, c == lowCutIndex);
                     driven[(size_t) ch] += pre * (filtered - driven[(size_t) ch]);
@@ -666,7 +681,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             }
         }
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < runChannels; ++ch)
         {
             auto& state = channelStates[(size_t) ch];
             const auto x = inputs[(size_t) ch];
@@ -743,7 +758,14 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
         const auto listenAmount = listen.next();
         const auto bypassAmount = bypass.next();
         const auto fade = oversampling.nextFade();
-        const auto readPosition = (delayWritePosition + i + delayLength - latency) % delayLength;
+
+        // P6-SATURE-3: no %; the latency is under delayLength and i under maxChunk.
+        auto readPosition = delayWritePosition + i - latency;
+
+        if (readPosition < 0)
+            readPosition += delayLength;
+        else if (readPosition >= delayLength)
+            readPosition -= delayLength;
 
         double outerAmount[2];
 
@@ -752,7 +774,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
         std::array<double, 2> addedParts {};
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < runChannels; ++ch)
         {
             auto added = (double) midBuffer.getSample (ch, i);
 
@@ -785,7 +807,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
                 const auto post = chunkCutPost[(size_t) c][(size_t) i];
 
-                for (int ch = 0; ch < 2; ++ch)
+                for (int ch = 0; ch < runChannels; ++ch)
                 {
                     auto& part = addedParts[(size_t) ch];
                     const auto filtered = cut.post[(size_t) ch].process (chunkCutCoefficients[(size_t) c][(size_t) i], part,
@@ -799,11 +821,21 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
         // signal) by +/- Spread x 90 degrees on each channel; the fit stays centred.
         if (spreadRunning)
         {
-            const auto angle = spreadAmount.next() * 0.5 * std::numbers::pi;
-            const auto on = spreadOn.next();
-            const auto c = std::cos (angle), s = std::sin (angle);
+            // P6-SATURE-2: the angle's cos and sin only when Spread moves.
+            const auto amount = spreadAmount.next();
 
-            for (int ch = 0; ch < 2; ++ch)
+            if (amount != spreadTurnedBy)
+            {
+                const auto angle = amount * 0.5 * std::numbers::pi;
+                spreadCos = std::cos (angle);
+                spreadSin = std::sin (angle);
+                spreadTurnedBy = amount;
+            }
+
+            const auto on = spreadOn.next();
+            const auto c = spreadCos, s = spreadSin;
+
+            for (int ch = 0; ch < runChannels; ++ch)
             {
                 auto& spreadState = spreadStates[(size_t) ch];
                 auto& part = addedParts[(size_t) ch];
@@ -824,7 +856,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             }
         }
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < runChannels; ++ch)
         {
             auto& state = channelStates[(size_t) ch];
             const auto added = addedParts[(size_t) ch];
@@ -847,14 +879,17 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
         }
     }
 
-    delayWritePosition = (delayWritePosition + numSamples) % delayLength;
+    delayWritePosition += numSamples;
+
+    if (delayWritePosition >= delayLength)
+        delayWritePosition -= delayLength;
 }
 
 void SatureDsp::processBaseRate (int numSamples)
 {
     // Oversampling Off: the curve without ADAA, so nothing lags and the matched path is the
     // input itself (docs/sature.md, "As built").
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < runChannels; ++ch)
     {
         auto& state = channelStates[(size_t) ch];
         auto* mid = midBuffer.getWritePointer (ch);
@@ -879,8 +914,8 @@ void SatureDsp::processOversampled (int numSamples)
 
     juce::dsp::AudioBlock<float> matchedBlock (matchedBuffer);
     juce::dsp::AudioBlock<float> midBlock (midBuffer);
-    matchedBlock = matchedBlock.getSubBlock (0, (size_t) numSamples);
-    midBlock = midBlock.getSubBlock (0, (size_t) numSamples);
+    matchedBlock = matchedBlock.getSubsetChannelBlock (0, (size_t) runChannels).getSubBlock (0, (size_t) numSamples);
+    midBlock = midBlock.getSubsetChannelBlock (0, (size_t) runChannels).getSubBlock (0, (size_t) numSamples);
 
     auto& matchedOversampler = oversampling.get (0);
     auto& midOversampler = oversampling.get (1);
@@ -890,7 +925,7 @@ void SatureDsp::processOversampled (int numSamples)
 
     const auto upSamples = (int) midUp.getNumSamples();
 
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < runChannels; ++ch)
     {
         auto& state = channelStates[(size_t) ch];
 
@@ -946,7 +981,7 @@ void SatureDsp::processOversampled (int numSamples)
 // own `added`. The mid band's code above is left as it was, so its output can't change.
 void SatureDsp::saturateOuterBaseRate (int band, int numSamples)
 {
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < runChannels; ++ch)
     {
         auto& state = outerStates[(size_t) band][(size_t) ch];
         auto* x = outerBuffers[(size_t) band].getWritePointer (ch);
@@ -970,13 +1005,13 @@ void SatureDsp::saturateOuterOversampled (int band, int numSamples)
     const auto ratio = oversampling.getOversamplingRatio();
 
     juce::dsp::AudioBlock<float> block (outerBuffers[(size_t) band]);
-    block = block.getSubBlock (0, (size_t) numSamples);
+    block = block.getSubsetChannelBlock (0, (size_t) runChannels).getSubBlock (0, (size_t) numSamples);
 
     auto& oversampler = oversampling.get (2 + band);
     auto up = oversampler.processSamplesUp (juce::dsp::AudioBlock<const float> (block));
     const auto upSamples = (int) up.getNumSamples();
 
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < runChannels; ++ch)
     {
         auto& state = outerStates[(size_t) band][(size_t) ch];
         auto* s = up.getChannelPointer ((size_t) ch);
