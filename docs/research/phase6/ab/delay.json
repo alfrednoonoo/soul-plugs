@@ -1,0 +1,29 @@
+{
+  "name": "Delay revision 1 (CORE-6)",
+  "notes": "CORE-6: the precise output ceiling. DELAY-1 and DELAY-6 only differ while Mod rate, Random, Character Amount or Duck's threshold move, which this test can't do yet. Clips: vocals, guitar, drums.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Delay",
+      "path": "%FANCY_VST3%/Soul Delay.vst3",
+      "params": {
+        "Tap 1 Feedback": "40"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ceiling": {
+          "Ceiling": "-1",
+          "Output": "+6"
+        },
+        "ceiling-extreme": {
+          "Ceiling": "-1",
+          "Output": "+12"
+        }
+      }
+    }
+  }
+}

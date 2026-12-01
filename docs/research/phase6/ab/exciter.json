@@ -1,0 +1,27 @@
+{
+  "name": "Exciter revision 1 (CORE-6)",
+  "notes": "CORE-6: the precise output ceiling. EXCITER-1 only differs when Harmonics rises from 0 during playback, which this test can't do yet. Clips: vocals, mixes.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Exciter",
+      "path": "%FANCY_VST3%/Soul Exciter.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ceiling": {
+          "Ceiling": "-1",
+          "Output": "+6"
+        },
+        "ceiling-extreme": {
+          "Ceiling": "-1",
+          "Output": "+12"
+        }
+      }
+    }
+  }
+}

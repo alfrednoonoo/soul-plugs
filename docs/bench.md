@@ -128,6 +128,8 @@ A Phase 6 fix that changes the sound reaches new instances only; a project saved
 5. **Otherwise, listen.** First to `difference.wav`, to learn what changed. Then ABX `old.wav` against `new-matched.wav` blind in Lacinato ABX (Windows and Mac) or foobar2000's ABX comparator, 16 trials. 12 or more right counts as heard; then a second blind round, "which do you prefer", 16 trials.
 6. **Send back** `report.md` and the ABX scores (not the audio). They go in the item's *As built*.
 
+**Ready-made files for v1.7.5's revision-1 changes** are in `docs/research/phase6/ab/`, one per plugin (Gate, Comp, MultiComp, Limit, Delay, DS, Exciter, Kicker), with a setting per change and an `-extreme` one beside it; each file's `notes` says what it tests and which clips suit it. They test the changes heard at still settings: GATE-2, GATE-3, COMP-5, MULTICOMP-9, LIMIT-4 and CORE-6 (the precise output ceiling). Install the newest build first (`scripts\get-latest.ps1`, into `VST3-Dev`): v1.7.4 has no revision 1. The changes heard only while a control moves or a switch flips (CORE-8, DS-11, LIMIT-1, LIMIT-7, EXCITER-1, DELAY-1, DELAY-6, CHORUS-3, HARMONY-4) differ by nothing at still settings, so this test can't judge them yet.
+
 ## In CI
 
 Every build runs `FancyBench smoke` on our nine plugins:

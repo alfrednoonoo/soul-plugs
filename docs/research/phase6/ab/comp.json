@@ -1,0 +1,30 @@
+{
+  "name": "Comp revision 1 (COMP-5)",
+  "notes": "COMP-5: feedback detection reads the signal before make-up and Character Post. Changes nothing without Feedback detection. Clips: vocals, bass, drum bus.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Comp",
+      "path": "%FANCY_VST3%/Soul Comp.vst3",
+      "params": {
+        "Threshold": "-24",
+        "Ratio": "4",
+        "Feedback detection": "On",
+        "Auto make-up": "On"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "comp5": {},
+        "comp5-extreme": {
+          "Ratio": "8",
+          "Character": "Warm",
+          "Character position": "Post"
+        }
+      }
+    }
+  }
+}

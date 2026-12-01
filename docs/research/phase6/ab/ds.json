@@ -1,0 +1,27 @@
+{
+  "name": "DS revision 1 (CORE-6)",
+  "notes": "CORE-6: the precise output ceiling. DS-11 only differs while Threshold or Range move, which this test can't do yet. Clips: vocals.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS",
+      "path": "%FANCY_VST3%/Soul DS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ceiling": {
+          "Ceiling": "-1",
+          "Output": "+6"
+        },
+        "ceiling-extreme": {
+          "Ceiling": "-1",
+          "Output": "+12"
+        }
+      }
+    }
+  }
+}

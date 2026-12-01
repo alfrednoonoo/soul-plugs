@@ -1,0 +1,33 @@
+{
+  "name": "MultiComp revision 1 (MULTICOMP-9)",
+  "notes": "MULTICOMP-9: a Feedback band reads itself before its Gain and make-up. Changes nothing unless a Feedback band's Gain or make-up isn't 0 dB. Clips: full mixes.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul MultiComp",
+      "path": "%FANCY_VST3%/Soul MultiComp.vst3",
+      "params": {
+        "Band 2 Threshold": "-30",
+        "Band 2 Feedback detect": "On",
+        "Band 2 Gain": "+6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "multicomp9": {},
+        "multicomp9-extreme": {
+          "Band 1 Threshold": "-30",
+          "Band 1 Feedback detect": "On",
+          "Band 1 Gain": "+6",
+          "Band 3 Threshold": "-30",
+          "Band 3 Feedback detect": "On",
+          "Band 3 Gain": "-6",
+          "Band 2 Auto make-up": "On"
+        }
+      }
+    }
+  }
+}

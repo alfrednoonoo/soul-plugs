@@ -1,0 +1,27 @@
+{
+  "name": "Limit revision 1 (LIMIT-4)",
+  "notes": "LIMIT-4: dither after Output, so the output lands on the 16- or 24-bit grid. Only with Dither on and Output or Gain lock off 0 dB; expect a difference near the dither's level. LIMIT-1 and LIMIT-7 only differ while Lookahead, Style or Ceiling move, which this test can't do yet. Clips: full mixes.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Limit",
+      "path": "%FANCY_VST3%/Soul Limit.vst3",
+      "params": {
+        "Dither": "16-bit",
+        "Output": "-3"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "limit4": {},
+        "limit4-extreme": {
+          "Dither": "16-bit, shaped",
+          "Output": "-6"
+        }
+      }
+    }
+  }
+}

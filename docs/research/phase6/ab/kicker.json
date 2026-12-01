@@ -1,0 +1,27 @@
+{
+  "name": "Kicker revision 1 (CORE-6)",
+  "notes": "CORE-6: the precise output ceiling (Kicker's only revision-1 change). Clips: kicks, drum loops.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Kicker",
+      "path": "%FANCY_VST3%/Soul Kicker.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ceiling": {
+          "Ceiling": "-1",
+          "Output": "+6"
+        },
+        "ceiling-extreme": {
+          "Ceiling": "-1",
+          "Output": "+12"
+        }
+      }
+    }
+  }
+}

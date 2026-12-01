@@ -1,0 +1,45 @@
+{
+  "name": "Gate revision 1 (GATE-2, GATE-3, CORE-6)",
+  "notes": "GATE-2 (held level, bass): gate2 at default Hold, gate2-extreme at Hold 2 ms. GATE-3 (Hold in expander mode): Ratio 2:1. CORE-6 (precise ceiling): Output pushed into a -1 dBTP Ceiling, with Range 0 dB so the gate itself doesn't act. Set Threshold to suit your clips (a bass, kick or tom track). Clips: drums and bass.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Gate",
+      "path": "%FANCY_VST3%/Soul Gate.vst3",
+      "params": {
+        "Threshold": "-30",
+        "Hysteresis": "-6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "gate2": {},
+        "gate2-extreme": {
+          "Hold": "2",
+          "RMS size": "0"
+        },
+        "gate3": {
+          "Ratio": "2",
+          "Release": "100"
+        },
+        "gate3-extreme": {
+          "Ratio": "2",
+          "Release": "20"
+        },
+        "ceiling": {
+          "Ceiling": "-1",
+          "Output": "+6",
+          "Range": "0"
+        },
+        "ceiling-extreme": {
+          "Ceiling": "-1",
+          "Output": "+12",
+          "Range": "0"
+        }
+      }
+    }
+  }
+}
