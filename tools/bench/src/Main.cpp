@@ -17,6 +17,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <map>
 
@@ -523,6 +524,55 @@ int smoke (const juce::StringArray& args)
             const auto agreement = ratio / found->second;
             checks.report (juce::String (name) + ": CPU ratio to Soul Comp within 50 % of the Catch2 figure", std::abs (agreement - 1.0) <= 0.5,
                           "bench " + juce::String (ratio, 2) + " x (" + juce::String (mean, 3) + " %), Catch2 " + juce::String (found->second, 2) + " x");
+        }
+    }
+
+    // 6. Phase 6 (P6-BENCH-1): the old engine, by its state. Soul Gate's revision 1 holds its
+    // level on a bass note (P6-GATE-2), so a 40 Hz tone swelling through Threshold sounds different
+    // at revisions 0 and 1; Soul EQ has no sound-changing revision, so its two renders null exactly.
+    {
+        constexpr double rate = 48000.0;
+        juce::AudioBuffer<float> clip (2, (int) (3.0 * rate));
+
+        for (int i = 0; i < clip.getNumSamples(); ++i)
+        {
+            const auto t = (double) i / rate;
+            const auto level = std::pow (10.0, (-40.0 + 8.0 * std::sin (2.0 * juce::MathConstants<double>::pi * 0.7 * t)) / 20.0);
+            const auto x = (float) (level * std::sin (2.0 * juce::MathConstants<double>::pi * 40.0 * t));
+            clip.setSample (0, i, x);
+            clip.setSample (1, i, 0.8f * x);
+        }
+
+        TestSpec spec;
+        spec.sampleRate = rate;
+        spec.settle = 0.5;
+
+        for (const auto* name : { "Soul Gate", "Soul EQ" })
+        {
+            const auto differ = juce::String (name) == "Soul Gate";
+
+            try
+            {
+                const auto entry = entryFor (bundle (name));
+                int latencyOld = 0, latencyNew = 0, revisionOld = -1, revisionNew = -1;
+                const auto oldAudio = renderEngine (spec, entry, clip, rate, true, latencyOld, revisionOld);
+                const auto newAudio = renderEngine (spec, entry, clip, rate, false, latencyNew, revisionNew);
+
+                auto peak = 0.0;
+
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < clip.getNumSamples(); ++i)
+                        peak = std::max (peak, std::abs ((double) newAudio.getSample (ch, i) - (double) oldAudio.getSample (ch, i)));
+
+                const auto passed = revisionOld == 0 && (differ ? revisionNew >= 1 && peak > 1.0e-4 : peak == 0.0);
+                checks.report (juce::String (name) + ": A/B of revision 0 against the newest " + (differ ? "differs" : "nulls exactly"), passed,
+                              "revisions " + juce::String (revisionOld) + " and " + juce::String (revisionNew) + ", largest difference "
+                                  + juce::String (peak, 7));
+            }
+            catch (const std::exception& error)
+            {
+                checks.report (juce::String (name) + ": A/B of revision 0 against the newest", false, error.what());
+            }
         }
     }
 

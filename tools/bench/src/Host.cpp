@@ -556,6 +556,36 @@ void Rig::prepare()
     playHead.position = 0;
 }
 
+juce::AudioBuffer<float> Rig::renderStereo (const juce::AudioBuffer<float>& input, int block)
+{
+    const auto length = input.getNumSamples();
+    const auto size = std::min (block, maxBlock);
+    juce::AudioBuffer<float> output (2, length);
+    output.clear();
+
+    const auto inputs = std::min (instance->getMainBusNumInputChannels(), buffer.getNumChannels());
+    const auto outputs = std::min (instance->getMainBusNumOutputChannels(), buffer.getNumChannels());
+
+    for (int position = 0; position < length; position += size)
+    {
+        const auto count = std::min (size, length - position);
+        juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), 0, count);
+        view.clear();
+
+        for (int channel = 0; channel < inputs; ++channel)
+            view.copyFrom (channel, 0, input, std::min (channel, input.getNumChannels() - 1), position, count);
+
+        midi.clear();
+        instance->processBlock (view, midi);
+        playHead.position += count;
+
+        for (int channel = 0; channel < 2 && outputs > 0; ++channel)
+            output.copyFrom (channel, position, view, std::min (channel, outputs - 1), 0, count);
+    }
+
+    return output;
+}
+
 void Rig::processOne (const Signal& input, Signal* output, int position, int size)
 {
     juce::AudioBuffer<float> view (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), 0, size);
@@ -775,6 +805,7 @@ juce::var measurePlugin (const TestSpec& spec, const PluginEntry& entry, const R
     attempt ("aliasing", [&] { return aliasingTest (spec, entry, log); });
     attempt ("null", [&] { return nullTestFor (spec, entry, log); });
     attempt ("clicks", [&] { return clicksTest (spec, entry, options, log); });
+    attempt ("revisions", [&] { return revisionsTest (spec, entry, log); });   // Phase 6, P6-BENCH-1
 
     set (result, "status", errors.isEmpty() ? "ok" : "failed");
 

@@ -5,7 +5,10 @@
 
 #include <fancy/plugin/FancyProcessor.h>
 
+#include "../tools/bench/src/Revision.h"
+
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 namespace
@@ -211,4 +214,47 @@ TEST_CASE ("DSP revision: only the host's state changes it", "[state][revision]"
 
     // The project saved after all of that still says 1.
     CHECK (xmlOf (save (processor))->getIntAttribute (fancy::FancyProcessor::dspRevisionProperty, -1) == 1);
+}
+
+// Phase 6, P6-BENCH-1 (docs/phase6.md, section 5): FancyBench's A/B mode gets the old engine by
+// taking the revision out of a plugin's state, as it sits inside a VST3 component state (our
+// state, then JUCE's private-data trailer), and loading it back.
+TEST_CASE ("DSP revision: FancyBench's rewrite of a component state loads as revision 0", "[state][revision][bench]")
+{
+    RevisionProcessor fresh;
+    fresh.getApvts().getParameter ("amount")->setValueNotifyingHost (0.8f);
+    const auto state = save (fresh);
+
+    // The trailer the VST3 wrapper appends (juce_audio_plugin_client_VST3.cpp, getStateInformation).
+    juce::MemoryOutputStream trailer;
+    trailer.writeInt64 (0);
+    juce::ValueTree privateData ("JUCEPrivateData");
+    privateData.setProperty ("Bypass", false, nullptr);
+    privateData.writeToStream (trailer);
+    trailer.writeInt64 ((juce::int64) trailer.getDataSize() - (juce::int64) sizeof (juce::int64));
+    trailer << "JUCEPrivateData";
+
+    juce::MemoryBlock component (state);
+    component.append (trailer.getData(), trailer.getDataSize());
+    CHECK (bench::dspRevisionOf (component) == 3);
+
+    juce::MemoryBlock rewritten;
+    REQUIRE (bench::withoutDspRevision (component, rewritten).wasOk());
+    CHECK (bench::dspRevisionOf (rewritten) == 0);
+
+    // The trailer is still at the end, unchanged.
+    REQUIRE (rewritten.getSize() > trailer.getDataSize());
+    const auto ourSize = rewritten.getSize() - trailer.getDataSize();
+    CHECK (std::memcmp (static_cast<const char*> (rewritten.getData()) + ourSize, trailer.getData(), trailer.getDataSize()) == 0);
+
+    // Our part loads as a v1.7.4 project would: revision 0, settings intact.
+    RevisionProcessor loaded;
+    loaded.setStateInformation (rewritten.getData(), (int) ourSize);
+    CHECK (loaded.getDspRevision() == 0);
+    CHECK (std::abs (loaded.getApvts().getParameter ("amount")->getValue() - 0.8f) < 1.0e-6f);
+
+    // Something that isn't a Soul plugin's state is refused, and nothing is written.
+    juce::MemoryBlock foreign ("not a state", 11), untouched;
+    CHECK (bench::withoutDspRevision (foreign, untouched).failed());
+    CHECK (bench::dspRevisionOf (foreign) == -1);
 }

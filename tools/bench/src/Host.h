@@ -46,6 +46,10 @@ public:
     // Feeds `input` to every main input channel and returns the first output channel.
     Signal render (const Signal& input, int block, const std::function<void (int position)>& beforeBlock = {});
 
+    // Phase 6 (P6-BENCH-1): a stereo render, input channel 0 to the left input and 1 (or 0 again,
+    // for a mono input) to the right; returns both output channels, as long as the input.
+    juce::AudioBuffer<float> renderStereo (const juce::AudioBuffer<float>& input, int block);
+
     struct Timing
     {
         std::vector<double> blockLoads; // time / block duration
@@ -76,6 +80,14 @@ private:
 
 // Every test in the file on one plugin. Returns the result object written to the child's JSON.
 juce::var measurePlugin (const TestSpec& spec, const PluginEntry& entry, const RunOptions& options, const Log& log);
+
+// Phase 6 (P6-BENCH-1): the old engine against the new on the user's clips (Revisions.cpp).
+juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const Log& log);
+
+// One render through a fresh instance: the old engine (revision 0, by its state) or the newest,
+// aligned for its reported latency, as long as `clip`. Throws if it can't run.
+juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& setting, const juce::AudioBuffer<float>& clip, double rate,
+                                       bool oldEngine, int& latency, int& revision);
 
 // CPU only, at the plugin's defaults: the Soul Comp reference that every CPU figure is a ratio to.
 juce::var measureReference (const TestSpec& spec, const juce::File& bundle, const RunOptions& options, const Log& log);

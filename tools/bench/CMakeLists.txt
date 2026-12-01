@@ -8,7 +8,8 @@ target_sources(FancyBench PRIVATE
     src/TestFile.cpp
     src/Host.cpp
     src/Platform.cpp
-    src/Report.cpp)
+    src/Report.cpp
+    src/Revisions.cpp)
 
 # Only for fancy/dsp/CpuPause.h, used by the platform layer.
 target_include_directories(FancyBench PRIVATE "${CMAKE_SOURCE_DIR}/fancy-core/include")
