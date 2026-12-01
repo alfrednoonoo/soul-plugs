@@ -169,13 +169,10 @@ void DelayDsp::prepare (double sampleRate)
     for (auto& tap : taps)
     {
         // P6-DELAY-4: on demand, the rings come from keepRings(), after this.
-        for (auto& channel : tap.ring)
-        {
-            if (ringsOnDemand)
-                std::vector<float>().swap (channel);
-            else
-                channel.assign ((size_t) ringSize, 0.0f);
-        }
+        if (ringsOnDemand)
+            std::vector<float>().swap (tap.ring);
+        else
+            tap.ring.assign (2 * (size_t) ringSize, 0.0f);
 
         tap.ringState.store (ringsOnDemand ? ringNone : ringReady, std::memory_order_release);
 
@@ -249,8 +246,7 @@ void DelayDsp::reset()
     {
         // P6-DELAY-4: only a ring the audio side holds; the others are silent or not there.
         if (tap.ringState.load (std::memory_order_acquire) == ringReady)
-            for (auto& channel : tap.ring)
-                std::fill (channel.begin(), channel.end(), 0.0f);
+            std::fill (tap.ring.begin(), tap.ring.end(), 0.0f);
 
         for (int ch = 0; ch < 2; ++ch)
         {
@@ -414,8 +410,7 @@ void DelayDsp::keepRings (const std::array<bool, delay::maxTaps>& used)
 
         if (state == ringReturned)
         {
-            for (auto& channel : tap.ring)
-                std::vector<float>().swap (channel);
+            std::vector<float>().swap (tap.ring);
 
             state = ringNone;
             tap.ringState.store (ringNone, std::memory_order_release);
@@ -423,8 +418,7 @@ void DelayDsp::keepRings (const std::array<bool, delay::maxTaps>& used)
 
         if (state == ringNone && used[i])
         {
-            for (auto& channel : tap.ring)
-                channel.assign ((size_t) ringSize, 0.0f);
+            tap.ring.assign (2 * (size_t) ringSize, 0.0f);
 
             tap.ringState.store (ringReady, std::memory_order_release);
         }
@@ -437,8 +431,7 @@ std::size_t DelayDsp::getRingBytes() const
     std::size_t bytes = 0;
 
     for (const auto& tap : taps)
-        for (const auto& channel : tap.ring)
-            bytes += channel.capacity() * sizeof (float);
+        bytes += tap.ring.capacity() * sizeof (float);
 
     return bytes;
 }
@@ -580,7 +573,7 @@ void DelayDsp::snapToTargets (const Targets& targets, bool isMono) noexcept
 
 float DelayDsp::readHead (const Tap& tap, int channel, int writeAt, int head) const noexcept
 {
-    return tap.ring[channel][(size_t) ((writeAt - head) & ringMask)];
+    return tap.ring[2 * (size_t) ((writeAt - head) & ringMask) + (size_t) channel];
 }
 
 float DelayDsp::readGlide (const Tap& tap, int channel, int writeAt) const noexcept
@@ -594,12 +587,12 @@ float DelayDsp::readGlide (const Tap& tap, int channel, int writeAt) const noexc
 
     // Hermite needs a sample either side, and the newest one must already be written.
     const auto head = std::max (2, whole);
-    const auto& ring = tap.ring[channel];
+    const auto* ring = tap.ring.data() + channel;
 
-    return (float) hermite (ring[(size_t) ((writeAt - head + 1) & ringMask)],
-                            ring[(size_t) ((writeAt - head) & ringMask)],
-                            ring[(size_t) ((writeAt - head - 1) & ringMask)],
-                            ring[(size_t) ((writeAt - head - 2) & ringMask)],
+    return (float) hermite (ring[2 * (size_t) ((writeAt - head + 1) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head - 1) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head - 2) & ringMask)],
                             fraction);
 }
 
@@ -608,12 +601,12 @@ float DelayDsp::readAt (const Tap& tap, int channel, int writeAt, double positio
     const auto whole = (int) position;
     const auto fraction = position - (double) whole;
     const auto head = std::max (2, whole);
-    const auto& ring = tap.ring[channel];
+    const auto* ring = tap.ring.data() + channel;
 
-    return (float) hermite (ring[(size_t) ((writeAt - head + 1) & ringMask)],
-                            ring[(size_t) ((writeAt - head) & ringMask)],
-                            ring[(size_t) ((writeAt - head - 1) & ringMask)],
-                            ring[(size_t) ((writeAt - head - 2) & ringMask)],
+    return (float) hermite (ring[2 * (size_t) ((writeAt - head + 1) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head - 1) & ringMask)],
+                            ring[2 * (size_t) ((writeAt - head - 2) & ringMask)],
                             fraction);
 }
 
@@ -855,8 +848,8 @@ bool DelayDsp::processPlainTap (Tap& tap, const float* inLeft, const float* inRi
 
         wroteSound = wroteSound || writeLeft != 0.0 || writeRight != 0.0;
 
-        tap.ring[0][(size_t) writeAt] = (float) writeLeft;
-        tap.ring[1][(size_t) writeAt] = (float) writeRight;
+        tap.ring[2 * (size_t) writeAt] = (float) writeLeft;
+        tap.ring[2 * (size_t) writeAt + 1] = (float) writeRight;
         writeAt = (writeAt + 1) & ringMask;
 
         const auto mid = 0.5 * (output[0] + output[1]);
@@ -1294,8 +1287,8 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
 
         wroteSound = wroteSound || writeLeft != 0.0 || writeRight != 0.0;
 
-        tap.ring[0][(size_t) writeAt] = (float) writeLeft;
-        tap.ring[1][(size_t) writeAt] = (float) writeRight;
+        tap.ring[2 * (size_t) writeAt] = (float) writeLeft;
+        tap.ring[2 * (size_t) writeAt + 1] = (float) writeRight;
         writeAt = (writeAt + 1) & ringMask;
 
         // Out to the mix --------------------------------------------------------------------

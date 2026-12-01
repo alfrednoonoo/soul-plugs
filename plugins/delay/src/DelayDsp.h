@@ -120,7 +120,9 @@ private:
 
     struct Tap
     {
-        std::vector<float> ring[2];
+        // P6-DELAY-12: both channels in one ring, interleaved: left at 2 n, right at 2 n + 1, so
+        // a read of both lands in the same cache lines.
+        std::vector<float> ring;
         std::atomic<int> ringState { ringReady };   // P6-DELAY-4
 
         Smoother feedback, width, volume, panLeft, panRight, inGate, outGate;

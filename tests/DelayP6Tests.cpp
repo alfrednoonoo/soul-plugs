@@ -705,5 +705,23 @@ TEST_CASE ("delay p6 cpu measurement", "[.measure]")
                      count, plainOld, plainNow, 100.0 * (plainNow / plainOld - 1.0));
     }
 
+    // P6-DELAY-12: 16 modulated taps (Depth 10 cents), the interleaved rings' case.
+    DelayDsp::Targets modulated;
+
+    for (int tap = 0; tap < 16; ++tap)
+    {
+        modulated.taps[(size_t) tap].used = true;
+        modulated.taps[(size_t) tap].feedback = 0.4;
+        modulated.taps[(size_t) tap].noteMode = false;
+        modulated.taps[(size_t) tap].lengthMs = 100.0 + 37.0 * tap;
+        modulated.taps[(size_t) tap].modDepthCents = 10.0;
+    }
+
+    const auto modOld = measure.template operator()<LegacyDelayV174Dsp> (toLegacy (modulated));
+    const auto modNow = measure.template operator()<DelayDsp> (modulated);
+
+    std::printf ("delay p6 cpu (median of 5, 48 kHz, 128 samples, stereo), 16 modulated taps: v1.7.4 %.3f %%; today %.3f %% (%+.0f %%)\n",
+                 modOld, modNow, 100.0 * (modNow / modOld - 1.0));
+
     SUCCEED();
 }
