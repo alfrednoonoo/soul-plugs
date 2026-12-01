@@ -412,3 +412,14 @@ One push (commit `1428e50`, RUN_PENDING).
 - **Preset:** Dynamic de-harsh (Dynamics): Compressor, 4:1, Attack 10 ms, Release 120 ms; threshold -40 dB with a dip to -46 dB at 3 kHz (Learn fits it to the mix), ratio curve 4:1 from 2.2 to 5 kHz and 1:1 below 1.8 kHz and above 6 kHz.
 - **Tests:** `tests/FirW2bTests.cpp`, figures from `docs/research/fir-w2b-prepush.py`. Test 2 puts the tones on bin centres (93.75, 2507.8, 3000 and 3609.4 Hz) so the detector reads their level exactly, as the model's per-bin threshold did; the model gives 9.40 dB on the harsh tones either way, and 0.00 dB (curve) and 2.25 dB (one ratio) on the bass. Test 3 compares the mid with the L/R engine given the same mid samples (a mask of exactly 1), so only the decode's rounding is left. Test 4 is exact: a dual-mono input renders bit for bit as in L/R in EQ, Gate, Compressor and Resonance, and a mono input ignores Mid/Side. `tests/LegacyFirEngine` is pinned to its three curves.
 - **CPU** (`docs/measurements/fir-w2b.txt`): CPU_PENDING
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/fir.md`.
+
+- **Same sound everywhere (every project):** P6-FIR-4 (EQ mode's gains worked out only when the curve changes), P6-FIR-6 (the display converted once per column; no `pow` at 0 dB in Compressor and Resonance; no key writes without a key).
+- **No DSP revision:** nothing in step 3 changes FIR's sound.
+- **Not in step 3:** P6-FIR-1, 2 and 3 (step 4, with the shared FFT path), P6-FIR-5 (step 5), P6-FIR-7 and 8 (parameters, step 6).
+- **State:** unchanged. No parameter, latency or layout change.
+- **Tests:** `tests/FirP6Tests.cpp` against `tests/LegacyFirV174Engine.*`, a frozen v1.7.4 engine.
+- **CPU** (`fir p6 cpu`, run 46561627384, 4096, v1.7.4 against today in the same run), Windows / Mac: EQ −19 % / −25 %, Gate −11 % / −6 %, Compressor −4 % / −6 %, Subtract −14 % / −37 %, Resonance unchanged.

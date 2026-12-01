@@ -91,19 +91,35 @@ Who is most used: for spectral noise reduction, iZotope RX is the standard, with
 
 **P6-FIR-1. Transforms on the suite's own FFT (no lock, no heap).** Kind: performance and real-time correctness. Priority: high. Effort: M (as part of `core.md` P6-CORE-3). **Changes output** on Windows (rounding); old projects keep the JUCE path through the DSP revision; the Mac keeps vDSP and stays bit-exact. No dependency. Expected: an estimated 40-60 % of FIR's CPU on Windows, and no allocation at 32768. Test: null against today's below −120 dB at each size; an allocation-counting test at 32768; the paced CPU rows.
 
+*Step 4*, with CORE-3.
+
 **P6-FIR-2. Two channels per complex transform (the paired path).** Kind: performance. Priority: high. Effort: M. **Changes output** (rounding); old path kept. `StftFrames`' paired path (built for Soul EQ) does L and R in one complex FFT; keys likewise. Expected: half the transforms, on top of P6-FIR-1. Test: as P6-FIR-1.
+
+*Step 4*, with P6-FIR-1 (it changes rounding).
 
 **P6-FIR-3. Spread a frame's work over the hop at every size from 1024.** Kind: performance (worst-case). Priority: high. Effort: M. **Changes output timing** (latency + N/8 at those sizes) for new instances only; old projects keep today's latency. No parameter. The six-stage staging already exists from 8192 up (`SpectralEngine.cpp:55-60`). Expected: the worst callback at 4096 and 128-sample blocks falls from one-in-eight carrying the whole frame to about a sixth of it (p99 from 16.5 % to about 4 %). Test: FancyBench's p99 and worst block on the Bertom test; the latency tests at the new values. Also closes the open "FIR's 98 % bench block" re-run in `docs/PROGRESS.md`.
 
+*Not in step 3*: it changes latency (approved for new instances, decision 5); it goes with the transforms in step 4.
+
 **P6-FIR-4. EQ mode: build the linear mask only when the curve changes.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** §3 d. Test: EQ-mode legacy render identical; CPU row "EQ 4096".
+
+*As built* (1 December 2026, every project): EQ mode keeps each domain's linear gains and works them out again only after `refreshCurve` has taken a new curve (a flag set there). Test: `tests/FirP6Tests.cpp` renders against a frozen v1.7.4 engine (`tests/LegacyFirV174Engine.*`): fourteen cases (every mode, Mid/Side, mono, low latency, the staged sizes, Convolve L/R; keys present, absent and coming and going; Listen; the curves changed half-way), at 64 and 1000-sample blocks, audio and the display's reduction columns identical. CPU (`fir p6 cpu`, run 46561627384, median of five, 48 kHz, 128 samples, stereo, 4096, FIR-4 and FIR-6 together), Windows then the Mac runner: EQ 0.903 % to 0.734 % (−19 %) and 0.344 % to 0.257 % (−25 %); Gate −11 % and −6 %; Compressor −4 % and −6 %; Subtract 0.986 % to 0.844 % (−14 %) and 0.583 % to 0.368 % (−37 %); Resonance unchanged (0 % and +5 %, within run-to-run spread).
 
 **P6-FIR-5. Subtract's frequency smoothing as a running sum.** Kind: performance. Priority: medium. Effort: S. **Changes output** (summation order, in double: differences around 1e-16 relative); old path kept. §3 g. Test: residual variance and sine change as today's within 0.1 dB² and 0.01 dB; CPU row "Subtract".
 
+*Step 5* (changes rounding).
+
 **P6-FIR-6. Small bit-exact savings: Gate and Compressor display and levels, the Compressor `pow` at 0 dB, no key writes without a key.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** §3 e, f, h, i. Test: legacy renders of every mode.
+
+*As built* (1 December 2026, every project): Gate's and Subtract's display keep each column's lowest gain and convert it once after the frame (the conversion never rises as the gain does, so the columns read the same to the bit); Compressor's and Resonance's gains skip `pow` at exactly 0 dB; the key's two input rings aren't written while there is no key, and when it comes back the samples it missed are made zeros (`StftFrames::clearRecentInput`), as they would have been written. Left out: §3 f, Gate's levels compared in the linear domain (it needs the bisection rule per bin's threshold, and `measureLevels` also feeds Compressor mode's dB). Test: as P6-FIR-4.
 
 **P6-FIR-7. An offline-quality option for Subtract (log-MMSE rule, longer smoothing).** Kind: quality / feature. Priority: low. Effort: M. **Needs a parameter** (approval); default keeps today's rule. RX offers higher algorithms for rendering [14]; the log-spectral amplitude estimator (Ephraim-Malah 1985) gives less musical noise than Wiener at the same reduction [8]. Model in Python on a noisy recording first. Test: residual variance at least 20 % lower than today's at the same reduction, sine change under 0.1 dB.
 
+*Deferred to step 6* (parameter).
+
 **P6-FIR-8. A zero-latency Resonance option.** Kind: feature. Priority: low. Effort: L. **Needs a parameter** (approval). soothe3 has one [12]: drive minimum-phase dynamic bell filters (as Soul EQ's dynamic bands) from the STFT's detector, so the audio path has no frame delay; only the detection lags. Model first (how much the detector's lag lets resonances through).
+
+*Deferred to step 6* (parameter).
 
 ## 7. Sources
 
