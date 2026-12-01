@@ -250,6 +250,12 @@ HarmonyProcessor::HarmonyProcessor()
         p.pan = apvts.getRawParameterValue (voiceId (v, "Pan"));
         jassert (p.on != nullptr && p.steps != nullptr && p.semis != nullptr && p.octave != nullptr && p.level != nullptr && p.pan != nullptr);
     }
+
+    for (int g = 0; g < numGlobals; ++g)
+    {
+        globals[(size_t) g] = getApvts().getRawParameterValue (globalIds[g]);
+        jassert (globals[(size_t) g] != nullptr);
+    }
 }
 
 float HarmonyProcessor::read (const char* parameterId) const
@@ -266,12 +272,13 @@ HarmonyDsp::Targets HarmonyProcessor::readTargets() const
 {
     HarmonyDsp::Targets targets;
 
-    const auto lowCut = read ("lowCut");
-    const auto highCut = read ("highCut");
+    // P6-HARMONY-2 (H4): every parameter through a pointer found once, the same values.
+    const auto lowCut = global (gLowCut);
+    const auto highCut = global (gHighCut);
 
-    targets.mode = juce::roundToInt (read ("mode"));
-    targets.key = juce::roundToInt (read ("key"));
-    targets.scale = juce::roundToInt (read ("scale"));
+    targets.mode = juce::roundToInt (global (gMode));
+    targets.key = juce::roundToInt (global (gKey));
+    targets.scale = juce::roundToInt (global (gScale));
 
     for (int v = 0; v < HarmonyDsp::numVoices; ++v)
     {
@@ -285,29 +292,29 @@ HarmonyDsp::Targets HarmonyProcessor::readTargets() const
         targets.pans[vi] = (double) p.pan->load (std::memory_order_relaxed) * 0.01;
     }
 
-    targets.formant = (double) read ("formant");
-    targets.humanize = (double) read ("humanize") * 0.01;
-    targets.glideMs = (double) read ("glide");
-    targets.vibrato = (double) read ("vibrato") * 0.01;
-    targets.sensitivity = (double) read ("sensitivity");
-    targets.breaths = (double) read ("breaths") * 0.01;
+    targets.formant = (double) global (gFormant);
+    targets.humanize = (double) global (gHumanize) * 0.01;
+    targets.glideMs = (double) global (gGlide);
+    targets.vibrato = (double) global (gVibrato) * 0.01;
+    targets.sensitivity = (double) global (gSensitivity);
+    targets.breaths = (double) global (gBreaths) * 0.01;
     targets.lowCutOn = lowCut > lowCutOffHz + 0.5f;
     targets.lowCutHz = (double) lowCut;
     targets.highCutOn = highCut < highCutOffHz - 0.5f;
     targets.highCutHz = (double) highCut;
-    targets.keepFormants = isOn ("keepFormants");
-    targets.snapLead = isOn ("snapLead");
-    targets.range = juce::roundToInt (read ("range"));
-    targets.stereoInput = juce::roundToInt (read ("input")) == 1;
-    targets.midiChannel = juce::roundToInt (read ("midiChannel"));
-    targets.highQuality = juce::roundToInt (read ("quality")) == 1;
-    targets.lagMs = (double) read ("lag");
-    targets.vibRateHz = (double) read ("vibRate");
-    targets.wetGain = fancy::levelToGain (read ("wet"), mixFloorDb);
-    targets.dryGain = fancy::levelToGain (read ("dry"), mixFloorDb);
-    targets.outputGain = fancy::dbToGain ((double) read ("output"));
+    targets.keepFormants = global (gKeepFormants) >= 0.5f;
+    targets.snapLead = global (gSnapLead) >= 0.5f;
+    targets.range = juce::roundToInt (global (gRange));
+    targets.stereoInput = juce::roundToInt (global (gInput)) == 1;
+    targets.midiChannel = juce::roundToInt (global (gMidiChannel));
+    targets.highQuality = juce::roundToInt (global (gQuality)) == 1;
+    targets.lagMs = (double) global (gLag);
+    targets.vibRateHz = (double) global (gVibRate);
+    targets.wetGain = fancy::levelToGain (global (gWet), mixFloorDb);
+    targets.dryGain = fancy::levelToGain (global (gDry), mixFloorDb);
+    targets.outputGain = fancy::dbToGain ((double) global (gOutput));
     targets.listen = isListening();
-    targets.bypass = isOn ("bypass");
+    targets.bypass = global (gBypass) >= 0.5f;
 
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();

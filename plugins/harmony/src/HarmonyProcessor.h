@@ -52,6 +52,16 @@ private:
     struct VoiceParameters { std::atomic<float>* on {}, * steps {}, * semis {}, * octave {}, * level {}, * pan {}; };
     std::array<VoiceParameters, HarmonyDsp::numVoices> voiceParameters;
 
+    // P6-HARMONY-2 (H4): the other parameters readTargets() reads, looked up once too.
+    enum Global { gLowCut, gHighCut, gMode, gKey, gScale, gFormant, gHumanize, gGlide, gVibrato, gSensitivity,
+                  gBreaths, gKeepFormants, gSnapLead, gRange, gInput, gMidiChannel, gQuality, gLag, gVibRate,
+                  gWet, gDry, gOutput, gBypass, numGlobals };
+    static constexpr const char* globalIds[numGlobals] { "lowCut", "highCut", "mode", "key", "scale", "formant",
+        "humanize", "glide", "vibrato", "sensitivity", "breaths", "keepFormants", "snapLead", "range", "input",
+        "midiChannel", "quality", "lag", "vibRate", "wet", "dry", "output", "bypass" };
+    std::array<std::atomic<float>*, numGlobals> globals {};
+    float global (Global g) const noexcept { return globals[(size_t) g]->load (std::memory_order_relaxed); }
+
     HarmonyDsp dsp;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HarmonyProcessor)

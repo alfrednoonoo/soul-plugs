@@ -1019,7 +1019,7 @@ void HarmonyDsp::scanVoicing() noexcept
     // voicedKnownAt() and voicedAt(), with the hop worked out once per sample (scanPos >= 0).
     for (;;)
     {
-        const auto h = roundHalfEven ((double) scanPos / (double) hop);
+        const auto h = scanHop.at (scanPos, hop);   // P6-HARMONY-2 (H1)
 
         if (h >= framesDone)
             return;
@@ -1503,7 +1503,8 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         // The output for analysis time outputTime.
         formant.next();
-        const auto frameIndex = roundHalfEven ((double) outputTime / (double) hop);
+        // P6-HARMONY-2 (H1): no division per sample; the index is only read when outputTime >= 0.
+        const auto frameIndex = outputTime >= 0 ? outputHop.at (outputTime, hop) : 0;
         const auto frameReady = outputTime >= 0 && frameKnown (frameIndex);
         const auto voiced = frameReady && frames[(size_t) (frameIndex & frameMask)].voiced;   // voicedAt (outputTime)
         envelope = voiced ? std::min (1.0, envelope + envelopeStep) : std::max (0.0, envelope - envelopeStep);

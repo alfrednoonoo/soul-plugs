@@ -262,6 +262,42 @@ private:
     long long decimatedCount = 0;
     long long framesDone = 0;
     long long scanPos = 0;
+
+public:
+    // P6-HARMONY-2 (H1): roundHalfEven (sample / hop) for a sample (0 or more) that mostly steps
+    // by one, kept as a quotient and remainder so most samples need no division. The same integer
+    // as the double expression for samples under 2^52.
+    struct NearestHop
+    {
+        long long sample = -2, quotient = 0, remainder = 0;
+        int hop = 0;
+
+        long long at (long long s, int hopSize) noexcept
+        {
+            if (hopSize != hop || (s != sample && s != sample + 1))
+            {
+                hop = hopSize;
+                quotient = s / hopSize;
+                remainder = s % hopSize;
+            }
+            else if (s == sample + 1 && ++remainder == hopSize)
+            {
+                remainder = 0;
+                ++quotient;
+            }
+
+            sample = s;
+            const auto twice = 2 * remainder;
+
+            if (twice != hopSize)
+                return twice > hopSize ? quotient + 1 : quotient;
+
+            return quotient % 2 == 0 ? quotient : quotient + 1;
+        }
+    };
+
+private:
+    NearestHop scanHop, outputHop;
     bool scanInRun = false;
 
     int ringSize = 1, ringMask = 0;
