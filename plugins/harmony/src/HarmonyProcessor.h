@@ -22,6 +22,10 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
 
+    // Phase 6 (P6-HARMONY-6, P6-CORE-9): the voices' longest lag (Lag and Humanize's timing) is
+    // what plays on once the input stops.
+    double getTailLengthSeconds() const override { return (HarmonyDsp::maxLagMs * 1.2 + HarmonyDsp::humanizeTimingMs) * 0.001; }
+
     HarmonyDsp::Targets readTargets() const;
     HarmonyDsp& getDsp() noexcept { return dsp; }
 

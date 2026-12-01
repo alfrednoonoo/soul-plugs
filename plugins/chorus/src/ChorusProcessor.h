@@ -17,6 +17,9 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
 
+    // Phase 6 (P6-CHORUS-1, P6-CORE-9): the longest delay in use plus Feedback's decay to -60 dB.
+    double getTailLengthSeconds() const override;
+
     ChorusDsp::Targets readTargets() const;
     ChorusDsp& getDsp() noexcept { return dsp; }
 

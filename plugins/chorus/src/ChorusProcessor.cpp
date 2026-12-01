@@ -3,6 +3,9 @@
 
 #include <fancy/plugin/ParamHelpers.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace
 {
 std::unique_ptr<juce::AudioParameterFloat> msParameter (const char* id, const char* name, float low, float high, float defaultMs)
@@ -159,6 +162,20 @@ ChorusProcessor::ChorusProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
                       createLayout(), createPresets(), ChorusDsp::latestDspRevision)
 {
+}
+
+double ChorusProcessor::getTailLengthSeconds() const
+{
+    // The delay knob plus the sweep's reach bounds every voice's delay (Flange maps lower).
+    const auto delaySeconds = ((double) read ("delay") + ChorusDsp::depthRangeMs) * 0.001;
+    const auto feedback = std::min (std::abs ((double) read ("feedback")) * 0.01, ChorusDsp::maxFeedback);
+
+    if (feedback <= 0.0)
+        return delaySeconds;
+
+    // Repeats until the feedback has fallen by 60 dB, each one delay later.
+    const auto repeats = std::log (1000.0) / -std::log (feedback);
+    return delaySeconds * (1.0 + repeats);
 }
 
 float ChorusProcessor::read (const char* parameterId) const

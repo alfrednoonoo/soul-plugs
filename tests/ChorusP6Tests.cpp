@@ -4,6 +4,7 @@
 // ChorusDsp as released in v1.7.4.
 
 #include "ChorusDsp.h"
+#include "ChorusProcessor.h"
 #include "LegacyChorusV174Dsp.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -231,4 +232,27 @@ TEST_CASE ("chorus p6 cpu measurement", "[.measure]")
     }
 
     SUCCEED();
+}
+
+TEST_CASE ("Chorus P6-CHORUS-1: the tail is the delay plus Feedback's decay to -60 dB", "[chorus][p6]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    ChorusProcessor processor;
+    const auto set = [&] (const char* id, float value)
+    {
+        auto& parameter = *processor.getApvts().getParameter (id);
+        parameter.setValueNotifyingHost (parameter.convertTo0to1 (value));
+    };
+
+    set ("delay", 7.0f);
+    set ("feedback", 0.0f);
+    const auto plain = processor.getTailLengthSeconds();
+
+    set ("feedback", -90.0f);
+    const auto ringing = processor.getTailLengthSeconds();
+
+    // 12 ms (7 ms and the sweep's 5); at 90 % the repeats take ln 1000 / -ln 0.9 = 65.6 more.
+    CHECK (std::abs (plain - 0.012) < 1.0e-9);
+    CHECK (std::abs (ringing - 0.012 * (1.0 + std::log (1000.0) / -std::log (0.9))) < 1.0e-6);
 }

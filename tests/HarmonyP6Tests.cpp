@@ -4,6 +4,7 @@
 // reconfiguration's fade leaves a bypassed signal alone).
 
 #include "HarmonyDsp.h"
+#include "HarmonyProcessor.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -185,4 +186,12 @@ TEST_CASE ("Harmony P6-HARMONY-4: at revision 1, a Range change fades only the p
     const auto quietOld = quietest (old), quietNow = quietest (now);
     CAPTURE (quietOld, quietNow);
     CHECK (quietNow >= quietOld);
+}
+
+TEST_CASE ("Harmony P6-HARMONY-6: the tail covers the voices' longest lag", "[harmony][p6]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    HarmonyProcessor processor;
+    CHECK (std::abs (processor.getTailLengthSeconds() - 0.07) < 1.0e-9);
 }
