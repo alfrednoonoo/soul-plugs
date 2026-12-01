@@ -162,12 +162,10 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
                                       : (anyMidSide ? Routing::midSide : Routing::same);
     const auto numFirs = routing == Routing::same ? 1 : (routing == Routing::matrix ? 4 : 2);
 
-    // Every band's magnitude together, at each bin: one gain per FIR.
-    for (int k = 0; k <= half; ++k)
+    // Every band's magnitude together, at sin^2 (w / 2): one gain per FIR. Used at each bin, and
+    // at the correction curve's points (P6-EQ-4).
+    const auto gainsAt = [&] (double sinSquared, double* gains)
     {
-        const auto s = std::sin (std::numbers::pi * (double) k / (double) length);
-        const auto sinSquared = s * s;
-
         if (routing == Routing::same)
         {
             auto power = 1.0;
@@ -175,7 +173,7 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
             for (const auto& filter : filters)
                 power *= filter.powerAt (sinSquared);
 
-            designGains[0][(size_t) k] = (float) std::sqrt (power);
+            gains[0] = std::sqrt (power);
         }
         else if (routing != Routing::matrix)
         {
@@ -195,8 +193,8 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
                     powerSecond *= power;
             }
 
-            designGains[0][(size_t) k] = (float) std::sqrt (powerFirst);
-            designGains[1][(size_t) k] = (float) std::sqrt (powerSecond);
+            gains[0] = std::sqrt (powerFirst);
+            gains[1] = std::sqrt (powerSecond);
         }
         else
         {
@@ -232,12 +230,30 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
                 }
             }
 
-            designGains[0][(size_t) k] = (float) t00;
-            designGains[1][(size_t) k] = (float) t01;
-            designGains[2][(size_t) k] = (float) t10;
-            designGains[3][(size_t) k] = (float) t11;
+            gains[0] = t00;
+            gains[1] = t01;
+            gains[2] = t10;
+            gains[3] = t11;
         }
+    };
+
+    for (int k = 0; k <= half; ++k)
+    {
+        const auto s = std::sin (std::numbers::pi * (double) k / (double) length);
+        double gains[maxFirs] {};
+        gainsAt (s * s, gains);
+
+        for (int f = 0; f < numFirs; ++f)
+            designGains[(size_t) f][(size_t) k] = (float) gains[f];
     }
+
+    // P6-EQ-4: each FIR's realised zero-phase amplitude at the curve's points, summed as
+    // h[c] + 2 sum h[c + m] cos (w m) over the windowed impulse (symmetric about c = half).
+    std::array<std::array<double, curvePoints>, maxFirs> realised {};
+    std::array<double, curvePoints> pointW {};
+
+    for (int point = 0; point < curvePoints; ++point)
+        pointW[(size_t) point] = 2.0 * std::numbers::pi * std::min (curveHz (point), 0.499 * rate) / rate;
 
     auto& slot = slots[(size_t) target];
     const auto fftSize = blockSize * 2;
@@ -261,6 +277,24 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
             designImpulse[(size_t) n] = designSpectrum[(size_t) ((n + half) % length)] * (float) blackman;
         }
 
+        for (int point = 0; point < curvePoints; ++point)
+        {
+            // cos (w m) by the Chebyshev recurrence.
+            const auto twoCos = 2.0 * std::cos (pointW[(size_t) point]);
+            auto previous = 1.0, now = twoCos * 0.5;
+            auto sum = (double) designImpulse[(size_t) half];
+
+            for (int m = 1; m < half; ++m)
+            {
+                sum += ((double) designImpulse[(size_t) (half + m)] + (double) designImpulse[(size_t) (half - m)]) * now;
+                const auto next = twoCos * now - previous;
+                previous = now;
+                now = next;
+            }
+
+            realised[(size_t) f][(size_t) point] = sum;
+        }
+
         for (int p = 0; p < numPartitions; ++p)
         {
             std::fill (designPartition.begin(), designPartition.begin() + fftSize * 2, 0.0f);
@@ -269,6 +303,39 @@ void LinearPhase::design (const std::array<BandSpec, maxBands>& bands, int lengt
             partitionFfts[(size_t) lengthIndex]->performRealOnlyForwardTransform (designPartition.data());
 
             std::copy_n (designPartition.begin(), spectrumSize, slot.spectrum.begin() + f * firStride + p * spectrumSize);
+        }
+    }
+
+    // P6-EQ-4: each path's realised against ideal amplitude. A path is a sum of the FIRs, as the
+    // graph's matrix is: Mid what L = R keeps, Side what L = -R keeps.
+    const auto pathOf = [routing] (const double* a, int path)
+    {
+        switch (routing)
+        {
+            case Routing::same:      return a[0];
+            case Routing::leftRight: return path == pathLeft ? a[0] : path == pathRight ? a[1] : 0.5 * (a[0] + a[1]);
+            case Routing::midSide:   return path == pathMid ? a[0] : path == pathSide ? a[1] : 0.5 * (a[0] + a[1]);
+            case Routing::matrix:
+            default:
+                return path == pathLeft ? a[0] : path == pathRight ? a[3]
+                     : path == pathMid ? 0.5 * (a[0] + a[1] + a[2] + a[3]) : 0.5 * (a[0] - a[1] - a[2] + a[3]);
+        }
+    };
+
+    for (int point = 0; point < curvePoints; ++point)
+    {
+        const auto s = std::sin (0.5 * pointW[(size_t) point]);
+        double ideal[maxFirs] {}, actual[maxFirs] {};
+        gainsAt (s * s, ideal);
+
+        for (int f = 0; f < numFirs; ++f)
+            actual[f] = realised[(size_t) f][(size_t) point];
+
+        for (int path = 0; path < numPaths; ++path)
+        {
+            const auto wanted = std::abs (pathOf (ideal, path)), got = std::abs (pathOf (actual, path));
+            const auto db = 20.0 * std::log10 (std::max (got, 1.0e-6) / std::max (wanted, 1.0e-6));
+            correction[(size_t) path][(size_t) point].store ((float) db, std::memory_order_relaxed);
         }
     }
 

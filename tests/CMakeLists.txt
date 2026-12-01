@@ -27,7 +27,7 @@ if("FANCY_HAS_COMP=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_EQ=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE EqTests.cpp DynamicEqTests.cpp EqMatchTests.cpp EqW1Tests.cpp EqW2Tests.cpp EqGroupsTests.cpp EqW3Tests.cpp LegacyEqDsp.cpp LegacyEqW2Dsp.cpp)
+    target_sources(fancy-tests PRIVATE EqTests.cpp DynamicEqTests.cpp EqMatchTests.cpp EqW1Tests.cpp EqW2Tests.cpp EqGroupsTests.cpp EqW3Tests.cpp EqP6Tests.cpp LegacyEqDsp.cpp LegacyEqW2Dsp.cpp LegacyEqV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_VERB=1" IN_LIST fancy_screen_defs)

@@ -353,6 +353,39 @@ void EqGraph::update()
         }
     }
 
+    // P6-EQ-4: in Linear mode the total shows what the FIR does, which at low frequencies is less
+    // than the bands ask for; it redraws as a new design arrives, in 0.05 dB steps.
+    {
+        const auto linear = processor.readTargets().linearPhase;
+
+        if (linear != linearShown)
+        {
+            linearShown = linear;
+            needsRecalculation = true;
+        }
+
+        if (linearShown)
+        {
+            constexpr auto points = eq::LinearPhase::curvePoints;
+            linearCorrection.resize ((size_t) (eq::LinearPhase::numPaths * points), 0.0f);
+
+            for (int path = 0; path < eq::LinearPhase::numPaths; ++path)
+            {
+                for (int point = 0; point < points; ++point)
+                {
+                    const auto value = std::round (processor.getLinearCorrectionDb (path, point) * 20.0f) / 20.0f;
+                    auto& shown = linearCorrection[(size_t) (path * points + point)];
+
+                    if (value != shown)
+                    {
+                        shown = value;
+                        needsRecalculation = true;
+                    }
+                }
+            }
+        }
+    }
+
     if (needsRecalculation)
         recalculate();
 
@@ -527,6 +560,25 @@ void EqGraph::recalculate()
 
             composite[(size_t) x] = (float) fancy::gainToDb (std::abs (path), -200.0);
             phase[(size_t) x] = linear ? 0.0f : (float) std::arg (path);
+        }
+    }
+
+    // P6-EQ-4: in Linear mode, the FIR's shortfall on the path the total shows.
+    if (linear && linearCorrection.size() == (size_t) (eq::LinearPhase::numPaths * eq::LinearPhase::curvePoints))
+    {
+        constexpr auto last = eq::LinearPhase::curvePoints - 1;
+        const auto path = totalChannel == eq::Channel::left ? eq::LinearPhase::pathLeft
+                        : totalChannel == eq::Channel::right ? eq::LinearPhase::pathRight
+                        : totalChannel == eq::Channel::side ? eq::LinearPhase::pathSide : eq::LinearPhase::pathMid;
+        const auto* curve = linearCorrection.data() + path * eq::LinearPhase::curvePoints;
+
+        for (int x = 0; x < width; ++x)
+        {
+            const auto hz = hzForX ((double) x, (double) width);
+            const auto position = juce::jlimit (0.0, (double) last, std::log (hz / 20.0) / std::log (1000.0) * (double) last);
+            const auto index = juce::jmin ((int) position, last - 1);
+            const auto fraction = (float) (position - (double) index);
+            composite[(size_t) x] += curve[index] + fraction * (curve[index + 1] - curve[index]);
         }
     }
 

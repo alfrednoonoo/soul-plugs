@@ -23,6 +23,9 @@ public:
     static constexpr int maxChannels = 2;
     static constexpr int stepSamples = 16;
 
+    // P6-EQ-2: the most samples filtered in one pass, a 512-sample chunk at 4x.
+    static constexpr int maxPassSamples = 2048;
+
     enum Character { characterClean, characterSubtle, characterWarm };
 
     struct Targets
@@ -69,6 +72,9 @@ public:
     bool isSpectral (int band) const noexcept { return isDynamic (band) && current.dynamics[(size_t) band].spectral; }
     float getSpectralCurveDb (int point) const noexcept { return spectral.getCurveDb (point); }
 
+    // P6-EQ-4: the linear-phase FIR's shortfall against the ideal curve (eq::LinearPhase).
+    float getLinearCorrectionDb (int path, int point) const noexcept { return linear.getCorrectionDb (path, point); }
+
     // Test only: redesign moving bands every this many samples instead of 16.
     void setStepLength (int samples) noexcept { stepLength = std::clamp (samples, 1, (int) stepSamples); }
 
@@ -112,6 +118,9 @@ private:
         bool moving = false;
         double appliedChange = 0.0;
 
+        // P6-EQ-1: the last Freq and Q asked for and their logs, worked out again only when they change.
+        double loggedFrequencyHz = -1.0, logOfFrequency = 0.0, loggedQ = -1.0, logOfQ = 0.0;
+
         std::array<Coefficients, eq::maxSections> coefficients, increments;
         std::array<std::array<std::array<double, 2>, eq::maxSections>, maxChannels> state {};
     };
@@ -139,9 +148,13 @@ private:
     void snapBand (Band& band, const eq::BandSpec& spec) noexcept;
     void setCoefficients (Band& band, const eq::BandSpec& spec, bool ramp) noexcept;
     void updateBands (int baseIndex) noexcept;
+    double changeAt (int band, int baseIndex) const noexcept;
+    bool bandsSettledFor (int numSamples) noexcept;
+    void filterSamples (float* const* channels, int numChannels, int offset, int numSamples) noexcept;
     void filterChunk (float* const* channels, int numChannels, int offset, int numSamples) noexcept;
     void filterBlock (float* const* channels, int numChannels, int numSamples) noexcept;
     void runBand (Band& band, int numChannels, int numSamples) noexcept;
+    void runPairs (Band& band, int numSamples) noexcept;   // P6-EQ-3
     void processChunk (float* const* channels, int numChannels, int offset, int numSamples,
                        const float* const* sidechain, int numSidechain) noexcept;
 
@@ -160,12 +173,14 @@ private:
 
     std::array<Detector, eq::maxBands> detectors;
     std::array<std::array<double, 512>, eq::maxBands> chunkChange {};
+    std::array<bool, eq::maxBands> changeIsZero {};   // P6-EQ-11: the band's chunkChange is all 0, not filled
     int chunkLength = 0;
     int detectorClock = 0;
     double levelCoefficient = 0.0;
     std::array<std::atomic<float>, eq::maxBands> liveChange {};
-    double work[maxChannels][stepSamples] {};
-    double unfiltered[maxChannels][stepSamples] {};
+    double work[maxChannels][maxPassSamples] {};
+    double unfiltered[maxChannels][maxPassSamples] {};
+    alignas (16) double pairs[2 * maxPassSamples] {};   // P6-EQ-3: L and R side by side
 
     std::array<std::unique_ptr<Oversampler>, numOversamplers> oversamplers;
     std::array<int, numOversamplers> oversamplerLatencies {};

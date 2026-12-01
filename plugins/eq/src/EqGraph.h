@@ -150,6 +150,10 @@ private:
     std::vector<float> spectralCurve;
     bool spectralShown = false;
 
+    // P6-EQ-4: in Linear mode, the FIR's shortfall per path (eq::LinearPhase), added to the total.
+    std::vector<float> linearCorrection;
+    bool linearShown = false;
+
     // Phase 3 Q2.4: with any band off Stereo, the total is drawn for one channel: the selected
     // band's, or Mid for a Stereo band.
     bool mixedChannels = false;

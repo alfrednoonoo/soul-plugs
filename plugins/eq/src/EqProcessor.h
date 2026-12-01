@@ -45,6 +45,7 @@ public:
     // stage's summed change at a graph point (eq::SpectralStage::curveHz), in dB.
     bool isSpectral (int band);
     float getSpectralCurveDb (int point) const noexcept { return dsp.getSpectralCurveDb (point); }
+    float getLinearCorrectionDb (int path, int point) const noexcept { return dsp.getLinearCorrectionDb (path, point); }   // P6-EQ-4
     bool isDynamic (int band);
 
     // Test only: see EqDsp::setStepLength.

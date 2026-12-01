@@ -39,6 +39,15 @@ public:
 
     bool hasFilter() const noexcept { return front >= 0; }
     int getLatencySamples (int lengthIndex) const noexcept;
+
+    // P6-EQ-4: how far the last design's windowed FIR falls short of the bands' ideal magnitude,
+    // in dB, at curvePoints frequencies from 20 Hz to 20 kHz on a log scale, for what a signal
+    // keeps in each path: Left alone, Right alone, Mid (L = R) and Side (L = -R). The graph adds it
+    // to the ideal total in Linear mode. Written by design(), read by the editor.
+    enum Path { pathLeft, pathRight, pathMid, pathSide, numPaths };
+    static constexpr int curvePoints = 128;
+    static double curveHz (int point) noexcept { return 20.0 * std::pow (1000.0, (double) point / (double) (curvePoints - 1)); }
+    float getCorrectionDb (int path, int point) const noexcept { return correction[(size_t) path][(size_t) point].load (std::memory_order_relaxed); }
     int getMaxLatencySamples() const noexcept { return getLatencySamples (numLengths - 1); }
 
 private:
@@ -90,6 +99,8 @@ private:
     std::array<std::vector<float>, maxFirs> designGains;
     mutable std::vector<float> convolveScratch, convolveScratch2;
     std::vector<float> forwardScratch;
+
+    std::array<std::array<std::atomic<float>, curvePoints>, numPaths> correction {};
 
     int activeLength = 0;
     int partition = 256;

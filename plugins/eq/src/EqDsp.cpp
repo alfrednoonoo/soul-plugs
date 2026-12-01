@@ -5,6 +5,18 @@
 #include <numbers>
 #include <utility>
 
+// P6-EQ-3: a Stereo band's two channels in one register. The suite builds without FMA contraction
+// (MSVC's default, clang's -ffp-contract=off), so each lane rounds exactly as the scalar code does.
+#if defined(_M_X64) || defined(_M_AMD64) || defined(__SSE2__)
+ #include <emmintrin.h>
+ #define FANCY_EQ_PAIRS 1
+#elif defined(__aarch64__) || defined(_M_ARM64)
+ #include <arm_neon.h>
+ #define FANCY_EQ_PAIRS 1
+#else
+ #define FANCY_EQ_PAIRS 0
+#endif
+
 namespace
 {
 constexpr int maxChunk = 512;
@@ -263,12 +275,15 @@ void EqDsp::runDetectors (const float* const* main, int numMain, const float* co
         // keeps its static settings.
         const auto dynamic = isDynamic (b) && ! current.dynamics[(size_t) b].spectral;
 
-        // A band that isn't dynamic, and has let go, does nothing here.
+        // A band that isn't dynamic, and has let go, does nothing here. Its changes are all 0,
+        // which changeAt() gives without the array being filled (P6-EQ-11).
         if (! dynamic && detector.change == 0.0)
         {
-            std::fill_n (changes.begin(), numSamples, 0.0);
+            changeIsZero[(size_t) b] = true;
             continue;
         }
+
+        changeIsZero[(size_t) b] = false;
 
         const auto& spec = current.bands[(size_t) b];
         const auto& settings = current.dynamics[(size_t) b];
@@ -546,6 +561,42 @@ void EqDsp::updateConfig (int numSamples) noexcept
     }
 }
 
+// The detector's change at this point of the chunk, at the host rate. A change that has hardly
+// moved keeps the last one, but a return to exactly 0 always goes through.
+double EqDsp::changeAt (int b, int baseIndex) const noexcept
+{
+    const auto& band = bands[(size_t) b];
+    auto change = chunkLength > 0 && ! changeIsZero[(size_t) b] ? chunkChange[(size_t) b][(size_t) std::clamp (baseIndex, 0, chunkLength - 1)] : 0.0;
+
+    if (change != 0.0 && std::abs (change - band.appliedChange) < redesignStepDb)
+        change = band.appliedChange;
+
+    return change;
+}
+
+// P6-EQ-1: the logs of Freq and Q, worked out again only when the value asked for changes.
+static double cachedLogFrequency (auto& band, double hz) noexcept
+{
+    if (hz != band.loggedFrequencyHz)
+    {
+        band.loggedFrequencyHz = hz;
+        band.logOfFrequency = std::log (hz);
+    }
+
+    return band.logOfFrequency;
+}
+
+static double cachedLogQ (auto& band, double q) noexcept
+{
+    if (q != band.loggedQ)
+    {
+        band.loggedQ = q;
+        band.logOfQ = std::log (q);
+    }
+
+    return band.logOfQ;
+}
+
 void EqDsp::updateBands (int baseIndex) noexcept
 {
     for (int b = 0; b < eq::maxBands; ++b)
@@ -553,13 +604,7 @@ void EqDsp::updateBands (int baseIndex) noexcept
         auto& band = bands[(size_t) b];
         const auto dynamic = isDynamic (b);
         const auto wanted = effectiveSpec (current.bands[(size_t) b], dynamic);
-
-        // The detector's change at this point of the chunk, at the host rate. A change that has
-        // hardly moved keeps the last one, but a return to exactly 0 always goes through.
-        auto change = chunkLength > 0 ? chunkChange[(size_t) b][(size_t) std::clamp (baseIndex, 0, chunkLength - 1)] : 0.0;
-
-        if (change != 0.0 && std::abs (change - band.appliedChange) < redesignStepDb)
-            change = band.appliedChange;
+        const auto change = changeAt (b, baseIndex);
 
         if (! wanted.sameShape (band.active))
         {
@@ -583,8 +628,8 @@ void EqDsp::updateBands (int baseIndex) noexcept
 
         band.mixTarget = 1.0;
 
-        const auto logFrequency = std::log (wanted.frequencyHz);
-        const auto logQ = std::log (wanted.q);
+        const auto logFrequency = cachedLogFrequency (band, wanted.frequencyHz);
+        const auto logQ = cachedLogQ (band, wanted.q);
 
         band.logFrequency.setTarget (logFrequency);
         band.gainDb.setTarget (wanted.gainDb);
@@ -613,6 +658,45 @@ void EqDsp::updateBands (int baseIndex) noexcept
     }
 }
 
+// P6-EQ-2: true when updateBands() at every step boundary in the next numSamples (at the
+// processing rate) would change nothing: no band moving, fading or asked to move, and every
+// dynamic change where it was applied. The block can then be filtered in one pass.
+bool EqDsp::bandsSettledFor (int numSamples) noexcept
+{
+    const auto first = stepPosition == 0 ? 0 : stepLength - stepPosition;
+
+    for (int b = 0; b < eq::maxBands; ++b)
+    {
+        auto& band = bands[(size_t) b];
+
+        if (band.moving || band.mix != band.mixTarget)
+            return false;
+
+        const auto dynamic = isDynamic (b);
+        const auto wanted = effectiveSpec (current.bands[(size_t) b], dynamic);
+
+        if (! wanted.sameShape (band.active))
+            return false;
+
+        if (! band.active.on)
+            continue;
+
+        if (band.mixTarget != 1.0)
+            return false;
+
+        if (! band.logFrequency.isSettled() || band.logFrequency.getTarget() != cachedLogFrequency (band, wanted.frequencyHz)
+            || ! band.gainDb.isSettled() || band.gainDb.getTarget() != wanted.gainDb
+            || ! band.q.isSettled() || band.q.getTarget() != cachedLogQ (band, wanted.q))
+            return false;
+
+        for (int offset = first; offset < numSamples; offset += stepLength)
+            if (changeAt (b, offset >> activeConfig.oversampling) != band.appliedChange)
+                return false;
+    }
+
+    return true;
+}
+
 // The channels a band filters, as a range: all of them, or just one (Phase 3 Q2.4). A mono bus has
 // only the one, so every band acts on it.
 static std::pair<int, int> channelRange (eq::Channel channel, int numChannels) noexcept
@@ -635,6 +719,107 @@ static bool usesMidSide (eq::Channel channel, int numChannels) noexcept
     return numChannels >= 2 && (channel == eq::Channel::mid || channel == eq::Channel::side);
 }
 
+#if FANCY_EQ_PAIRS
+namespace
+{
+// Two doubles, one per channel, with the operations the band filter needs.
+struct Pair
+{
+ #if defined(__aarch64__) || defined(_M_ARM64)
+    float64x2_t v;
+    static Pair of (double x) noexcept { return { vdupq_n_f64 (x) }; }
+    static Pair of (double left, double right) noexcept { const double both[2] { left, right }; return { vld1q_f64 (both) }; }
+    static Pair load (const double* p) noexcept { return { vld1q_f64 (p) }; }
+    void store (double* p) const noexcept { vst1q_f64 (p, v); }
+    Pair operator* (Pair o) const noexcept { return { vmulq_f64 (v, o.v) }; }
+    Pair operator+ (Pair o) const noexcept { return { vaddq_f64 (v, o.v) }; }
+    Pair operator- (Pair o) const noexcept { return { vsubq_f64 (v, o.v) }; }
+ #else
+    __m128d v;
+    static Pair of (double x) noexcept { return { _mm_set1_pd (x) }; }
+    static Pair of (double left, double right) noexcept { return { _mm_set_pd (right, left) }; }
+    static Pair load (const double* p) noexcept { return { _mm_load_pd (p) }; }
+    void store (double* p) const noexcept { _mm_store_pd (p, v); }
+    Pair operator* (Pair o) const noexcept { return { _mm_mul_pd (v, o.v) }; }
+    Pair operator+ (Pair o) const noexcept { return { _mm_add_pd (v, o.v) }; }
+    Pair operator- (Pair o) const noexcept { return { _mm_sub_pd (v, o.v) }; }
+ #endif
+    double left() const noexcept { alignas (16) double both[2]; store (both); return both[0]; }
+    double right() const noexcept { alignas (16) double both[2]; store (both); return both[1]; }
+};
+} // namespace
+
+// P6-EQ-3: a band on both channels, as runBand's scalar loops compute it for each channel in turn,
+// with the same operations in the same order on each lane.
+void EqDsp::runPairs (Band& band, int numSamples) noexcept
+{
+    for (int i = 0; i < numSamples; ++i)
+    {
+        pairs[2 * i] = work[0][i];
+        pairs[2 * i + 1] = work[1][i];
+    }
+
+    for (int s = 0; s < band.numSections; ++s)
+    {
+        const auto& start = band.coefficients[(size_t) s];
+        const auto& d = band.increments[(size_t) s];
+        auto& left = band.state[0][(size_t) s];
+        auto& right = band.state[1][(size_t) s];
+        auto z1 = Pair::of (left[0], right[0]), z2 = Pair::of (left[1], right[1]);
+
+        if (band.moving)
+        {
+            auto b0 = Pair::of (start.b0), b1 = Pair::of (start.b1), b2 = Pair::of (start.b2), a1 = Pair::of (start.a1), a2 = Pair::of (start.a2);
+            const auto db0 = Pair::of (d.b0), db1 = Pair::of (d.b1), db2 = Pair::of (d.b2), da1 = Pair::of (d.a1), da2 = Pair::of (d.a2);
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const auto in = Pair::load (pairs + 2 * i);
+                const auto out = b0 * in + z1;
+
+                z1 = b1 * in - a1 * out + z2;
+                z2 = b2 * in - a2 * out;
+                out.store (pairs + 2 * i);
+
+                b0 = b0 + db0;
+                b1 = b1 + db1;
+                b2 = b2 + db2;
+                a1 = a1 + da1;
+                a2 = a2 + da2;
+            }
+
+            band.coefficients[(size_t) s] = { b0.left(), b1.left(), b2.left(), a1.left(), a2.left() };
+        }
+        else
+        {
+            const auto b0 = Pair::of (start.b0), b1 = Pair::of (start.b1), b2 = Pair::of (start.b2), a1 = Pair::of (start.a1), a2 = Pair::of (start.a2);
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const auto in = Pair::load (pairs + 2 * i);
+                const auto out = b0 * in + z1;
+
+                z1 = b1 * in - a1 * out + z2;
+                z2 = b2 * in - a2 * out;
+                out.store (pairs + 2 * i);
+            }
+        }
+
+        const double values[4] { z1.left(), z1.right(), z2.left(), z2.right() };
+        left[0] = std::isfinite (values[0]) ? values[0] : 0.0;
+        right[0] = std::isfinite (values[1]) ? values[1] : 0.0;
+        left[1] = std::isfinite (values[2]) ? values[2] : 0.0;
+        right[1] = std::isfinite (values[3]) ? values[3] : 0.0;
+    }
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        work[0][i] = pairs[2 * i];
+        work[1][i] = pairs[2 * i + 1];
+    }
+}
+#endif
+
 void EqDsp::runBand (Band& band, int numChannels, int numSamples) noexcept
 {
     const auto [firstChannel, endChannel] = channelRange (band.active.channel, numChannels);
@@ -644,6 +829,13 @@ void EqDsp::runBand (Band& band, int numChannels, int numSamples) noexcept
         for (int ch = firstChannel; ch < endChannel; ++ch)
             std::copy_n (work[ch], numSamples, unfiltered[ch]);
 
+#if FANCY_EQ_PAIRS
+    if (endChannel - firstChannel == 2)
+    {
+        runPairs (band, numSamples);
+    }
+    else
+#endif
     for (int s = 0; s < band.numSections; ++s)
     {
         const auto start = band.coefficients[(size_t) s];
@@ -718,6 +910,13 @@ void EqDsp::filterChunk (float* const* channels, int numChannels, int offset, in
     if (stepPosition == 0)
         updateBands (offset >> activeConfig.oversampling);
 
+    filterSamples (channels, numChannels, offset, numSamples);
+    stepPosition = (stepPosition + numSamples) % stepLength;
+}
+
+// Every band over these samples, with the coefficients as they are (at most maxPassSamples).
+void EqDsp::filterSamples (float* const* channels, int numChannels, int offset, int numSamples) noexcept
+{
     for (int ch = 0; ch < numChannels; ++ch)
         for (int i = 0; i < numSamples; ++i)
             work[ch][i] = (double) channels[ch][offset + i];
@@ -764,12 +963,26 @@ void EqDsp::filterChunk (float* const* channels, int numChannels, int offset, in
     for (int ch = 0; ch < numChannels; ++ch)
         for (int i = 0; i < numSamples; ++i)
             channels[ch][offset + i] = (float) work[ch][i];
-
-    stepPosition = (stepPosition + numSamples) % stepLength;
 }
 
 void EqDsp::filterBlock (float* const* channels, int numChannels, int numSamples) noexcept
 {
+    // P6-EQ-2: settled, the step boundaries would change nothing, so the block runs in one pass
+    // (each section still takes its samples in order, with the same coefficients). The step clock
+    // keeps counting, so a later move starts on the same sample as it would have.
+    if (bandsSettledFor (numSamples))
+    {
+        for (int done = 0; done < numSamples;)
+        {
+            const auto piece = std::min (numSamples - done, (int) maxPassSamples);
+            filterSamples (channels, numChannels, done, piece);
+            done += piece;
+        }
+
+        stepPosition = (stepPosition + numSamples) % stepLength;
+        return;
+    }
+
     for (int done = 0; done < numSamples;)
     {
         const auto chunk = std::min (numSamples - done, stepLength - stepPosition);
@@ -804,10 +1017,19 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
             if (! std::isfinite (sample))
                 sample = signal[ch][i] = 0.0f;
 
-            const auto writePosition = (dryPosition + i) % dryLength;
+            // P6-EQ-11: wrapped by comparison, not %.
+            auto writePosition = dryPosition + i;
+
+            if (writePosition >= dryLength)
+                writePosition -= dryLength;
+
+            auto readPosition = writePosition - delay;
+
+            if (readPosition < 0)
+                readPosition += dryLength;
 
             ring[(size_t) writePosition] = sample;
-            dry[i] = ring[(size_t) ((writePosition - delay + dryLength) % dryLength)];
+            dry[i] = ring[(size_t) readPosition];
         }
     }
 
@@ -839,9 +1061,18 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
 
                 for (int i = 0; i < numSamples; ++i)
                 {
-                    const auto write = (detectorDelayPosition + i) % detectorDelayLength;
+                    auto write = detectorDelayPosition + i;
+
+                    if (write >= detectorDelayLength)
+                        write -= detectorDelayLength;
+
+                    auto read = write - stageDelay;
+
+                    if (read < 0)
+                        read += detectorDelayLength;
+
                     ring[(size_t) write] = source[i];
-                    out[(size_t) i] = ring[(size_t) ((write - stageDelay + detectorDelayLength) % detectorDelayLength)];
+                    out[(size_t) i] = ring[(size_t) read];
                 }
 
                 if (ch < numChannels)
