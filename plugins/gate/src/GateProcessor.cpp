@@ -374,7 +374,7 @@ void GateProcessor::prepareAudio (double sampleRate, int)
 
 int GateProcessor::totalLatency() const noexcept
 {
-    return dsp.getLatencySamples() + ceiling.getLatencySamples ((double) read ("ceiling"));
+    return dsp.getLatencySamples() + ceiling.getLatencySamples ((double) read ("ceiling"), getDspRevision() >= 1);   // P6-CORE-6
 }
 
 void GateProcessor::reset()
@@ -441,7 +441,8 @@ void GateProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBu
     dsp.process (main, numChannels, sidechainBuffer.getArrayOfReadPointers(), numSidechain, numSamples, &midi);
 
     // Phase 4 Wave 2, v1.7.1: the output ceiling, out of the path entirely while it's Off.
-    ceiling.process (main, numChannels, numSamples, (double) read ("ceiling"), isOn ("bypass"));
+    // Phase 6 (P6-CORE-6): revision 1's ceiling holds the true peak as Soul Limit does.
+    ceiling.process (main, numChannels, numSamples, (double) read ("ceiling"), isOn ("bypass"), getDspRevision() >= 1);
 
     outputMeter.push (main, numChannels, numSamples);
 

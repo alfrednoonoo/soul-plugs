@@ -153,7 +153,7 @@ KickerProcessor::KickerProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false), // Phase 4: Duck's key
-                      createLayout(), createPresets()),
+                      createLayout(), createPresets(), KickerDsp::latestDspRevision),
       freq (*getApvts().getRawParameterValue ("freq")),
       wet (*getApvts().getRawParameterValue ("wet")),
       dry (*getApvts().getRawParameterValue ("dry")),
@@ -241,7 +241,7 @@ void KickerProcessor::prepareAudio (double sampleRate, int)
     delayWrite = 0;
     duckDb.store (0.0f, std::memory_order_relaxed);
 
-    setLatencySamples (clipOversampler.getLatency() + ceiling.getLatencySamples ((double) read ("ceiling")));
+    setLatencySamples (clipOversampler.getLatency() + ceiling.getLatencySamples ((double) read ("ceiling"), getDspRevision() >= 1));
 }
 
 void KickerProcessor::reset()
@@ -369,11 +369,13 @@ void KickerProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Midi
     }
 
     const auto ceilingDb = (double) read ("ceiling");
-    ceiling.process (channels, numChannels, numSamples, ceilingDb, targets.bypass);
+    // Phase 6 (P6-CORE-6): revision 1's ceiling holds the true peak as Soul Limit does.
+    const auto precise = getDspRevision() >= 1;
+    ceiling.process (channels, numChannels, numSamples, ceilingDb, targets.bypass, precise);
 
     outputMeter.push (channels, numChannels, numSamples);
 
-    const auto latency = clipOversampler.getLatency() + ceiling.getLatencySamples (ceilingDb);
+    const auto latency = clipOversampler.getLatency() + ceiling.getLatencySamples (ceilingDb, precise);
 
     if (getLatencySamples() != latency)
         setLatencySamples (latency);

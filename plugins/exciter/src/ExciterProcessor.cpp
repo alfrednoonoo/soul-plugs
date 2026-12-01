@@ -241,11 +241,13 @@ void ExciterProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     const auto ceilingDb = (double) getApvts().getRawParameterValue ("ceiling")->load (std::memory_order_relaxed);
-    ceiling.process (channels, numChannels, numSamples, ceilingDb, targets.bypass);
+    // Phase 6 (P6-CORE-6): revision 1's ceiling holds the true peak as Soul Limit does.
+    const auto precise = getDspRevision() >= 1;
+    ceiling.process (channels, numChannels, numSamples, ceilingDb, targets.bypass, precise);
 
     outputMeter.push (channels, numChannels, numSamples);
 
-    const auto latency = dsp.getLatencySamples() + ceiling.getLatencySamples (ceilingDb);
+    const auto latency = dsp.getLatencySamples() + ceiling.getLatencySamples (ceilingDb, precise);
 
     if (getLatencySamples() != latency)
         setLatencySamples (latency);

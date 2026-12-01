@@ -43,6 +43,10 @@ public:
         bool subPolarity = false;     // inverts the generated sub
     };
 
+    // Phase 6 (P6-CORE-1): Kicker's newest DSP revision. 1 is P6-CORE-6, the output ceiling held
+    // as Soul Limit holds its true peak (in KickerProcessor); the engine itself is v1.7.4's.
+    static constexpr int latestDspRevision = 1;
+
     // Phase 4 Wave 1: the generated sub's peak level since the last call, for its meter.
     float takeSubPeak() noexcept { return subPeak.value.exchange (0.0f, std::memory_order_relaxed); }
 

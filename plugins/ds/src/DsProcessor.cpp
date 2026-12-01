@@ -279,11 +279,13 @@ void DsProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuff
 
     // Phase 4 Wave 1: the output ceiling, out of the path entirely while it's Off.
     const auto ceilingDb = (double) read ("ceiling");
-    ceiling.process (main, numChannels, numSamples, ceilingDb, isOn ("bypass"));
+    // Phase 6 (P6-CORE-6): revision 1's ceiling holds the true peak as Soul Limit does.
+    const auto precise = getDspRevision() >= 1;
+    ceiling.process (main, numChannels, numSamples, ceilingDb, isOn ("bypass"), precise);
 
     outputMeter.push (main, numChannels, numSamples);
 
-    const auto latency = dsp.getLatencySamples() + ceiling.getLatencySamples (ceilingDb);
+    const auto latency = dsp.getLatencySamples() + ceiling.getLatencySamples (ceilingDb, precise);
 
     if (getLatencySamples() != latency)
         setLatencySamples (latency);
