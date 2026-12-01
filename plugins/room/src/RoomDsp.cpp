@@ -26,6 +26,19 @@ constexpr double quietSeconds = 0.1;
 constexpr double duckAttackMs = 10.0, duckReleaseMs = 300.0; // decision 7
 constexpr double duckPeakReleaseMs = 50.0;                    // rides over the waveform's zero crossings
 constexpr double duckDepthDb = 24.0, duckFullDb = -20.0, duckNoneDb = -50.0;
+
+// P6-ROOM-4: Ducking's peak safely below -50 dBFS (no duck wanted) and above -20 dBFS (all of
+// it), as the log10 gives there. The margins are far wider than log10's rounding.
+const double duckQuietPeak = std::pow (10.0, duckNoneDb / 20.0) * (1.0 - 1.0e-9);
+const double duckLoudPeak = std::pow (10.0, duckFullDb / 20.0) * (1.0 + 1.0e-9);
+
+// P6-ROOM-2: floor as an integer without the library call: the cast, one lower below zero. The
+// same integer as (int) std::floor (x) for every finite x in int's range.
+inline int floorToInt (double x) noexcept
+{
+    const auto whole = (int) x;
+    return (double) whole > x ? whole - 1 : whole;
+}
 constexpr double lowestCutHz = 10.0;
 constexpr double twoPi = 2.0 * std::numbers::pi;
 
@@ -238,6 +251,7 @@ void RoomDsp::configure (Network& network, int quality)
     }
 
     network.modOffset.fill (0.0);
+    network.m1Knot = -1;
     network.inGain = 1.0 / std::sqrt (network.numLines / 2.0);
     network.outGain = network.inGain;
     network.hScale = 1.0 / std::sqrt ((double) network.numLines);
@@ -502,13 +516,20 @@ void RoomDsp::updateGains (Network& network) noexcept
 // The exact sine at each 16th sample of the absolute count, linear in between (MOD_STEP).
 void RoomDsp::updateModulation (Network& network, int64_t knot) noexcept
 {
+    // P6-ROOM-3: the last knot's m1 is this knot's m0, worked out the same way, while Mod rate
+    // (and so each line's offset) hasn't moved.
+    const auto reuse = knot == network.m1Knot && modRateNow == network.m1Rate;
+
     for (int i = 0; i < network.numLines; ++i)
     {
         const auto index = (size_t) i;
         const auto rate = network.rate[index] * modRateNow;
-        network.m0[index] = std::sin (network.phase[index] + rate * (double) knot + network.modOffset[index]);
+        network.m0[index] = reuse ? network.m1[index] : std::sin (network.phase[index] + rate * (double) knot + network.modOffset[index]);
         network.m1[index] = std::sin (network.phase[index] + rate * (double) (knot + modStep) + network.modOffset[index]);
     }
+
+    network.m1Knot = knot + modStep;
+    network.m1Rate = modRateNow;
 }
 
 void RoomDsp::updateFilters() noexcept
@@ -540,8 +561,12 @@ void RoomDsp::applyModRate() noexcept
         return;
 
     for (auto& network : networks)
+    {
         for (int i = 0; i < network.numLines; ++i)
             network.modOffset[(size_t) i] += network.rate[(size_t) i] * (modRateNow - next) * (double) knotStart;
+
+        network.m1Knot = -1;
+    }
 
     modRateNow = next;
 }
@@ -652,7 +677,7 @@ double RoomDsp::runNetwork (Network& network, const double* diffused, double f, 
         const auto m = network.m0[index] + t * (network.m1[index] - network.m0[index]);
         const auto modulated = length + depth * m;
         const auto dd = (1.0 - f) * modulated + f * length;
-        const auto whole = (int) std::floor (dd);
+        const auto whole = floorToInt (dd);
         const auto fr = dd - (double) whole;
 
         double read;
@@ -748,10 +773,18 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
     const auto keyedStereo = keyed && numSidechain > 1 && sidechain[1] != nullptr;
     const auto listen = targets.listenDucking;
 
+    // P6-ROOM-4: the gate's hold and close step, once a block (they're the block's settings).
+    const auto holdSamples = (int) (std::clamp (targets.gateHoldMs, 10.0, 500.0) * 0.001 * sampleRate);
+    const auto closeStep = 1.0 / std::max (1.0, std::clamp (targets.gateDecayMs, 5.0, 500.0) * 0.001 * sampleRate);
+
     for (int i = 0; i < numSamples; ++i)
     {
-        const auto inLeft = (double) channels[0][i];
-        const auto inRight = stereo ? (double) channels[1][i] : inLeft;
+        // P6-ROOM-1: a NaN or infinite input sample reads as silence, so it can't stay in the
+        // network for ever.
+        const auto rawLeft = channels[0][i];
+        const auto rawRight = stereo ? channels[1][i] : rawLeft;
+        const auto inLeft = std::isfinite (rawLeft) ? (double) rawLeft : 0.0;
+        const auto inRight = std::isfinite (rawRight) ? (double) rawRight : 0.0;
         auto xL = inLeft, xR = inRight;
 
         if (targets.monoSum)
@@ -865,9 +898,18 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
 
         const auto readHistory = [this, hw] (double offset, double& left, double& right)
         {
-            const auto whole = (int) std::floor (offset);
+            const auto whole = floorToInt (offset);
             const auto fr = offset - (double) whole;
             const auto a = (size_t) (2 * ((hw - whole) & historyMask));
+
+            // P6-ROOM-3: settled Size and Pre-delay land every tap on a whole sample.
+            if (fr == 0.0)
+            {
+                left = (double) history[a];
+                right = (double) history[a + 1];
+                return;
+            }
+
             const auto b = (size_t) (2 * ((hw - whole - 1) & historyMask));
             left = (double) history[a] + fr * ((double) history[b] - (double) history[a]);
             right = (double) history[a + 1] + fr * ((double) history[b + 1] - (double) history[a + 1]);
@@ -927,11 +969,13 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
             {
                 auto& buffer = allpass[ch][k];
                 const auto length = allpassLength[ch][k];
-                const auto whole = (int) std::floor (length);
+                const auto whole = floorToInt (length);
                 const auto fr = length - (double) whole;
                 const auto pos = (int) (sampleCount & (int64_t) allpassMask);
                 const auto a = (double) buffer[(size_t) ((pos - whole) & allpassMask)];
-                const auto delayed = a + fr * ((double) buffer[(size_t) ((pos - whole - 1) & allpassMask)] - a);
+
+                // P6-ROOM-3: a settled length is a whole sample.
+                const auto delayed = fr == 0.0 ? a : a + fr * ((double) buffer[(size_t) ((pos - whole - 1) & allpassMask)] - a);
                 const auto y = -apg * s + delayed;
                 buffer[(size_t) pos] = (float) (s + apg * y);
                 s = y;
@@ -1024,7 +1068,8 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
         const auto level = std::max (std::abs (inLeft), std::abs (inRight));
 
         // Phase 4 Wave 2 (item 21): the same ducker, keyed by the sidechain when chosen.
-        const auto key = keyed ? std::max (std::abs ((double) sidechain[0][i]), keyedStereo ? std::abs ((double) sidechain[1][i]) : 0.0)
+        const auto finiteKey = [] (float x) { return std::isfinite (x) ? std::abs ((double) x) : 0.0; };
+        const auto key = keyed ? std::max (finiteKey (sidechain[0][i]), keyedStereo ? finiteKey (sidechain[1][i]) : 0.0)
                                : level;
         duckPeak = key > duckPeak ? key : duckPeak + (key - duckPeak) * duckPeakRelease;
 
@@ -1032,14 +1077,29 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
 
         if (duckNow > 0.0 || duckEnvelope > 0.0)
         {
-            const auto db = 20.0 * std::log10 (std::max (duckPeak, 1.0e-9));
-            const auto wanted = duckDepthDb * duckNow * std::clamp ((db - duckNoneDb) / (duckFullDb - duckNoneDb), 0.0, 1.0);
+            // P6-ROOM-4: the log10 only between the clamp's ends, and no pow at no reduction.
+            auto wanted = 0.0;
+
+            if (duckPeak < duckQuietPeak)
+            {
+                wanted = duckDepthDb * duckNow * 0.0;
+            }
+            else if (duckPeak > duckLoudPeak)
+            {
+                wanted = duckDepthDb * duckNow * 1.0;
+            }
+            else
+            {
+                const auto db = 20.0 * std::log10 (std::max (duckPeak, 1.0e-9));
+                wanted = duckDepthDb * duckNow * std::clamp ((db - duckNoneDb) / (duckFullDb - duckNoneDb), 0.0, 1.0);
+            }
+
             duckEnvelope += (wanted - duckEnvelope) * (wanted > duckEnvelope ? duckAttack : duckRelease);
 
             if (duckEnvelope < 1.0e-6)
                 duckEnvelope = 0.0;
 
-            duckGain = std::pow (10.0, -duckEnvelope / 20.0);
+            duckGain = duckEnvelope == 0.0 ? 1.0 : std::pow (10.0, -duckEnvelope / 20.0);
         }
 
         auto wetGain = wetNow * duckGain;
@@ -1047,8 +1107,6 @@ void RoomDsp::process (float* const* channels, int numChannels, int numSamples,
         // Phase 4 Wave 1: the gate reads the input, so the reverb stops when the drum does.
         if (targets.gate || gateGain < 1.0)
         {
-            const auto holdSamples = (int) (std::clamp (targets.gateHoldMs, 10.0, 500.0) * 0.001 * sampleRate);
-            const auto closeStep = 1.0 / std::max (1.0, std::clamp (targets.gateDecayMs, 5.0, 500.0) * 0.001 * sampleRate);
             const auto open = ! targets.gate || 20.0 * std::log10 (std::max (level, 1.0e-9)) > targets.gateThresholdDb;
 
             if (open)

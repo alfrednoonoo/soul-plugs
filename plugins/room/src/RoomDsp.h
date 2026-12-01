@@ -155,6 +155,11 @@ private:
         // Phase 4 Wave 1: keeps each line's sine continuous when Mod rate changes. 0 until it does.
         std::array<double, maxLines> modOffset {};
 
+        // P6-ROOM-3: m1 is the next knot's m0 (the same expression), valid for this knot and Mod
+        // rate; -1 when the lines' sines have been set up again.
+        int64_t m1Knot = -1;
+        double m1Rate = 0.0;
+
         // Phase 4 Wave 2: Low decay's first-order low shelf per line, after its damping.
         std::array<double, maxLines> shelfB0 {}, shelfB1 {}, shelfA1 {}, shelfState {};
     };
