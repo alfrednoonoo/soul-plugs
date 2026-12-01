@@ -7,7 +7,10 @@
 #include <fancy/dsp/Svf.h>
 
 #include <array>
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 // See docs/delay.md.
@@ -99,12 +102,26 @@ public:
     int getReverseWindowSamples (int tap) const noexcept { return taps[(size_t) tap].reverseWindow; }
     bool isTapAsleep (int tap) const noexcept { return taps[(size_t) tap].asleep; }
 
+    // Phase 6 (P6-DELAY-4): rings only for the taps in use. Off (the default, for tests and
+    // tools), prepare() gives every tap its ring, as before. On, a tap has a ring only once
+    // keepRings() has made one for it, off the audio thread, and wakes only when it has one; a
+    // sleeping tap no longer in use hands its ring back, and the next keepRings() frees it. A
+    // sleeping tap's ring is silent, so a new, zeroed one plays the same.
+    void setRingsOnDemand (bool onDemand) noexcept { ringsOnDemand = onDemand; }
+    void keepRings (const std::array<bool, delay::maxTaps>& used);   // never on the audio thread
+    bool hasRing (int tap) const noexcept { return taps[(size_t) tap].ringState.load (std::memory_order_acquire) == ringReady; }
+    std::size_t getRingBytes() const;   // the rings' memory now, for tests (not the audio thread)
+
 private:
+    // Who has a tap's ring: none yet (keepRings may make one), the audio thread (ready), or handed
+    // back (keepRings frees it).
+    enum RingState { ringNone, ringReady, ringReturned };
     using Smoother = fancy::dsp::Smoother;
 
     struct Tap
     {
         std::vector<float> ring[2];
+        std::atomic<int> ringState { ringReady };   // P6-DELAY-4
 
         Smoother feedback, width, volume, panLeft, panRight, inGate, outGate;
         Smoother lowpassMix, highpassMix, crushMix, loopMix, saturateMix, pingMix, startLeft;
@@ -209,6 +226,10 @@ private:
     int ringSize = 0, ringMask = 0, maxDelaySamples = 1, fadeSamples = 1;
     int writeIndex = 0;
     double dcCoefficient = 0.999, glideCoefficient = 0.001;
+
+    // P6-DELAY-4. The mutex keeps keepRings() and prepare() apart; the audio thread never takes it.
+    bool ringsOnDemand = false;
+    mutable std::mutex ringMutex;
 
     std::array<Tap, delay::maxTaps> taps;
 

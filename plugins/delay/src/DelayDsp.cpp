@@ -151,6 +151,8 @@ double DelayDsp::tapMs (const TapSpec& spec, double bpm, double swing) noexcept
 
 void DelayDsp::prepare (double sampleRate)
 {
+    const std::lock_guard<std::mutex> lock (ringMutex);
+
     freezeMix.setTime (30.0, sampleRate);
     freezeMix.snapTo (0.0);
 
@@ -166,8 +168,16 @@ void DelayDsp::prepare (double sampleRate)
 
     for (auto& tap : taps)
     {
+        // P6-DELAY-4: on demand, the rings come from keepRings(), after this.
         for (auto& channel : tap.ring)
-            channel.assign ((size_t) ringSize, 0.0f);
+        {
+            if (ringsOnDemand)
+                std::vector<float>().swap (channel);
+            else
+                channel.assign ((size_t) ringSize, 0.0f);
+        }
+
+        tap.ringState.store (ringsOnDemand ? ringNone : ringReady, std::memory_order_release);
 
         for (auto* smoother : { &tap.inGate, &tap.outGate })
             smoother->setTime (gateMs, rate);
@@ -237,8 +247,10 @@ void DelayDsp::reset()
 
     for (auto& tap : taps)
     {
-        for (auto& channel : tap.ring)
-            std::fill (channel.begin(), channel.end(), 0.0f);
+        // P6-DELAY-4: only a ring the audio side holds; the others are silent or not there.
+        if (tap.ringState.load (std::memory_order_acquire) == ringReady)
+            for (auto& channel : tap.ring)
+                std::fill (channel.begin(), channel.end(), 0.0f);
 
         for (int ch = 0; ch < 2; ++ch)
         {
@@ -372,13 +384,63 @@ void DelayDsp::setTapTargets (Tap& tap, const TapSpec& spec, bool anySolo, doubl
     tap.smoothTime = smoothTime;
     tap.targetDelay = std::clamp ((int) std::lround (tapMs (spec, bpm, swing) * 0.001 * rate), 1, maxDelaySamples);
 
-    if (tap.asleep && active)
+    // P6-DELAY-4: a tap wakes only with a ring; one asleep and out of use gives its ring back.
+    const auto hasRingNow = tap.ringState.load (std::memory_order_acquire) == ringReady;
+
+    if (tap.asleep && active && hasRingNow)
     {
         // A sleeping tap's ring is silent, so its heads can go straight to the new time.
         tap.asleep = false;
         tap.quietSamples = 0;
         snapTap (tap);
     }
+    else if (tap.asleep && ! spec.used && hasRingNow && ringsOnDemand)
+    {
+        tap.ringState.store (ringReturned, std::memory_order_release);
+    }
+}
+
+void DelayDsp::keepRings (const std::array<bool, delay::maxTaps>& used)
+{
+    const std::lock_guard<std::mutex> lock (ringMutex);
+
+    if (! ringsOnDemand || ringSize == 0)
+        return;
+
+    for (size_t i = 0; i < taps.size(); ++i)
+    {
+        auto& tap = taps[i];
+        auto state = tap.ringState.load (std::memory_order_acquire);
+
+        if (state == ringReturned)
+        {
+            for (auto& channel : tap.ring)
+                std::vector<float>().swap (channel);
+
+            state = ringNone;
+            tap.ringState.store (ringNone, std::memory_order_release);
+        }
+
+        if (state == ringNone && used[i])
+        {
+            for (auto& channel : tap.ring)
+                channel.assign ((size_t) ringSize, 0.0f);
+
+            tap.ringState.store (ringReady, std::memory_order_release);
+        }
+    }
+}
+
+std::size_t DelayDsp::getRingBytes() const
+{
+    const std::lock_guard<std::mutex> lock (ringMutex);
+    std::size_t bytes = 0;
+
+    for (const auto& tap : taps)
+        for (const auto& channel : tap.ring)
+            bytes += channel.capacity() * sizeof (float);
+
+    return bytes;
 }
 
 void DelayDsp::snapTap (Tap& tap) noexcept

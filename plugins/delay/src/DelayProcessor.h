@@ -12,12 +12,15 @@ class DelayProcessor final : public fancy::FancyProcessor
 {
 public:
     DelayProcessor();
+    ~DelayProcessor() override;
 
     void prepareAudio (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     void reset() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void stateApplied() override;
+    bool waitForBackgroundWork (int timeoutMs) override;
 
     // Phase 6 (P6-DELAY-10): unending while Freeze is on or a tap's Feedback is 100 % or more.
     double getTailLengthSeconds() const override;
@@ -49,7 +52,24 @@ public:
     void removeTap (int tap);
     int countTaps() const;
 
+    // Phase 6 (P6-DELAY-4): the rings' memory now, for tests.
+    std::size_t getRingBytes() const { return dsp.getRingBytes(); }
+
 private:
+    // P6-DELAY-4: makes rings for the taps in use and frees the ones handed back, every
+    // ringIntervalMs or when woken. Never the audio thread, except in an offline render.
+    class RingKeeper final : public juce::Thread
+    {
+    public:
+        explicit RingKeeper (DelayProcessor& owner) : Thread ("Soul Delay rings"), processor (owner) {}
+        void run() override;
+
+    private:
+        DelayProcessor& processor;
+    };
+
+    std::array<bool, delay::maxTaps> usedTaps() const;
+    void keepRings();
     struct TapValues
     {
         std::atomic<float>* used, *on, *solo, *mode, *ms, *note, *feel, *mult, *feedback;
@@ -77,6 +97,7 @@ private:
     double transportPpq = 0.0;
     DelayDsp dsp;
     fancy::dsp::OutputCeiling ceiling; // Phase 4 Wave 1
+    RingKeeper ringKeeper { *this };   // after dsp, so it stops first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DelayProcessor)
 };

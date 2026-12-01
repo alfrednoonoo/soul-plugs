@@ -313,6 +313,53 @@ DelayProcessor::DelayProcessor()
                                     value ("char"), value ("charAmt"), value ("modRate"), value ("modDepth"), value ("modRand"), value ("diff"),
                                     value ("modShape"), value ("modStereo"), value ("reverse"), value ("pitch") };
     }
+
+    // Phase 6 (P6-DELAY-4): rings only for the taps in use.
+    dsp.setRingsOnDemand (true);
+    ringKeeper.startThread (juce::Thread::Priority::low);
+}
+
+DelayProcessor::~DelayProcessor()
+{
+    ringKeeper.stopThread (5000);
+}
+
+std::array<bool, delay::maxTaps> DelayProcessor::usedTaps() const
+{
+    std::array<bool, delay::maxTaps> used {};
+
+    for (int tap = 0; tap < delay::maxTaps; ++tap)
+        used[(size_t) tap] = isTapUsed (tap);
+
+    return used;
+}
+
+void DelayProcessor::keepRings()
+{
+    dsp.keepRings (usedTaps());
+}
+
+void DelayProcessor::RingKeeper::run()
+{
+    constexpr int ringIntervalMs = 30;
+
+    while (! threadShouldExit())
+    {
+        processor.keepRings();
+        wait (ringIntervalMs);
+    }
+}
+
+void DelayProcessor::stateApplied()
+{
+    // A loaded project's taps have their rings before it plays.
+    keepRings();
+}
+
+bool DelayProcessor::waitForBackgroundWork (int)
+{
+    keepRings();
+    return true;
 }
 
 float DelayProcessor::read (const char* parameterId) const
@@ -438,6 +485,7 @@ void DelayProcessor::updateTempo()
 void DelayProcessor::prepareAudio (double sampleRate, int)
 {
     dsp.prepare (sampleRate);
+    keepRings();   // P6-DELAY-4: the taps in use have their rings before the first block
     ceiling.prepare (sampleRate);
     updateTempo();
     dsp.snapToTargets (readTargets(), getMainBusNumOutputChannels() < 2);
@@ -477,6 +525,12 @@ void DelayProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiB
     auto targets = readTargets();
     targets.hostPlaying = transportPlaying;
     targets.hostPpq = transportPpq;
+
+    // P6-DELAY-4: an offline render makes a newly used tap's ring here, so it plays from the
+    // block it's switched on, whatever the threads' timing. In real time the keeper makes it
+    // within ringIntervalMs (it isn't woken from here: that would take a lock).
+    if (isNonRealtime())
+        keepRings();
 
     dsp.setTargets (targets, numChannels < 2);
     dsp.process (channels, numChannels, numSamples);
@@ -535,6 +589,7 @@ int DelayProcessor::addTap (int after)
         setParameter (id (tap, "feel"), (float) spec.noteLength.feel);
         setParameter (id (tap, "mult"), (float) juce::jmin (delay::maxMultiplier, spec.noteLength.multiplier + 1) - 1.0f);
         setParameter (id (tap, "used"), 1.0f);
+        keepRings();   // P6-DELAY-4: its ring now, so it plays within a block, not the keeper's 30 ms
 
         return tap;
     }

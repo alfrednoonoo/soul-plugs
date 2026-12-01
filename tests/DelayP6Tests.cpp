@@ -1,6 +1,6 @@
 // Phase 6 for Soul Delay (docs/research/phase6/delay.md, section 6): P6-DELAY-2 (the loop's
 // shaping shared with the output's when they're the same value) and P6-DELAY-3 (a shorter loop for
-// plain taps), bit-exact for every project, and
+// plain taps) and P6-DELAY-4 (rings only for the taps in use), bit-exact for every project, and
 // revision 1's P6-DELAY-1 (Mod rate and Random glide) and P6-DELAY-6 (Character Amount and Duck's
 // threshold glide). LegacyDelayV174Dsp is DelayDsp as released in v1.7.4.
 
@@ -460,6 +460,171 @@ TEST_CASE ("Delay P6-DELAY-10: the tail is unending while it can ring forever, f
         set (DelayProcessor::id (1, "fb"), 99.0f);
         CHECK (processor.getTailLengthSeconds() == delay::maxDelayMs * 0.001);
     }
+}
+
+// P6-DELAY-4: rings on demand. The keeper is stood in for by keepRings() between blocks, as an
+// offline render does it.
+TEST_CASE ("Delay P6-DELAY-4: rings only for taps in use, and the same output", "[delay][p6]")
+{
+    const auto numSamples = (int) (26.0 * rate);
+    const auto addAt = (int) (0.5 * rate), removeAt = (int) (2.0 * rate), backAt = (int) (16.0 * rate);
+
+    std::mt19937 random (41);
+    std::normal_distribution<float> noise (0.0f, 0.2f);
+    Stereo input (numSamples);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto on = (i / 12000) % 4 == 0;   // bursts
+        input.left[(size_t) i] = on ? noise (random) : 0.0f;
+        input.right[(size_t) i] = on ? 0.7f * noise (random) : 0.0f;
+    }
+
+    struct Result
+    {
+        std::vector<float> left, right;
+        std::size_t bytesOneTap = 0, bytesTwoTaps = 0, bytesAfterRemove = 0;
+        bool ringFreed = false, ringBack = false;
+    };
+
+    const auto render = [&] (bool onDemand)
+    {
+        DelayDsp dsp;
+        dsp.setRingsOnDemand (onDemand);
+        dsp.prepare (rate);
+
+        DelayDsp::Targets t;
+        t.taps[0].used = true;
+        t.taps[0].noteMode = false;
+        t.taps[0].lengthMs = 180.0;
+        t.taps[0].feedback = 0.4;
+        t.taps[1].noteMode = false;
+        t.taps[1].lengthMs = 420.0;
+        t.taps[1].feedback = 0.6;
+        t.taps[1].pan = -0.5;
+        t.dryGain = 0.5;
+
+        const auto used = [&t]
+        {
+            std::array<bool, delay::maxTaps> u {};
+
+            for (size_t i = 0; i < u.size(); ++i)
+                u[i] = t.taps[i].used;
+
+            return u;
+        };
+
+        Result r;
+        r.left = input.left;
+        r.right = input.right;
+
+        dsp.keepRings (used());
+        dsp.snapToTargets (t);
+        r.bytesOneTap = dsp.getRingBytes();
+
+        std::mt19937 sizes (7);
+        std::uniform_int_distribution<int> size (1, 900);
+
+        for (int start = 0; start < numSamples;)
+        {
+            const auto count = std::min (size (sizes), numSamples - start);
+
+            if (start <= addAt && addAt < start + count)
+                t.taps[1].used = true;
+
+            if (start <= removeAt && removeAt < start + count)
+                t.taps[1].used = false;
+
+            if (start <= backAt && backAt < start + count)
+            {
+                r.ringFreed = ! dsp.hasRing (1);
+                t.taps[1].used = true;
+            }
+
+            dsp.keepRings (used());
+            dsp.setTargets (t);
+
+            if (start <= addAt && addAt < start + count)
+                r.bytesTwoTaps = dsp.getRingBytes();
+
+            if (start <= backAt && backAt < start + count)
+                r.ringBack = dsp.hasRing (1) && ! dsp.isTapAsleep (1);
+
+            float* channels[] { r.left.data() + start, r.right.data() + start };
+            dsp.process (channels, 2, count);
+            start += count;
+
+            if (start > removeAt + (int) (12.0 * rate) && start < backAt)
+            {
+                dsp.keepRings (used());
+                r.bytesAfterRemove = dsp.getRingBytes();
+            }
+        }
+
+        return r;
+    };
+
+    const auto eager = render (false);
+    const auto lazy = render (true);
+
+    REQUIRE (lazy.left == eager.left);
+    REQUIRE (lazy.right == eager.right);
+
+    // Every tap's ring up front, against only the ones in use.
+    CHECK (eager.bytesOneTap == 16 * lazy.bytesOneTap);
+    CHECK (lazy.bytesTwoTaps == 2 * lazy.bytesOneTap);
+
+    // The removed tap slept once a ring's worth of silence had gone in, gave its ring back, and
+    // got a new one when it was used again.
+    CHECK (lazy.bytesAfterRemove == lazy.bytesOneTap);
+    CHECK (lazy.ringFreed);
+    CHECK (lazy.ringBack);
+}
+
+TEST_CASE ("Delay P6-DELAY-4: a tap without its ring yet stays asleep, then wakes", "[delay][p6]")
+{
+    DelayDsp dsp;
+    dsp.setRingsOnDemand (true);
+    dsp.prepare (rate);
+
+    DelayDsp::Targets t;
+    t.taps[0].used = true;
+    std::array<bool, delay::maxTaps> used {};
+    used[0] = true;
+    dsp.keepRings (used);
+    dsp.snapToTargets (t);
+
+    Stereo s (256);
+    float* channels[] { s.left.data(), s.right.data() };
+
+    t.taps[2].used = true;
+    dsp.setTargets (t);
+    dsp.process (channels, 2, 256);
+    CHECK (! dsp.hasRing (2));
+    CHECK (dsp.isTapAsleep (2));
+
+    used[2] = true;
+    dsp.keepRings (used);
+    dsp.setTargets (t);
+    dsp.process (channels, 2, 256);
+    CHECK (dsp.hasRing (2));
+    CHECK (! dsp.isTapAsleep (2));
+}
+
+TEST_CASE ("Delay P6-DELAY-4: the plug-in holds rings for its used taps only", "[delay][p6]")
+{
+    DelayProcessor processor;
+    processor.setPlayConfigDetails (2, 2, rate, 512);
+    processor.prepareToPlay (rate, 512);
+
+    const auto oneTap = processor.getRingBytes();
+    CHECK (oneTap > 0);
+
+    const auto added = processor.addTap (0);
+    REQUIRE (added >= 0);
+    CHECK (processor.getRingBytes() == 2 * oneTap);
+
+    processor.releaseResources();
 }
 
 TEST_CASE ("delay p6 cpu measurement", "[.measure]")
