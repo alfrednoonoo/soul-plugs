@@ -1,0 +1,52 @@
+{
+  "name": "Chorus revision 1 (CHORUS-3)",
+  "notes": "CHORUS-3 (moving): Low cut and Keep bass mono switched on and off; the new engine starts each from rest. Clips: guitar, keys, vocals.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Chorus",
+      "path": "%FANCY_VST3%/Soul Chorus.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "chorus3-lowcut": {
+          "moves": [
+            {
+              "param": "Low cut",
+              "kind": "jump",
+              "from": "20",
+              "to": "150",
+              "period": 2
+            }
+          ]
+        },
+        "chorus3-bassmono": {
+          "moves": [
+            {
+              "param": "Keep bass mono",
+              "kind": "jump",
+              "from": "On",
+              "to": "Off",
+              "period": 2
+            }
+          ]
+        },
+        "chorus3-extreme": {
+          "moves": [
+            {
+              "param": "Low cut",
+              "kind": "jump",
+              "from": "20",
+              "to": "400",
+              "period": 0.5
+            }
+          ]
+        }
+      }
+    }
+  }
+}

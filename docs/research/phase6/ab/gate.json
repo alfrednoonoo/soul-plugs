@@ -1,6 +1,6 @@
 {
-  "name": "Gate revision 1 (GATE-2, GATE-3, CORE-6)",
-  "notes": "GATE-2 (held level, bass): gate2 at default Hold, gate2-extreme at Hold 2 ms. GATE-3 (Hold in expander mode): Ratio 2:1. CORE-6 (precise ceiling): Output pushed into a -1 dBTP Ceiling, with Range 0 dB so the gate itself doesn't act. Set Threshold to suit your clips (a bass, kick or tom track). Clips: drums and bass.",
+  "name": "Gate revision 1 (GATE-2, GATE-3, CORE-6, CORE-8)",
+  "notes": "GATE-2 (held level, bass): gate2 at default Hold, gate2-extreme at Hold 2 ms. GATE-3 (Hold in expander mode): Ratio 2:1. CORE-6 (precise ceiling): Output pushed into a -1 dBTP Ceiling, with Range 0 dB so the gate itself doesn't act. Set Threshold to suit your clips (a bass, kick or tom track). Clips: drums and bass. CORE-8 (moving): the detector's Highpass switched on and off while gating, in Transient mode, where GATE-2 and GATE-3 don't act, so only CORE-8 differs.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -38,6 +38,30 @@
           "Ceiling": "-1",
           "Output": "+12",
           "Range": "0"
+        },
+        "core8": {
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "200",
+              "period": 2
+            }
+          ],
+          "Detector mode": "Transient"
+        },
+        "core8-extreme": {
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "500",
+              "period": 0.5
+            }
+          ],
+          "Detector mode": "Transient"
         }
       }
     }

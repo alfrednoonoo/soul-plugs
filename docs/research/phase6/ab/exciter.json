@@ -1,6 +1,6 @@
 {
-  "name": "Exciter revision 1 (CORE-6)",
-  "notes": "CORE-6: the precise output ceiling. EXCITER-1 only differs when Harmonics rises from 0 during playback, which this test can't do yet. Clips: vocals, mixes.",
+  "name": "Exciter revision 1 (CORE-6, EXCITER-1)",
+  "notes": "CORE-6: the precise output ceiling. EXCITER-1 only differs when Harmonics rises from 0 during playback (the moving settings below). Clips: vocals, mixes. EXCITER-1 (moving): Harmonics switched from 0 and back.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -20,6 +20,28 @@
         "ceiling-extreme": {
           "Ceiling": "-1",
           "Output": "+12"
+        },
+        "exciter1": {
+          "moves": [
+            {
+              "param": "Harmonics",
+              "kind": "jump",
+              "from": "0",
+              "to": "60",
+              "period": 2
+            }
+          ]
+        },
+        "exciter1-extreme": {
+          "moves": [
+            {
+              "param": "Harmonics",
+              "kind": "jump",
+              "from": "0",
+              "to": "100",
+              "period": 0.5
+            }
+          ]
         }
       }
     }

@@ -1,6 +1,6 @@
 {
-  "name": "Limit revision 1 (LIMIT-4)",
-  "notes": "LIMIT-4: dither after Output, so the output lands on the 16- or 24-bit grid. Only with Dither on and Output or Gain lock off 0 dB; expect a difference near the dither's level. LIMIT-1 and LIMIT-7 only differ while Lookahead, Style or Ceiling move, which this test can't do yet. Clips: full mixes.",
+  "name": "Limit revision 1 (LIMIT-1, LIMIT-4, LIMIT-7)",
+  "notes": "LIMIT-4: dither after Output, so the output lands on the 16- or 24-bit grid. Only with Dither on and Output or Gain lock off 0 dB; expect a difference near the dither's level. LIMIT-1 and LIMIT-7 only differ while Lookahead, Style or Ceiling move (the moving settings below). Clips: full mixes. LIMIT-1 (moving): Lookahead gliding and Style jumping; at Threshold -6 dB, so the limiter is working. LIMIT-7 (moving): Ceiling gliding.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -20,6 +20,60 @@
         "limit4-extreme": {
           "Dither": "16-bit, shaped",
           "Output": "-6"
+        },
+        "limit1-lookahead": {
+          "Dither": "Off",
+          "Output": "0",
+          "moves": [
+            {
+              "param": "Lookahead",
+              "kind": "glide",
+              "from": "0.1",
+              "to": "5",
+              "period": 4
+            }
+          ],
+          "Threshold": "-6"
+        },
+        "limit1-style": {
+          "Dither": "Off",
+          "Output": "0",
+          "moves": [
+            {
+              "param": "Style",
+              "kind": "jump",
+              "from": "Clean",
+              "to": "Dense",
+              "period": 2
+            }
+          ],
+          "Threshold": "-6"
+        },
+        "limit7": {
+          "Dither": "Off",
+          "Output": "0",
+          "moves": [
+            {
+              "param": "Ceiling",
+              "kind": "glide",
+              "from": "-1",
+              "to": "-6",
+              "period": 4
+            }
+          ]
+        },
+        "limit7-extreme": {
+          "Dither": "Off",
+          "Output": "0",
+          "moves": [
+            {
+              "param": "Ceiling",
+              "kind": "glide",
+              "from": "-1",
+              "to": "-6",
+              "period": 0.5
+            }
+          ]
         }
       }
     }

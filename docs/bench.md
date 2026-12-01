@@ -128,7 +128,23 @@ A Phase 6 fix that changes the sound reaches new instances only; a project saved
 5. **Otherwise, listen.** First to `difference.wav`, to learn what changed. Then ABX `old.wav` against `new-matched.wav` blind in Lacinato ABX (Windows and Mac) or foobar2000's ABX comparator, 16 trials. 12 or more right counts as heard; then a second blind round, "which do you prefer", 16 trials.
 6. **Send back** `report.md` and the ABX scores (not the audio). They go in the item's *As built*.
 
-**Ready-made files for v1.7.5's revision-1 changes** are in `docs/research/phase6/ab/`, one per plugin (Gate, Comp, MultiComp, Limit, Delay, DS, Exciter, Kicker), with a setting per change and an `-extreme` one beside it; each file's `notes` says what it tests and which clips suit it. They test the changes heard at still settings: GATE-2, GATE-3, COMP-5, MULTICOMP-9, LIMIT-4 and CORE-6 (the precise output ceiling). Install the newest build first (`scripts\get-latest.ps1`, into `VST3-Dev`): v1.7.4 has no revision 1. The changes heard only while a control moves or a switch flips (CORE-8, DS-11, LIMIT-1, LIMIT-7, EXCITER-1, DELAY-1, DELAY-6, CHORUS-3, HARMONY-4) differ by nothing at still settings, so this test can't judge them yet.
+**Moves** (P6-BENCH-2). Some changes are only heard while a control moves, a switch flips or the plugin is bypassed; at still settings both engines render the same. A setting can list `moves`, run identically on both engines at the start of each 512-sample block, as a host's automation arrives:
+
+```json
+"settings": {
+  "harmonics-on-off": { "moves": [ { "param": "Harmonics", "kind": "jump", "from": "0", "to": "60", "period": 2 } ] },
+  "threshold-ride":   { "moves": [ { "param": "Threshold", "kind": "glide", "from": "-40", "to": "-10", "period": 4 } ] }
+}
+```
+
+- `jump` switches between `from` and `to` every `period` seconds (default 2): ten switches in a 20 s clip.
+- `glide` travels from `from` to `to` and back, `period` seconds each way (default 4), in a straight line on the control.
+- `start` (default 1 s): until then the control holds `from`.
+- `param` is a name as in `params`; `Bypass` is the host's bypass. Every other key of the setting is a parameter, as before.
+
+The report lists each setting's moves, and says if they changed the latency. The worst 400 ms window is usually one with a switch in it: that's the moment to listen to in `difference.wav`.
+
+**Ready-made files for v1.7.5's revision-1 changes** are in `docs/research/phase6/ab/`, one per plugin (Gate, Comp, MultiComp, Limit, Delay, DS, DS-Mini, Exciter, Kicker, TS, Chorus, Harmony), with a setting per change and an `-extreme` one beside most; each file's `notes` says what it tests and which clips suit it. Still settings cover GATE-2, GATE-3, COMP-5, MULTICOMP-9, LIMIT-4 and CORE-6 (the precise output ceiling); moving ones cover CORE-8 (Comp, Gate, TS), DS-11, LIMIT-1, LIMIT-7, EXCITER-1, DELAY-1, DELAY-6, CHORUS-3 and HARMONY-4. Each setting changes only its own item where it can (Gate's ceiling settings at Range 0 dB, its CORE-8 ones in Transient mode). Install the newest build first (`scripts\get-latest.ps1`, into `VST3-Dev`): v1.7.4 has no revision 1.
 
 ## In CI
 
@@ -139,5 +155,6 @@ Every build runs `FancyBench smoke` on our nine plugins:
 - CPU ratios against the Catch2 measurements;
 - the three examples, with the competitors skipped.
 - Phase 6's A/B: Soul Gate's revisions 0 and 1 differ on a bass tone around Threshold, and Soul EQ's (no sound-changing revision) null exactly.
+- Phase 6's moves (P6-BENCH-2): Soul Exciter nulls still and differs with Harmonics jumping (the moves reach both renders), and Soul EQ with Gain gliding nulls exactly (both renders get the same moves).
 
 The output is `bench.txt` in the measurements artifact.

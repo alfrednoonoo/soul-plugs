@@ -1,0 +1,32 @@
+{
+  "name": "Harmony revision 1 (HARMONY-4)",
+  "notes": "HARMONY-4 (moving): bypassed, with Lead voice range switched, which changes the latency; the new engine keeps the bypassed output steady through the change. Clips: a sung vocal.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Harmony",
+      "path": "%FANCY_VST3%/Soul Harmony.vst3",
+      "params": {
+        "Bypass": "On"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "harmony4": {
+          "moves": [
+            {
+              "param": "Lead voice range",
+              "kind": "jump",
+              "from": "Mid (from 80 Hz)",
+              "to": "High (from 150 Hz)",
+              "period": 3
+            }
+          ]
+        }
+      }
+    }
+  }
+}

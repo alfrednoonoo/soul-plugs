@@ -1,6 +1,6 @@
 {
-  "name": "DS revision 1 (CORE-6)",
-  "notes": "CORE-6: the precise output ceiling. DS-11 only differs while Threshold or Range move, which this test can't do yet. Clips: vocals.",
+  "name": "DS revision 1 (CORE-6, DS-11)",
+  "notes": "CORE-6: the precise output ceiling. DS-11 only differs while Threshold or Range move (the moving settings below). Clips: vocals. DS-11 (moving): Threshold and Range gliding.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -20,6 +20,35 @@
         "ceiling-extreme": {
           "Ceiling": "-1",
           "Output": "+12"
+        },
+        "ds11": {
+          "moves": [
+            {
+              "param": "Threshold",
+              "kind": "glide",
+              "from": "-40",
+              "to": "-10",
+              "period": 4
+            }
+          ]
+        },
+        "ds11-extreme": {
+          "moves": [
+            {
+              "param": "Threshold",
+              "kind": "glide",
+              "from": "-40",
+              "to": "-10",
+              "period": 0.5
+            },
+            {
+              "param": "Range",
+              "kind": "glide",
+              "from": "-3",
+              "to": "-15",
+              "period": 0.7
+            }
+          ]
         }
       }
     }

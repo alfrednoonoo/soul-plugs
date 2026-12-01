@@ -556,7 +556,8 @@ void Rig::prepare()
     playHead.position = 0;
 }
 
-juce::AudioBuffer<float> Rig::renderStereo (const juce::AudioBuffer<float>& input, int block)
+juce::AudioBuffer<float> Rig::renderStereo (const juce::AudioBuffer<float>& input, int block,
+                                            const std::function<void (int position)>& beforeBlock)
 {
     const auto length = input.getNumSamples();
     const auto size = std::min (block, maxBlock);
@@ -574,6 +575,9 @@ juce::AudioBuffer<float> Rig::renderStereo (const juce::AudioBuffer<float>& inpu
 
         for (int channel = 0; channel < inputs; ++channel)
             view.copyFrom (channel, 0, input, std::min (channel, input.getNumChannels() - 1), position, count);
+
+        if (beforeBlock)
+            beforeBlock (position);
 
         midi.clear();
         instance->processBlock (view, midi);

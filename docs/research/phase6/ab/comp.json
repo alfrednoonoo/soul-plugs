@@ -1,6 +1,6 @@
 {
-  "name": "Comp revision 1 (COMP-5)",
-  "notes": "COMP-5: feedback detection reads the signal before make-up and Character Post. Changes nothing without Feedback detection. Clips: vocals, bass, drum bus.",
+  "name": "Comp revision 1 (COMP-5, CORE-8)",
+  "notes": "COMP-5: feedback detection reads the signal before make-up and Character Post. Changes nothing without Feedback detection. Clips: vocals, bass, drum bus. CORE-8 (moving): the detector's Highpass switched on and off while compressing; the new engine starts the filter from rest at each switch-on.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -23,6 +23,33 @@
           "Ratio": "8",
           "Character": "Warm",
           "Character position": "Post"
+        },
+        "core8": {
+          "Feedback detection": "Off",
+          "Auto make-up": "Off",
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "200",
+              "period": 2
+            }
+          ]
+        },
+        "core8-extreme": {
+          "Feedback detection": "Off",
+          "Auto make-up": "Off",
+          "Ratio": "8",
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "500",
+              "period": 0.5
+            }
+          ]
         }
       }
     }

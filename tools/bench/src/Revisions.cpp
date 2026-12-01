@@ -139,15 +139,24 @@ std::vector<Clip> readClips (const juce::File& folder, juce::StringArray& proble
     return clips;
 }
 
-// The settings to compare: "preset" is the entry as written; other names add their params.
-std::vector<std::pair<juce::String, PluginEntry>> settingsFor (const PluginEntry& entry, const juce::var& options)
+// A setting to compare: its plugin entry and, P6-BENCH-2, its parameter moves (a list, or void).
+struct Setting
 {
-    std::vector<std::pair<juce::String, PluginEntry>> result;
+    juce::String name;
+    PluginEntry entry;
+    juce::var moves;
+};
+
+// The settings to compare: "preset" is the entry as written; other names add their params. A
+// setting's "moves" key is its list of moves, not a parameter.
+std::vector<Setting> settingsFor (const PluginEntry& entry, const juce::var& options)
+{
+    std::vector<Setting> result;
     const auto list = options["settings"];
 
-    const auto withExtra = [&entry] (const juce::var& extra)
+    const auto withExtra = [&entry] (const juce::String& name, const juce::var& extra)
     {
-        auto setting = entry;
+        Setting setting { name, entry, extra["moves"] };
         auto* merged = new juce::DynamicObject();
 
         if (auto* base = entry.params.getDynamicObject())
@@ -156,27 +165,122 @@ std::vector<std::pair<juce::String, PluginEntry>> settingsFor (const PluginEntry
 
         if (auto* more = extra.getDynamicObject())
             for (const auto& property : more->getProperties())
-                merged->setProperty (property.name, property.value);
+                if (property.name.toString() != "moves")
+                    merged->setProperty (property.name, property.value);
 
-        setting.params = juce::var (merged);
+        setting.entry.params = juce::var (merged);
         return setting;
     };
 
     if (auto* object = list.getDynamicObject())
     {
         for (const auto& property : object->getProperties())
-            result.emplace_back (property.name.toString(), withExtra (property.value));
+            result.push_back (withExtra (property.name.toString(), property.value));
     }
     else if (auto* array = list.getArray())
     {
         for (const auto& name : *array)
-            result.emplace_back (name.toString(), name.toString() == "preset" ? entry : withExtra (options["params"][juce::Identifier (name.toString())]));
+            result.push_back (name.toString() == "preset" ? Setting { "preset", entry, {} }
+                                                          : withExtra (name.toString(), options["params"][juce::Identifier (name.toString())]));
     }
 
     if (result.empty())
-        result.emplace_back ("preset", entry);
+        result.push_back ({ "preset", entry, {} });
 
     return result;
+}
+
+// P6-BENCH-2: one parameter move, resolved on an instance.
+struct Move
+{
+    juce::AudioProcessorParameter* parameter = nullptr;
+    float from = 0.0f, to = 0.0f;
+    bool glide = false;
+    double period = 2.0, start = 1.0;
+};
+
+constexpr double defaultJumpPeriod = 2.0, defaultGlidePeriod = 4.0, defaultMoveStart = 1.0;
+
+std::vector<Move> resolveMoves (juce::AudioProcessor& plugin, const juce::var& moves)
+{
+    std::vector<Move> resolved;
+
+    if (auto* list = moves.getArray())
+    {
+        for (const auto& spec : *list)
+        {
+            Move move;
+            const auto name = spec["param"].toString();
+            juce::String error;
+
+            // The host's bypass isn't always in the plugin's own list.
+            if (name.trim().equalsIgnoreCase ("Bypass"))
+                move.parameter = plugin.getBypassParameter();
+
+            if (move.parameter == nullptr)
+                move.parameter = findParameter (plugin, name, error);
+
+            if (move.parameter == nullptr)
+                throw std::runtime_error (("move: " + error).toStdString());
+
+            ParamSetting from, to;
+
+            for (auto [setting, text] : { std::pair<ParamSetting*, juce::String> { &from, spec["from"].toString() },
+                                          std::pair<ParamSetting*, juce::String> { &to, spec["to"].toString() } })
+            {
+                const auto result = resolveValue (*move.parameter, text, *setting);
+
+                if (result.failed())
+                    throw std::runtime_error (("move of " + name + ": " + result.getErrorMessage()).toStdString());
+            }
+
+            move.from = from.normalised;
+            move.to = to.normalised;
+            move.glide = spec["kind"].toString() == "glide";
+            move.period = spec.hasProperty ("period") ? (double) spec["period"] : (move.glide ? defaultGlidePeriod : defaultJumpPeriod);
+            move.start = spec.hasProperty ("start") ? (double) spec["start"] : defaultMoveStart;
+            resolved.push_back (move);
+        }
+    }
+
+    return resolved;
+}
+
+// A move's normalised value at `seconds` into the clip: `from` until its start; then a jump
+// alternates to, from, to... every period, and a glide goes to `to` and back, a period each way.
+float moveValue (const Move& move, double seconds)
+{
+    if (seconds < move.start)
+        return move.from;
+
+    const auto periods = (seconds - move.start) / move.period;
+
+    if (! move.glide)
+        return (juce::int64) std::floor (periods) % 2 == 0 ? move.to : move.from;
+
+    const auto phase = std::fmod (periods, 2.0);
+    const auto along = phase < 1.0 ? phase : 2.0 - phase;
+    return move.from + (float) along * (move.to - move.from);
+}
+
+juce::String describeMoves (const juce::var& moves)
+{
+    juce::StringArray parts;
+
+    if (auto* list = moves.getArray())
+    {
+        for (const auto& spec : *list)
+        {
+            const auto glide = spec["kind"].toString() == "glide";
+            const auto period = spec.hasProperty ("period") ? (double) spec["period"] : (glide ? defaultGlidePeriod : defaultJumpPeriod);
+            const auto start = spec.hasProperty ("start") ? (double) spec["start"] : defaultMoveStart;
+            parts.add (spec["param"].toString() + (glide ? " glides " : " jumps ") + spec["from"].toString() + " to " + spec["to"].toString()
+                       + (glide ? " and back, " : " and back every ") + juce::String (period, 2) + " s" + (glide ? " each way" : "")
+                       + ", from " + juce::String (start, 2) + " s");
+        }
+    }
+
+    return parts.joinIntoString ("; ");
 }
 
 juce::String fixed (double value, int places = 1)
@@ -186,7 +290,7 @@ juce::String fixed (double value, int places = 1)
 } // namespace
 
 juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& setting, const juce::AudioBuffer<float>& clip, double rate,
-                                       bool oldEngine, int& latency, int& revision)
+                                       bool oldEngine, int& latency, int& revision, const juce::var& moves, int* endLatency)
 {
     Rig rig (rate, spec.tempo, false);
     auto result = rig.open (juce::File (expandPath (setting.path)), setting.name, renderBlock);
@@ -206,6 +310,12 @@ juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& 
     if (revision < 0)
         throw std::runtime_error ("not a Soul plugin: its state has no DSP revision");
 
+    // P6-BENCH-2: each moving parameter starts at its "from", so both engines settle there.
+    const auto resolved = resolveMoves (rig.plugin(), moves);
+
+    for (const auto& move : resolved)
+        move.parameter->setValue (move.from);
+
     rig.prepare();
     rig.settle (spec.settle);
     latency = rig.latency();
@@ -218,7 +328,29 @@ juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& 
     for (int ch = 0; ch < 2; ++ch)
         input.copyFrom (ch, 0, clip, std::min (ch, clip.getNumChannels() - 1), 0, length);
 
-    const auto output = rig.renderStereo (input, renderBlock);
+    // The moves, at the start of each block as a host's automation arrives (P6-BENCH-2).
+    std::vector<float> current;
+
+    for (const auto& move : resolved)
+        current.push_back (move.from);
+
+    const auto output = rig.renderStereo (input, renderBlock, [&] (int position)
+    {
+        for (size_t m = 0; m < resolved.size(); ++m)
+        {
+            const auto value = moveValue (resolved[m], (double) position / rate);
+
+            if (value != current[m])
+            {
+                resolved[m].parameter->setValue (value);
+                current[m] = value;
+            }
+        }
+    });
+
+    if (endLatency != nullptr)
+        *endLatency = rig.latency();
+
     juce::AudioBuffer<float> aligned (clip.getNumChannels(), length);
 
     for (int ch = 0; ch < aligned.getNumChannels(); ++ch)
@@ -260,18 +392,24 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
     juce::Array<juce::var> rows;
     auto allInaudible = true;
 
-    for (const auto& [settingName, setting] : settingsFor (entry, options))
+    for (const auto& [settingName, setting, moves] : settingsFor (entry, options))
     {
         report.add ({});
         report.add ("## Setting: " + settingName);
+
+        if (moves.isArray() && ! moves.getArray()->isEmpty())
+        {
+            report.add ({});
+            report.add ("Moves, the same on both engines, at the start of each 512-sample block: " + describeMoves (moves) + ".");
+        }
 
         for (const auto& clip : clips)
         {
             log ("revisions: " + settingName + ", " + clip.name);
 
-            int latencyOld = 0, latencyNew = 0, revisionOld = -1, revisionNew = -1;
-            const auto oldAudio = renderEngine (spec, setting, clip.audio, clip.rate, true, latencyOld, revisionOld);
-            const auto newAudio = renderEngine (spec, setting, clip.audio, clip.rate, false, latencyNew, revisionNew);
+            int latencyOld = 0, latencyNew = 0, revisionOld = -1, revisionNew = -1, endOld = 0, endNew = 0;
+            const auto oldAudio = renderEngine (spec, setting, clip.audio, clip.rate, true, latencyOld, revisionOld, moves, &endOld);
+            const auto newAudio = renderEngine (spec, setting, clip.audio, clip.rate, false, latencyNew, revisionNew, moves, &endNew);
 
             const auto length = clip.audio.getNumSamples();
             juce::AudioBuffer<float> difference (oldAudio.getNumChannels(), length);
@@ -332,6 +470,11 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
             report.add ({});
             report.add ("- Revisions: old " + juce::String (revisionOld) + ", new " + juce::String (revisionNew) + "; latency old "
                         + juce::String (latencyOld) + ", new " + juce::String (latencyNew) + " samples");
+
+            if (endOld != latencyOld || endNew != latencyNew)
+                report.add ("- The moves changed the latency: old " + juce::String (latencyOld) + " to " + juce::String (endOld) + ", new "
+                            + juce::String (latencyNew) + " to " + juce::String (endNew)
+                            + " samples. The files are aligned for the starting latency, so the moves shift both renders alike.");
             report.add ("- Level (RMS): old " + fixed (oldDb, 2) + " dBFS, new " + fixed (newDb, 2) + " dBFS; new-matched.wav is new "
                         + (std::isfinite (matchGainDb) ? juce::String (matchGainDb, 3) : juce::String ("0")) + " dB");
             report.add ("- Difference (RMS over the clip): " + fixed (differenceDb) + " dBFS, " + fixed (differenceDb - oldDb) + " dB against the signal");

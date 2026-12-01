@@ -1,6 +1,6 @@
 {
-  "name": "Delay revision 1 (CORE-6)",
-  "notes": "CORE-6: the precise output ceiling. DELAY-1 and DELAY-6 only differ while Mod rate, Random, Character Amount or Duck's threshold move, which this test can't do yet. Clips: vocals, guitar, drums.",
+  "name": "Delay revision 1 (CORE-6, DELAY-1, DELAY-6)",
+  "notes": "CORE-6: the precise output ceiling. DELAY-1 and DELAY-6 only differ while Mod rate, Random, Character Amount or Duck's threshold move (the moving settings below). Clips: vocals, guitar, drums. DELAY-1 (moving): Mod rate and Random gliding. DELAY-6 (moving): Tape's Amount gliding, Duck threshold jumping.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -22,6 +22,49 @@
         "ceiling-extreme": {
           "Ceiling": "-1",
           "Output": "+12"
+        },
+        "delay1": {
+          "Tap 1 Mod depth": "12",
+          "moves": [
+            {
+              "param": "Tap 1 Mod rate",
+              "kind": "glide",
+              "from": "0.8",
+              "to": "4",
+              "period": 4
+            },
+            {
+              "param": "Tap 1 Random",
+              "kind": "glide",
+              "from": "0",
+              "to": "100",
+              "period": 3
+            }
+          ]
+        },
+        "delay6-amount": {
+          "Tap 1 Character": "Tape",
+          "moves": [
+            {
+              "param": "Tap 1 Amount",
+              "kind": "glide",
+              "from": "0",
+              "to": "100",
+              "period": 4
+            }
+          ]
+        },
+        "delay6-duck": {
+          "Duck amount": "100",
+          "moves": [
+            {
+              "param": "Duck threshold",
+              "kind": "jump",
+              "from": "0",
+              "to": "-40",
+              "period": 2
+            }
+          ]
         }
       }
     }

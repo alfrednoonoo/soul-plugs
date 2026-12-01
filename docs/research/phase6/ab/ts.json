@@ -1,0 +1,41 @@
+{
+  "name": "TS revision 1 (TS-5, = CORE-8)",
+  "notes": "TS-5 (moving): the detector's Highpass switched on and off; the new engine starts it from rest. Clips: drums.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul TS",
+      "path": "%FANCY_VST3%/Soul TS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ts5": {
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "200",
+              "period": 2
+            }
+          ]
+        },
+        "ts5-extreme": {
+          "moves": [
+            {
+              "param": "Highpass",
+              "kind": "jump",
+              "from": "20",
+              "to": "500",
+              "period": 0.5
+            }
+          ]
+        }
+      }
+    }
+  }
+}

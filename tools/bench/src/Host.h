@@ -48,7 +48,9 @@ public:
 
     // Phase 6 (P6-BENCH-1): a stereo render, input channel 0 to the left input and 1 (or 0 again,
     // for a mono input) to the right; returns both output channels, as long as the input.
-    juce::AudioBuffer<float> renderStereo (const juce::AudioBuffer<float>& input, int block);
+    // `beforeBlock` gets each block's first sample position (P6-BENCH-2's moves).
+    juce::AudioBuffer<float> renderStereo (const juce::AudioBuffer<float>& input, int block,
+                                           const std::function<void (int position)>& beforeBlock = {});
 
     struct Timing
     {
@@ -86,8 +88,11 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
 
 // One render through a fresh instance: the old engine (revision 0, by its state) or the newest,
 // aligned for its reported latency, as long as `clip`. Throws if it can't run.
+// Phase 6 (P6-BENCH-2): `moves`, a setting's list of parameter moves, run the same on either
+// engine; `endLatency`, if given, gets the latency reported after the last block.
 juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& setting, const juce::AudioBuffer<float>& clip, double rate,
-                                       bool oldEngine, int& latency, int& revision);
+                                       bool oldEngine, int& latency, int& revision, const juce::var& moves = {},
+                                       int* endLatency = nullptr);
 
 // CPU only, at the plugin's defaults: the Soul Comp reference that every CPU figure is a ratio to.
 juce::var measureReference (const TestSpec& spec, const juce::File& bundle, const RunOptions& options, const Log& log);

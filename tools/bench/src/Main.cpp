@@ -576,6 +576,75 @@ int smoke (const juce::StringArray& args)
         }
     }
 
+    // 7. Phase 6 (P6-BENCH-2): moves in the A/B. Soul Exciter at Harmonics 0 renders the same at
+    // revisions 0 and 1, and differs once Harmonics jumps (P6-EXCITER-1 starts its top band from
+    // rest), so the moves reach both renders; Soul EQ's Gain gliding nulls exactly, so both renders
+    // get the same moves.
+    {
+        constexpr double rate = 48000.0;
+        juce::AudioBuffer<float> clip (2, (int) (3.0 * rate));
+
+        for (int i = 0; i < clip.getNumSamples(); ++i)
+        {
+            const auto t = (double) i / rate;
+            const auto x = (float) (0.25 * std::sin (2.0 * juce::MathConstants<double>::pi * 3000.0 * t)
+                                    + 0.12 * std::sin (2.0 * juce::MathConstants<double>::pi * 200.0 * t));
+            clip.setSample (0, i, x);
+            clip.setSample (1, i, 0.8f * x);
+        }
+
+        TestSpec spec;
+        spec.sampleRate = rate;
+        spec.settle = 0.5;
+
+        const auto movesOf = [] (const juce::String& json) { return juce::JSON::parse (json); };
+
+        const auto largestDifference = [&] (const PluginEntry& entry, const juce::var& moves, int& revisionOld, int& revisionNew)
+        {
+            int latencyOld = 0, latencyNew = 0;
+            const auto oldAudio = renderEngine (spec, entry, clip, rate, true, latencyOld, revisionOld, moves);
+            const auto newAudio = renderEngine (spec, entry, clip, rate, false, latencyNew, revisionNew, moves);
+            auto peak = 0.0;
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < clip.getNumSamples(); ++i)
+                    peak = std::max (peak, std::abs ((double) newAudio.getSample (ch, i) - (double) oldAudio.getSample (ch, i)));
+
+            return peak;
+        };
+
+        try
+        {
+            const auto entry = entryFor (bundle ("Soul Exciter"));
+            int revisionOld = -1, revisionNew = -1;
+            const auto still = largestDifference (entry, {}, revisionOld, revisionNew);
+            const auto moving = largestDifference (entry, movesOf (R"([ { "param": "Harmonics", "kind": "jump", "from": "0", "to": "60", "period": 0.5, "start": 0.5 } ])"),
+                                                   revisionOld, revisionNew);
+            checks.report ("Soul Exciter: A/B with Harmonics jumping differs, and still nulls", still == 0.0 && moving > 1.0e-5 && revisionNew >= 1,
+                          "revisions " + juce::String (revisionOld) + " and " + juce::String (revisionNew) + ", largest difference still "
+                              + juce::String (still, 7) + ", moving " + juce::String (moving, 7));
+        }
+        catch (const std::exception& error)
+        {
+            checks.report ("Soul Exciter: A/B with Harmonics jumping", false, error.what());
+        }
+
+        try
+        {
+            int revisionOld = -1, revisionNew = -1;
+            const auto moving = largestDifference (entryFor (bundle ("Soul EQ")),
+                                                   movesOf (R"([ { "param": "Gain", "kind": "glide", "from": "-6", "to": "6", "period": 1, "start": 0.5 } ])"),
+                                                   revisionOld, revisionNew);
+            checks.report ("Soul EQ: A/B with Gain gliding nulls exactly", moving == 0.0 && revisionOld == 0,
+                          "revisions " + juce::String (revisionOld) + " and " + juce::String (revisionNew) + ", largest difference "
+                              + juce::String (moving, 7));
+        }
+        catch (const std::exception& error)
+        {
+            checks.report ("Soul EQ: A/B with Gain gliding", false, error.what());
+        }
+    }
+
     // 5. The example files run against our plugins, with competitors skipped. Our plugin may be
     // skipped too when its entry has a "todo" the user does on their PC, such as reverb.json's Verb
     // preset exported from REAPER: the file still has to load, and every other entry has to run.

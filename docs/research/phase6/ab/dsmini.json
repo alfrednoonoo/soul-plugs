@@ -1,0 +1,41 @@
+{
+  "name": "DS-Mini revision 1 (DS-11)",
+  "notes": "DS-11 (moving): Amount gliding, which moves Threshold and Range together. Clips: vocals.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS-Mini",
+      "path": "%FANCY_VST3%/Soul DS-Mini.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "ds11": {
+          "moves": [
+            {
+              "param": "Amount",
+              "kind": "glide",
+              "from": "0",
+              "to": "100",
+              "period": 4
+            }
+          ]
+        },
+        "ds11-extreme": {
+          "moves": [
+            {
+              "param": "Amount",
+              "kind": "glide",
+              "from": "0",
+              "to": "100",
+              "period": 0.5
+            }
+          ]
+        }
+      }
+    }
+  }
+}

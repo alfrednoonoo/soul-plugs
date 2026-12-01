@@ -11,7 +11,7 @@ namespace bench
 namespace
 {
 
-const juce::StringArray knownTests { "cpu", "latency", "response", "thd", "aliasing", "null", "clicks" };
+const juce::StringArray knownTests { "cpu", "latency", "response", "thd", "aliasing", "null", "clicks", "revisions" };
 
 juce::Result fail (const juce::String& message) { return juce::Result::fail (message); }
 
@@ -190,6 +190,58 @@ juce::Result parseTestFile (const juce::String& text, TestSpec& spec)
 
             if (value ("param").toString().isEmpty() || value ("from").isVoid() || value ("to").isVoid())
                 return fail ("the clicks test needs \"param\", \"from\" and \"to\", in the test or in " + entry.label + "'s \"clicks\"");
+        }
+    }
+
+    // Phase 6 (P6-BENCH-1, P6-BENCH-2): the A/B needs its clips folder; a setting's "moves" must
+    // each name a parameter, a kind and both values.
+    if (spec.has ("revisions"))
+    {
+        const auto revisions = spec.options ("revisions");
+
+        if (revisions["clips"].toString().isEmpty())
+            return fail ("the revisions test needs \"clips\", the folder of your recordings");
+
+        std::vector<std::pair<juce::String, juce::var>> settings;
+        const auto list = revisions["settings"];
+
+        if (auto* object = list.getDynamicObject())
+        {
+            for (const auto& property : object->getProperties())
+                settings.emplace_back (property.name.toString(), property.value);
+        }
+        else if (auto* array = list.getArray())
+        {
+            for (const auto& name : *array)
+                settings.emplace_back (name.toString(), revisions["params"][juce::Identifier (name.toString())]);
+        }
+
+        for (const auto& [name, extra] : settings)
+        {
+            const auto moves = extra["moves"];
+
+            if (moves.isVoid())
+                continue;
+
+            if (! moves.isArray())
+                return fail ("revisions, setting \"" + name + "\": \"moves\" must be a list, such as [ { \"param\": \"Harmonics\", \"kind\": \"jump\", \"from\": \"0\", \"to\": \"60\" } ]");
+
+            for (const auto& move : *moves.getArray())
+            {
+                const auto kind = move["kind"].toString();
+
+                if (! move.isObject() || move["param"].toString().isEmpty() || move["from"].isVoid() || move["to"].isVoid())
+                    return fail ("revisions, setting \"" + name + "\": each move needs \"param\", \"from\" and \"to\"");
+
+                if (kind != "jump" && kind != "glide")
+                    return fail ("revisions, setting \"" + name + "\": a move's \"kind\" is \"jump\" or \"glide\", not \"" + kind + "\"");
+
+                if (move.hasProperty ("period") && (double) move["period"] < 0.01)
+                    return fail ("revisions, setting \"" + name + "\": a move's \"period\" is at least 0.01 s");
+
+                if (move.hasProperty ("start") && (double) move["start"] < 0.0)
+                    return fail ("revisions, setting \"" + name + "\": a move's \"start\" can't be negative");
+            }
         }
     }
 
