@@ -330,6 +330,34 @@ Every *changes* item is proven with numbers (THD, steps, flatness), but a number
 
 *As built* (1 December 2026): the `revisions` test (`tools/bench/src/Revisions.cpp`), the state rewrite in `tools/bench/src/Revision.h` (header only: our binary-XML state found by its "VC2!" header and `stateVersion` attribute inside the VST3 component state, the attribute removed, JUCE's private-data trailer kept), checked by `tests/DspRevisionTests.cpp`; the smoke run's A/B check (Gate differs, EQ nulls exactly); `docs/bench.md`, "Hearing a change". `settings` is an object (name to extra params) or a list of names with the params under `params`; renders go to `<clips>/renders/<label>/` unless `output` is given.
 
+### P6-BENCH-2: moves in the A/B (proposed, 1 December 2026; approved in principle by the user, note awaiting approval)
+
+**Why.** `revisions` renders still settings, so a change that only sounds different while a control moves, a switch flips or the plugin is bypassed renders identically on both engines and is reported as inaudible without being tested. Nine of step 3's revision-1 changes are like that: CORE-8 (Comp, Gate, TS), DS-11 (DS, DS-Mini), LIMIT-1, LIMIT-7, EXCITER-1, DELAY-1, DELAY-6, CHORUS-3 and HARMONY-4. Each item's unit test already proves the fix on a synthetic signal; this lets them go through section 5's rule on the user's clips as the others do.
+
+**What it does.** A setting can move parameters during the render, the same way on both engines. A setting's object takes a reserved key, `moves`, a list; every other key is a parameter, as today:
+
+```json
+"settings": {
+  "harmonics-on-off": { "Harmonics": "0", "moves": [ { "param": "Harmonics", "kind": "jump", "from": "0", "to": "60", "period": 2 } ] },
+  "threshold-ride":   { "moves": [ { "param": "Threshold", "kind": "glide", "from": "-40", "to": "-10", "period": 4 } ] }
+}
+```
+
+- `jump`: the value alternates between `from` and `to` every `period` seconds (a square wave, as the `clicks` test does), so a clip of 20 s has ten switches to judge. A single switch is a `period` longer than the clip.
+- `glide`: the value travels from `from` to `to` and back, in a straight line in the parameter's normalised range, over `period` seconds each way (a triangle), as host automation of a knob does.
+- `start` (seconds, default 1): when the moving starts; before it the parameter holds `from`, so both engines settle first.
+- `param` is the parameter's name as in `params`; `Bypass` names the host's bypass (`AudioProcessor::getBypassParameter()`), which isn't in the plugin's own list. Values are typed as in `params` and resolved once, through the same `resolveValue`.
+
+**How.** The values are set at the start of each block, as a host's automation reaches a plugin (no sample-accurate automation in our plugins), through `Rig::render`'s per-block callback, which `clicks` already uses. A setting with moves renders in blocks of `block` samples (default 128, a usual host buffer) so a glide steps finely; a still setting keeps today's 512, so the reports for still settings don't change. Both engines get the identical sequence of values at the identical sample positions, so any difference is the engines'. The aligning uses the latency each engine reports before the first block; where a move changes the latency (Harmony's Range, Limit's Lookahead), both engines change it alike, and the report says the latency moved.
+
+**Report.** Each moving setting's section lists its moves. The windows, levels and step-1 verdict are as today; the worst 400 ms window will usually be one holding a switch or the fastest part of a glide, which is the moment to listen to in `difference.wav`.
+
+**Files.** `docs/research/phase6/ab/` gets the moving settings, each against the item's own test case: Comp, Gate and TS Highpass jumping between off and 200 Hz while compressing or gating (CORE-8); DS Threshold and DS-Mini Amount gliding (DS-11); Limit Lookahead gliding 0.1 to 5 ms and Style jumping (LIMIT-1), Ceiling gliding -1 to -6 dB (LIMIT-7); Exciter Harmonics jumping 0 to 60 % (EXCITER-1); Delay Mod rate and Random gliding (DELAY-1), Tape Amount gliding and Duck threshold jumping (DELAY-6); Chorus Low cut and Keep bass mono jumping (CHORUS-3); Harmony bypassed with Range jumping (HARMONY-4). Chorus and Harmony get their own files; DS-Mini, TS too.
+
+**Checks.** `TestFile.cpp` refuses a move with an unknown `kind`, a missing `param`, `from` or `to`, or a `period` under 10 ms, with a message naming the setting. The CI smoke run gets two cases on a synthetic clip: Exciter with Harmonics jumping must differ between revisions 0 and 1 (a still Exciter doesn't, so this proves the moves reach both renders), and EQ with a band's gain gliding must null exactly (no sound-changing revision, so this proves both renders get the same moves).
+
+**Cost.** `tools/bench/` only (`Revisions.cpp`, `TestFile.cpp`, the smoke run) and `docs/bench.md`; no plugin changes and no new dependency. Its push changes no plugin, so CI runs in full once.
+
 ### The decision rule
 
 For each *changes* item, before it becomes the default for new instances:
