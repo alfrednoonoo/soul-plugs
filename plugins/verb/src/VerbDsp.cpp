@@ -7,6 +7,15 @@
 
 using verb::Convolver;
 
+namespace
+{
+// P6-VERB-8: ring positions without a division. Each argument is under twice the length (a write
+// position plus at most a chunk), or above minus the length (a position less a delay shorter than
+// the ring), so one step brings it into range, as % did.
+int wrapUp (int position, int length) noexcept { return position >= length ? position - length : position; }
+int wrapDown (int position, int length) noexcept { return position < 0 ? position + length : position; }
+} // namespace
+
 VerbDsp::~VerbDsp()
 {
     dropConvolvers();
@@ -258,9 +267,9 @@ void VerbDsp::processChunk (float* const* channels, int numChannels, const float
 
             for (int i = 0; i < numSamples; ++i)
             {
-                const auto write = (dryWrite + i) % dryLength;
+                const auto write = wrapUp (dryWrite + i, dryLength);
                 ring[(size_t) write] = std::isfinite (in[i]) ? in[i] : 0.0f;
-                delayedKey[(size_t) ch][(size_t) i] = ring[(size_t) ((write - dryDelay + dryLength) % dryLength)];
+                delayedKey[(size_t) ch][(size_t) i] = ring[(size_t) wrapDown (write - dryDelay, dryLength)];
             }
         }
     }
@@ -275,13 +284,13 @@ void VerbDsp::processChunk (float* const* channels, int numChannels, const float
             if (! std::isfinite (in[i]))
                 in[i] = 0.0f;
 
-            const auto write = (dryWrite + i) % dryLength;
+            const auto write = wrapUp (dryWrite + i, dryLength);
             ring[(size_t) write] = in[i];
-            delayedDry[(size_t) ch][(size_t) i] = ring[(size_t) ((write - dryDelay + dryLength) % dryLength)];
+            delayedDry[(size_t) ch][(size_t) i] = ring[(size_t) wrapDown (write - dryDelay, dryLength)];
         }
     }
 
-    dryWrite = (dryWrite + numSamples) % dryLength;
+    dryWrite = wrapUp (dryWrite + numSamples, dryLength);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -294,14 +303,14 @@ void VerbDsp::processChunk (float* const* channels, int numChannels, const float
             auto& ring = predelayRing[(size_t) ch];
             ring[(size_t) predelayWrite] = channels[std::min (ch, numChannels - 1)][offset + i];
 
-            const auto first = (predelayWrite - whole + predelayLength) % predelayLength;
-            const auto second = (first - 1 + predelayLength) % predelayLength;
+            const auto first = wrapDown (predelayWrite - whole, predelayLength);
+            const auto second = wrapDown (first - 1, predelayLength);
             const auto a = ring[(size_t) first];
 
             wetInput[(size_t) ch][(size_t) i] = fraction == 0.0f ? a : a + (ring[(size_t) second] - a) * fraction;
         }
 
-        predelayWrite = (predelayWrite + 1) % predelayLength;
+        predelayWrite = wrapUp (predelayWrite + 1, predelayLength);
     }
 
     // Phase 4 Wave 3: the loop's feedback joins the input, and Freeze mutes both over 20 ms.

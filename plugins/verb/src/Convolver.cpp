@@ -87,7 +87,7 @@ Convolver::Stage::Stage (int blockSize, int irStart, int numPartitions, bool run
             for (int k = 0; k <= size; ++k)
             {
                 const auto z = frequency[(size_t) k];
-                const auto mirrored = std::conj (frequency[(size_t) ((n - k) % n)]);
+                const auto mirrored = std::conj (frequency[(size_t) (k == 0 ? 0 : n - k)]);   // P6-VERB-8: (n - k) % n, without the division
 
                 left[k] = (z + mirrored) * 0.5f;
                 right[k] = (z - mirrored) * Complex { 0.0f, -0.5f };
@@ -133,7 +133,7 @@ void Convolver::Stage::transform() noexcept
     for (int k = 0; k <= size; ++k)
     {
         const auto z = frequency[(size_t) k];
-        const auto mirrored = std::conj (frequency[(size_t) ((n - k) % n)]);
+        const auto mirrored = std::conj (frequency[(size_t) (k == 0 ? 0 : n - k)]);   // P6-VERB-8: (n - k) % n, without the division
 
         newestLeft[k] = (z + mirrored) * 0.5f;
         newestRight[k] = (z - mirrored) * Complex { 0.0f, -0.5f };
@@ -543,6 +543,10 @@ bool Convolver::runNextJob() noexcept
 
 void Convolver::Worker::run()
 {
+    // P6-VERB-3: denormals flushed, as on the audio thread, so a job gives the same result
+    // whichever thread runs it, and a tail fading into the denormal range costs nothing extra.
+    const juce::ScopedNoDenormals noDenormals;
+
     while (! convolver.stopping.load (std::memory_order_acquire))
     {
         const auto seen = convolver.wakeCount.load (std::memory_order_acquire);
