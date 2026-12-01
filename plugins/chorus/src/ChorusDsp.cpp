@@ -1,5 +1,7 @@
 #include "ChorusDsp.h"
 
+#include <fancy/dsp/WetDynamics.h>
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -183,6 +185,7 @@ void ChorusDsp::prepare (double sampleRate)
 
     dcCoefficient = 1.0 - 2.0 * pi * dcHz / rate;
     duckPeakFall = coefficient (duckPeakReleaseMs, rate);
+    duckOver = fancy::dsp::smallestLevelOverDb (duckThresholdDb);
     duckAttack = coefficient (duckAttackMs, rate);
     duckRelease = duckDepthDb / std::max (1.0, duckReleaseMs * 0.001 * rate);   // dB per sample: back in Release
 
@@ -199,6 +202,7 @@ void ChorusDsp::reset()
             filter.reset();
 
     bassMonoFilter.reset();
+    lowCutRested = highCutRested = bassMonoRested = false;
     dcIn = dcOut = {};
     duckPeak = duckDb = 0.0;
     noiseState = 0x1234567u;
@@ -297,6 +301,7 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         return;
 
     const auto settings = current;
+    const auto revised = settings.dspRevision >= 1;   // Phase 6 (P6-CORE-1)
     const auto wantedMode = std::clamp (settings.mode, (int) classic, (int) flange);
     const auto wantedShape = std::clamp (settings.shape, (int) sine, (int) smoothRandom);
     const auto voices = std::clamp (settings.voices, 1, maxVoices);
@@ -525,6 +530,23 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         const auto lowBlend = lowCutBlend.next();
         const auto highBlend = highCutBlend.next();
         const auto ageNow = age.next();
+        const auto monoBlend = bassMonoBlend.next();
+
+        // Phase 6, revision 1 (P6-CHORUS-3): an off and settled filter rests; it restarts from rest.
+        if (revised)
+        {
+            const auto rest = [] (bool resting, bool& rested, auto&& resetFilters)
+            {
+                if (rested && ! resting)
+                    resetFilters();
+
+                rested = resting;
+            };
+
+            rest (lowCutBlend.isSettled() && lowBlend == 0.0, lowCutRested, [this] { for (auto& f : lowCuts) f.reset(); });
+            rest (highCutBlend.isSettled() && highBlend == 0.0, highCutRested, [this] { for (auto& f : highCuts) f.reset(); });
+            rest (bassMonoBlend.isSettled() && monoBlend == 0.0, bassMonoRested, [this] { bassMonoFilter.reset(); });
+        }
 
         if (ageNow != ageCache.amount)
         {
@@ -543,11 +565,17 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         {
             auto x = w[ch];
 
-            const auto low = lowCuts[(size_t) ch].tick (lowCutCoefficients, x).high;
-            x += lowBlend * (low - x);
+            if (! lowCutRested)
+            {
+                const auto low = lowCuts[(size_t) ch].tick (lowCutCoefficients, x).high;
+                x += lowBlend * (low - x);
+            }
 
-            const auto high = highCuts[(size_t) ch].tick (highCutCoefficients, x).low;
-            x += highBlend * (high - x);
+            if (! highCutRested)
+            {
+                const auto high = highCuts[(size_t) ch].tick (highCutCoefficients, x).low;
+                x += highBlend * (high - x);
+            }
 
             if (ageNow > 0.0)
             {
@@ -565,12 +593,16 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         }
 
         // Keep bass mono: the wet's side below Low cut is taken out.
-        const auto monoBlend = bassMonoBlend.next();
         {
             const auto m = 0.5 * (w[0] + w[1]);
             auto s = 0.5 * (w[0] - w[1]);
-            const auto highSide = bassMonoFilter.tick (bassMonoCoefficients, s).high;
-            s += monoBlend * (highSide - s);
+
+            if (! bassMonoRested)
+            {
+                const auto highSide = bassMonoFilter.tick (bassMonoCoefficients, s).high;
+                s += monoBlend * (highSide - s);
+            }
+
             w[0] = m + s;
             w[1] = m - s;
         }
@@ -583,7 +615,8 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
 
         if (duckAmount > 0.0 || duckDb > 0.0)
         {
-            const auto above = 20.0 * std::log10 (std::max (duckPeak, 1.0e-9)) > duckThresholdDb;
+            // P6-CHORUS-2: the dB test as a level test, to the bit.
+            const auto above = std::max (duckPeak, 1.0e-9) >= duckOver;
             const auto wanted = above ? duckDepthDb * duckAmount : 0.0;
 
             if (wanted > duckDb)
@@ -594,7 +627,7 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
             if (duckDb < 1.0e-6)
                 duckDb = 0.0;
 
-            duckGain = std::pow (10.0, -duckDb / 20.0);
+            duckGain = duckDb == 0.0 ? 1.0 : std::pow (10.0, -duckDb / 20.0);   // P6-CHORUS-2: pow (10, -0) is 1
         }
 
         const auto wetGain = wet.next();

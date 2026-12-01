@@ -53,7 +53,13 @@ public:
         double ducking = 0.0;        // 0 to 1
         double wetGain = 0.70794578438413791, dryGain = 1.0, outputGain = 1.0;
         bool listen = false, bypass = false;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-CHORUS-3.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     ChorusDsp();
 
@@ -137,6 +143,14 @@ private:
     // Ducking: the input's peak, and the reduction in dB.
     double duckPeak = 0.0, duckDb = 0.0;
     double duckPeakFall = 0.0, duckAttack = 1.0, duckRelease = 1.0;
+
+    // P6-CHORUS-2: the smallest peak whose level is over Ducking's threshold, so the test needs no
+    // log10 (fancy::dsp::smallestLevelOverDb).
+    double duckOver = 0.0;
+
+    // Phase 6, revision 1 (P6-CHORUS-3): Low cut, High cut and Keep bass mono rest while they're
+    // off and settled, and start again from rest.
+    bool lowCutRested = false, highCutRested = false, bassMonoRested = false;
 
     // Age's hiss.
     std::uint32_t noiseState = 0x1234567u;
