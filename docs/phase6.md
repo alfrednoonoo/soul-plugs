@@ -30,6 +30,7 @@ Most of the suite already uses the best known method for its main blocks (TPT fi
 1. **P6-CORE-1, the per-plugin DSP revision.** Every *changes* item depends on it, so it goes first, alone, with the legacy-state tests.
 2. **The shared, bit-exact speed-ups and fixes in `fancy-core`** (one push or two): CORE-2 (`Smoother`), CORE-4 (crossover stage 0), CORE-5 (the limiter: no `%`, phases together), CORE-7 (FTZ around Compare), CORE-10 (wet ducker and gate). CORE-8 (detector cuts) moved to step 3 on 30 November 2026: it changes the sound at switch-on, so it needs each plugin's revision. They speed up up to eight plugins at once and change no sound.
 3. **Each plugin's bit-exact items and its correctness items**, plugin by plugin, in the order of section 3 (largest gains first). Bit-exact items can be batched per plugin; the legacy render tests prove them.
+3b. **FancyBench A/B (P6-BENCH-1, section 5)**, once step 3 is done and before v1.7.5 is released: every sound change in step 3's revisions goes through section 5's rule first, and so does every later one.
 4. **The shared FFT and convolution path** (CORE-3, with FIR-1, FIR-2, EQ-5, VERB-1, MULTICOMP-8): the largest single change, *changes* on Windows only.
 5. **Output-changing quality items**, plugin by plugin.
 6. **Features that need a parameter or layout**: each its own design note and, where the layout changes, a mockup, as for Phase 4.
@@ -293,3 +294,51 @@ Releases (user, 30 November 2026): **v1.7.5** for steps 1 to 3 (no sound changes
    - **CORE-11 uses HIIR as is** (a new dependency, approved). Written ourselves from the same published design, it would be the same filters with less tuned SIMD, so no better. Still measured first: if the oversampler is a small share of Exciter, Kicker and Sature, the item is dropped and HIIR is not added.
    - **EXCITER-3 is our own code.** It vectorises today's JUCE half-band FIR across channels, which keeps the output bit-exact; HIIR has only IIR filters, so it can't do this.
 5. **FIR-3** adds N/8 samples of latency at 1024 to 4096 points for new instances (to cut the worst callback). Old projects keep today's latency. Approve or keep today's latency and accept the spikes. **Approved** (user, 30 November 2026): new instances take the extra N/8 (at the default 4096, 4608 samples in place of 4096: 96.0 ms at 48 kHz).
+6. **Hearing a sound change.** **Decided** (user, 1 December 2026): a change of sound becomes the default for new instances only by section 5's rule. Measurements and blind tests do the work an untrained ear can't, and FancyBench gets the mode that produces them (P6-BENCH-1). The user's REAPER test projects from earlier releases weren't kept, so the old engine is heard through FancyBench, or through reference projects saved with v1.7.4 before a Phase 6 build is installed.
+
+## 5. Hearing a sound change: FancyBench A/B and the decision rule
+
+Every *changes* item is proven with numbers (THD, steps, flatness), but a number doesn't say whether the change is heard, or whether it's liked: a fix that removes distortion can also remove grit someone wanted. Small differences are hard to judge by ear without training, and a judgement made sighted ("this one is new, so it must be better") isn't evidence. So the judging is done by measurement first and blind listening second, on the user's own material, which never leaves the user's PC.
+
+### P6-BENCH-1: FancyBench's A/B mode
+
+**What it does.** For one plugin and one setting, it renders the user's clips through the plugin's old engine (DSP revision 0, as a project saved before Phase 6 runs it) and through its newest engine. For each clip it writes:
+
+- `old.wav` and `new.wav`, 32-bit float at the clip's rate, aligned for the reported latency;
+- `difference.wav`, new minus old, so the change can be heard on its own, which is far easier than hearing it in the mix;
+- `new-matched.wav`, the new render scaled to the old one's RMS (the scale is reported), so a loudness change can't sway a blind test; `old.wav` and `new-matched.wav` go straight into an ABX tool;
+- a section in `report.md`: the level of each render, the difference's level against the signal (RMS over the clip, and the worst 400 ms window), where the difference sits (energy per octave, 31 Hz to 16 kHz), and the decision rule's step 1 verdict.
+
+**How it's run.** A test file, as for FancyBench's other tests (`docs/bench.md`), with a new test:
+
+```json
+{
+  "name": "Gate revision 1 on the user's drums",
+  "sampleRate": 48000,
+  "plugins": [ { "label": "Soul Gate", "path": "%FANCY_VST3%/Soul Gate.vst3", "preset": "gate-toms.vstpreset" } ],
+  "tests": { "revisions": { "clips": "C:/dev/fancy-plugs-private/clips", "settings": [ "preset", "extreme" ] } }
+}
+```
+
+`settings` can name more than one setting, so each item's checklist can add an exaggerated one (`extreme`, given as `params`) where the old artefact is obvious: hearing it there first makes it easier to listen for at normal settings. Clips are mono or stereo WAV or AIFF, 5 to 60 s. They and the renders stay in the user's private folder (`C:/dev/fancy-plugs-private/`, like `reference/`). Only `report.md`, which holds numbers, comes back to the conversation.
+
+**How it gets the old engine.** Two instances of the same bundle get the same preset and `params`. One is left as it is: a fresh instance runs the newest revision. For the other, FancyBench takes the instance's state, removes the `dspRevision` attribute from our plugin's own state inside the VST3 state (JUCE's wrapper holds it as the component state), and loads it back, as a host loads a v1.7.4 project. It then reads the state back to check it now says revision 0, and stops with an error if it doesn't. It does this only for our plugins (`com.fancyplugs.*`); nothing is added to the plugins themselves, and the revision stays hidden, as decision 1 has it.
+
+**Checks.** A Catch2 test of the state rewrite (a revision-0 state in, as `DspRevisionTests.cpp` builds one). FancyBench's CI smoke run gets an A/B case on a synthetic clip: Gate at revision 0 and 1 on a bass tone around Threshold must differ, and a plugin with no sound-changing revision (latest revision 0) must give a difference of exactly zero.
+
+**Cost.** No new dependency (WAV and AIFF through JUCE). FancyBench's other tests are unchanged. `docs/bench.md` gets a "Hearing a change" section with the steps: clips, test file, run, ABX tool, what to send back.
+
+### The decision rule
+
+For each *changes* item, before it becomes the default for new instances:
+
+1. **Measure.** FancyBench A/B on the user's clips at the item's settings. If the difference is at least 60 dB under the signal in every 400 ms window (and under -90 dBFS wherever the signal itself is under -70 dBFS), the change is taken as inaudible: **the measured improvement ships**, with no listening needed.
+2. **Hear what changed.** Otherwise the user first listens to `difference.wav` (and the `extreme` setting's) to learn what the change is.
+3. **ABX, blind.** `old.wav` against `new-matched.wav` in an ABX tool (Lacinato ABX on Windows and Mac, or foobar2000's ABX comparator on Windows), 16 trials. 12 or more right (p < 0.05) counts as heard.
+   - **Not heard:** the measured improvement ships.
+   - **Heard:** a second blind round, "which do you prefer", 16 trials, without knowing which is which. **The new one preferred** (12 or more): it ships. **The old one preferred, or no clear preference:** it's taste, not a fix. Today's sound stays the default and, if worth it, the item becomes a step-6 choice (a parameter, with its own design note and approval), as COMP-7 and MULTICOMP-10 already are.
+4. **Record** the numbers, the ABX scores and the outcome in the item's *As built*.
+
+Old projects keep their sound either way (P6-CORE-1), so a wrong call only affects new instances, and a later revision can undo it.
+
+**Step 3's sound changes go through it before v1.7.5 is released.** They're in revision 1 of their plugins, which no release has shipped, so any of them can still be taken out of revision 1: COMP-5 and CORE-8 (Comp), MULTICOMP-9, LIMIT-1, 4 and 7, GATE-2, 3 and CORE-8 (Gate), TS-5 (CORE-8), and DS-11 (DS and DS-Mini). CORE-8 and the smoothing fixes (DS-11, LIMIT-7) only change the sound at a switch or while a control moves, so step 1 will most likely settle them; GATE-2, GATE-3, COMP-5, MULTICOMP-9 and LIMIT-4 are the ones most likely to need ears.
