@@ -358,6 +358,8 @@ Every *changes* item is proven with numbers (THD, steps, flatness), but a number
 
 **Cost.** `tools/bench/` only (`Revisions.cpp`, `TestFile.cpp`, the smoke run) and `docs/bench.md`; no plugin changes and no new dependency. Its push changes no plugin, so CI runs in full once.
 
+*As built* (1 December 2026, run 46702352700, green): as above, with the defaults the user approved (a jump every 2 s, a glide 4 s each way, from 1 s). `Rig::renderStereo` takes a per-block callback; `renderEngine` resolves the moves on each instance, sets each to `from` before the settle, and reports the latency after the last block. Also fixed: P6-BENCH-1's `parseTestFile` didn't know the `revisions` test, so every A/B file was refused (the smoke run calls `renderEngine` directly and never parsed one); `revisions` now needs `clips`, and its moves are checked. Smoke, on Windows and the Mac runner: Exciter still nulls exactly, with Harmonics jumping differs by 0.0052; EQ with Gain gliding nulls exactly. The files in `docs/research/phase6/ab/` now cover all fifteen revision-1 changes.
+
 ### The decision rule
 
 For each *changes* item, before it becomes the default for new instances:
