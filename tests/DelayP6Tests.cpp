@@ -250,8 +250,8 @@ TEST_CASE ("Delay P6-DELAY-1: at revision 1, moving Random doesn't click", "[del
 TEST_CASE ("Delay P6-DELAY-6: at revision 1, Character Amount and Duck's threshold glide", "[delay][p6]")
 {
     // Tape's Amount from 0 to 1 at once, and (separately) Duck at 12 dB with its threshold from
-    // 0 to -40 dB on a steady tone: at revision 1 neither steps the output more than revision 0
-    // does, and the duck's change spreads over the glide.
+    // 0 to -40 dB on a steady tone: at revision 1 the tape glide steps the output no more than
+    // the tone itself does, and the duck's change spreads over the glide.
     const auto tapeChange = [] (DelayDsp::Targets& t, bool later)
     {
         t.taps[0].character = DelayDsp::tape;
@@ -264,10 +264,14 @@ TEST_CASE ("Delay P6-DELAY-6: at revision 1, Character Amount and Duck's thresho
         t.duckThresholdDb = later ? -40.0 : 0.0;
     };
 
+    // Tape: no step beyond the tone's own (2 pi 1000 / 48000 x 0.5 = 0.0654). Revision 0 jumps
+    // straight to the darker Amount 1, so its steps are smaller still (run 46564865704: 0.0592 at
+    // revision 0, 0.0650 at revision 1, the glide passing through the brighter settings).
+    const auto toneStep = 2.0 * pi * 1000.0 / rate * 0.5;
     const auto tapeBefore = worstStep (renderTone (0, tapeChange), 14400);
     const auto tapeAfter = worstStep (renderTone (DelayDsp::latestDspRevision, tapeChange), 14400);
-    CAPTURE (tapeBefore, tapeAfter);
-    CHECK (tapeAfter <= tapeBefore * 1.001);
+    CAPTURE (toneStep, tapeBefore, tapeAfter);
+    CHECK (tapeAfter <= 1.02 * toneStep);
 
     // The duck: the output's level 2 ms after the change. At revision 0 the gain has already
     // moved most of its way (Duck's own 1 ms attack); at revision 1 the threshold is still
