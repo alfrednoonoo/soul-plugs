@@ -652,6 +652,161 @@ void DelayDsp::updateCoefficients (Tap& tap) noexcept
         tap.crushScale = std::exp2 (tap.bits.next() - 1.0);
 }
 
+bool DelayDsp::isPlain (const Tap& tap) const noexcept
+{
+    // Every value processTap reads with next() must be settled, so skipping next() changes nothing.
+    for (const auto* smoother : { &tap.feedback, &tap.width, &tap.volume, &tap.panLeft, &tap.panRight, &tap.inGate, &tap.outGate,
+                                  &tap.lowpassMix, &tap.highpassMix, &tap.crushMix, &tap.loopMix, &tap.saturateMix, &tap.pingMix,
+                                  &tap.startLeft, &tap.lowpassOctaves, &tap.highpassOctaves, &tap.bits, &tap.modDepth, &tap.tapeMix,
+                                  &tap.bbdMix, &tap.diffusion, &tap.shapeMix, &tap.stereoOffset, &tap.pitch, &tap.pitchMix, &tap.reverseMix })
+        if (! smoother->isSettled())
+            return false;
+
+    if (dspRevision >= 1 && ! (tap.logModRate.isSettled() && tap.modRandomGlide.isSettled() && tap.characterGlide.isSettled()))
+        return false;
+
+    // No modulation, character, diffusion, pitch or reverse, and nothing of them left to clear.
+    if (tap.modDepth.getCurrent() > 0.0 || tap.tapeMix.getCurrent() > 0.0 || tap.bbdMix.getCurrent() > 0.0
+        || tap.diffusion.getCurrent() > 0.0 || tap.reverseMix.getCurrent() > 0.0
+        || tap.characterActive || tap.diffusionActive || tap.shifterRunning)
+        return false;
+
+    // processTap sets the pitched path's crossfade towards 0 each sample while pitch isn't wanted.
+    if (tap.pitchWanted || tap.pitchMix.getCurrent() != 0.0 || tap.pitch.getCurrent() != tap.ratioFor)
+        return false;
+
+    // One head, staying where it is: no crossfade to start or run, no glide moving.
+    if (tap.smoothTime)
+        return tap.fadeLeft == 0 && tap.headA == tap.targetDelay;
+
+    return tap.glidePosition == (double) tap.targetDelay;
+}
+
+bool DelayDsp::processPlainTap (Tap& tap, const float* inLeft, const float* inRight, double* wetLeft, double* wetRight, int numSamples) noexcept
+{
+    auto writeAt = writeIndex;
+    auto wroteSound = false;
+
+    // The settled values processTap's next() calls would return, and what it works out from them.
+    const auto feedback = tap.feedback.getCurrent();
+    const auto inGate = tap.inGate.getCurrent();
+    const auto outGate = tap.outGate.getCurrent();
+    const auto lowpassMix = tap.lowpassMix.getCurrent();
+    const auto highpassMix = tap.highpassMix.getCurrent();
+    const auto crushMix = tap.crushMix.getCurrent();
+    const auto loopMix = tap.loopMix.getCurrent();
+    const auto saturation = tap.saturateMix.getCurrent();
+    const auto pingMix = tap.pingMix.getCurrent();
+    const auto startLeft = tap.startLeft.getCurrent();
+    const auto width = tap.width.getCurrent();
+    const auto volume = tap.volume.getCurrent() * outGate;
+    const auto panLeft = tap.panLeft.getCurrent();
+    const auto panRight = tap.panRight.getCurrent();
+
+    const auto shaped = feedback > 0.0 || saturation > 0.0;
+    const auto gainLeft = panLeft + (1.0 - panLeft) * pingMix;
+    const auto gainRight = panRight + (1.0 - panRight) * pingMix;
+    const auto head = tap.smoothTime ? tap.headA : tap.targetDelay;
+
+    // processTap resets a filter each sample while its mix is 0, and nothing else touches it.
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        if (! (lowpassMix > 0.0))
+            tap.lowpass[ch].reset();
+
+        if (! (highpassMix > 0.0))
+            tap.highpass[ch].reset();
+    }
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        double output[2], loop[2];
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const auto read = (double) readHead (tap, ch, writeAt, head);
+            auto value = read;
+
+            if (lowpassMix > 0.0)
+                value += (tap.lowpass[ch].tick (tap.lowpassCoefficients, value).low - value) * lowpassMix;
+
+            if (highpassMix > 0.0)
+                value += (tap.highpass[ch].tick (tap.highpassCoefficients, value).high - value) * highpassMix;
+
+            if (crushMix > 0.0)
+                value += (std::round (value * tap.crushScale) / tap.crushScale - value) * crushMix;
+
+            const auto looped = read + (value - read) * loopMix;
+
+            output[ch] = shaped ? shape (value, saturation, useFastTanh) : value;
+
+            if (! shaped)
+                loop[ch] = looped;
+            else if (looped == value && std::signbit (looped) == std::signbit (value))
+                loop[ch] = output[ch];
+            else
+                loop[ch] = shape (looped, saturation, useFastTanh);
+
+            const auto blocked = loop[ch] - tap.dcInput[ch] + dcCoefficient * tap.dcOutput[ch];
+            tap.dcInput[ch] = loop[ch];
+            tap.dcOutput[ch] = blocked;
+            loop[ch] = blocked * feedback;
+        }
+
+        // The reverse head's place keeps moving while it's off, so it starts where it would have.
+        if (tap.reverseK == 0)
+        {
+            tap.reverseWindow = reverseWindowFor (tap);
+            tap.reverseDelay = 0.0;
+        }
+
+        tap.reverseDelay = std::min (tap.reverseDelay + 1.0 + tap.ratio, (double) (maxDelaySamples - 4));
+        tap.sinceJump = std::min (tap.sinceJump + 1, 1 << 30);
+
+        if (++tap.reverseK >= tap.reverseWindow)
+            tap.reverseK = 0;
+
+        const auto left = (double) inLeft[i] * inGate;
+        const auto right = (double) inRight[i] * inGate;
+
+        auto writeLeft = left + loop[0];
+        auto writeRight = right + loop[1];
+
+        if (pingMix > 0.0)
+        {
+            const auto mono = 0.5 * (left + right);
+            writeLeft += (mono * startLeft + loop[1] - writeLeft) * pingMix;
+            writeRight += (mono * (1.0 - startLeft) + loop[0] - writeRight) * pingMix;
+        }
+
+        if (feedback > 0.0)
+        {
+            writeLeft = safetyCurve (writeLeft, useFastTanh);
+            writeRight = safetyCurve (writeRight, useFastTanh);
+        }
+
+        if (! std::isfinite (writeLeft) || std::abs (writeLeft) < silence)
+            writeLeft = 0.0;
+
+        if (! std::isfinite (writeRight) || std::abs (writeRight) < silence)
+            writeRight = 0.0;
+
+        wroteSound = wroteSound || writeLeft != 0.0 || writeRight != 0.0;
+
+        tap.ring[0][(size_t) writeAt] = (float) writeLeft;
+        tap.ring[1][(size_t) writeAt] = (float) writeRight;
+        writeAt = (writeAt + 1) & ringMask;
+
+        const auto mid = 0.5 * (output[0] + output[1]);
+        const auto side = 0.5 * (output[0] - output[1]) * width;
+
+        wetLeft[i] += (mid + side) * volume * gainLeft;
+        wetRight[i] += (mid - side) * volume * gainRight;
+    }
+
+    return wroteSound;
+}
+
 void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, double* wetLeft, double* wetRight, int numSamples, const double* frozen) noexcept
 {
     auto writeAt = writeIndex;
@@ -659,7 +814,13 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
 
     const auto revised = dspRevision >= 1;
 
-    for (int i = 0; i < numSamples; ++i)
+    // P6-DELAY-3: a plain tap takes the shorter loop for this chunk, and skips the full one below.
+    const auto plain = frozen == nullptr && isPlain (tap);
+
+    if (plain)
+        wroteSound = processPlainTap (tap, inLeft, inRight, wetLeft, wetRight, numSamples);
+
+    for (int i = 0; ! plain && i < numSamples; ++i)
     {
         updateCoefficients (tap);
 

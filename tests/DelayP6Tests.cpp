@@ -1,5 +1,6 @@
 // Phase 6 for Soul Delay (docs/research/phase6/delay.md, section 6): P6-DELAY-2 (the loop's
-// shaping shared with the output's when they're the same value), bit-exact for every project, and
+// shaping shared with the output's when they're the same value) and P6-DELAY-3 (a shorter loop for
+// plain taps), bit-exact for every project, and
 // revision 1's P6-DELAY-1 (Mod rate and Random glide) and P6-DELAY-6 (Character Amount and Duck's
 // threshold glide). LegacyDelayV174Dsp is DelayDsp as released in v1.7.4.
 
@@ -299,6 +300,128 @@ TEST_CASE ("Delay P6-DELAY-6: at revision 1, Character Amount and Duck's thresho
     CHECK (std::abs (late1 - late0) < 1.0e-3 * steady);
 }
 
+// P6-DELAY-3: each factory preset's settings, as the engine gets them (feedback, pan and gains as
+// fractions), with two more taps that use none of Motion, Character, Diffusion, Pitch or Reverse,
+// which the fast path takes.
+DelayDsp::Targets presetTargets (int preset)
+{
+    constexpr double minus6dB = 0.5011872336272722;
+    DelayDsp::Targets t;
+    auto& a = t.taps[0];
+    auto& b = t.taps[1];
+    a.used = true;
+    t.wetGain = minus6dB;
+
+    const auto note = [] (int n, int feel) { return delay::NoteLength { n, feel, 1 }; };
+
+    switch (preset)
+    {
+        case 1: a.noteMode = false; a.lengthMs = 110.0; a.feedback = 0.1; a.lowpassHz = 5000.0; break;            // Slapback
+        case 2: a.noteLength = note (3, delay::dotted); a.feedback = 0.35; a.lowpassHz = 6000.0; break;            // 1/8 dotted
+        case 3: a.noteLength = note (2, delay::straight); a.feedback = 0.45; a.pingPong = true; a.lowpassHz = 7000.0; break;
+        case 4: a.noteLength = note (3, delay::triplet); a.feedback = 0.4; a.lowpassHz = 8000.0; break;           // Triplet echo
+        case 5: a.noteLength = note (2, delay::straight); a.feedback = 0.5; a.bits = 10.0; a.lowpassHz = 3000.0;   // Lo-fi tape
+                a.highpassHz = 150.0; a.saturate = true; t.smoothTime = false; break;
+        case 6: a.noteMode = false; a.lengthMs = 8.0; a.pan = -1.0;                                                // Haas widener
+                b.used = true; b.noteMode = false; b.lengthMs = 13.0; b.pan = 1.0; break;
+        case 7: a.noteLength = note (2, delay::dotted); a.feedback = 0.45; a.character = DelayDsp::tape;           // Tape Echo
+                a.characterAmount = 0.6; a.modDepthCents = 12.0; a.modRateHz = 0.6; break;
+        case 8: a.noteLength = note (3, delay::straight); a.feedback = 0.35; a.character = DelayDsp::bbd;         // BBD Chorus Echo
+                a.characterAmount = 0.5; a.modDepthCents = 20.0; a.modRateHz = 1.1; break;
+        case 9: a.noteLength = note (2, delay::straight); a.feedback = 0.6; a.diffusion = 0.7; a.lowpassHz = 7000.0; a.pan = -0.6;
+                b.used = true; b.noteLength = note (2, delay::dotted); b.feedback = 0.6; b.diffusion = 0.7; b.pan = 0.6;
+                t.wetGain = 0.3981071705534972; break;                                                             // Diffused Wash (-8 dB)
+        case 10: a.noteLength = note (2, delay::straight); a.feedback = 0.3; a.lowpassHz = 6000.0;                 // Ducked Vocal Echo
+                 t.duckAmountDb = 12.0; t.duckThresholdDb = -30.0; break;
+        default: t.wetGain = 1.0; break;                                                                           // Default
+    }
+
+    // One saturated tap with Filters outside the loop, and one crushed, high-passed, narrowed
+    // ping-pong tap, both in ms mode.
+    auto& c = t.taps[2];
+    auto& d = t.taps[3];
+    c.used = true; c.noteMode = false; c.lengthMs = 47.0; c.feedback = 0.7; c.saturate = true; c.filtersInLoop = false;
+    d.used = true; d.noteMode = false; d.lengthMs = 310.0; d.feedback = 0.5; d.bits = 8.0; d.highpassHz = 300.0;
+    d.pingPong = true; d.width = 0.4;
+    return t;
+}
+
+// Changes that move taps between the fast path and the full one: a filter moving, a new time
+// (a crossfade, or in tape mode a glide), Motion, Reverse, Freeze, Pitch and Diffusion switched on
+// and back off, a tap muted. Mod rate, Random, Amount and Duck's threshold stay where they are, so
+// revision 1 renders as v1.7.4 too.
+void switchFeatures (DelayDsp::Targets& t, int step)
+{
+    auto& c = t.taps[2];
+    auto& d = t.taps[3];
+
+    switch (step % 8)
+    {
+        case 1: c.lowpassHz = 4000.0; d.lengthMs = 180.0; break;
+        case 2: c.modDepthCents = 15.0; d.reverse = true; break;
+        case 3: c.modDepthCents = 0.0; d.reverse = false; t.freeze = true; break;
+        case 4: t.freeze = false; c.pitchSemitones = 5.0; d.on = false; break;
+        case 5: c.pitchSemitones = 0.0; d.on = true; d.diffusion = 0.4; t.smoothTime = ! t.smoothTime; break;
+        case 6: d.diffusion = 0.0; c.lengthMs = 61.0; c.feedback = 0.9; break;
+        case 7: c.saturate = false; d.pingPong = false; d.bits = 24.0; break;
+        default: c.lowpassHz = DelayDsp::lowpassOffHz; break;
+    }
+}
+
+TEST_CASE ("Delay P6-DELAY-3: every preset with plain taps renders as v1.7.4 in random blocks, to the bit", "[delay][p6]")
+{
+    const auto preset = GENERATE (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    const auto revision = GENERATE (0, DelayDsp::latestDspRevision);
+    INFO ("preset " << preset << ", revision " << revision);
+
+    auto now = presetTargets (preset);
+    now.dspRevision = revision;
+
+    LegacyDelayV174Dsp legacy;
+    DelayDsp current;
+    legacy.prepare (rate);
+    current.prepare (rate);
+    legacy.snapToTargets (toLegacy (now));
+    current.snapToTargets (now);
+
+    // Noise, with half a second of silence in every 1.5 s, so the loops decay as well as fill.
+    std::mt19937 random (41u + (unsigned) preset);
+    std::uniform_real_distribution<float> noise (-0.7f, 0.7f);
+    Stereo a (6 * 48000);
+
+    for (int i = 0; i < a.size(); ++i)
+        if ((i / 24000) % 3 != 2)
+            a.left[(size_t) i] = noise (random), a.right[(size_t) i] = noise (random);
+
+    auto b = a;
+    std::uniform_int_distribution<int> blockSize (1, 700);
+
+    for (int start = 0, step = 0, nextSwitch = 9000; start < a.size();)
+    {
+        if (start >= nextSwitch)
+        {
+            switchFeatures (now, ++step);
+            nextSwitch += 15000;
+        }
+
+        const auto count = std::min (blockSize (random), a.size() - start);
+        float* first[] { a.left.data() + start, a.right.data() + start };
+        float* second[] { b.left.data() + start, b.right.data() + start };
+        legacy.setTargets (toLegacy (now));
+        current.setTargets (now);
+        legacy.process (first, 2, count);
+        current.process (second, 2, count);
+        start += count;
+    }
+
+    long long differing = 0;
+
+    for (int i = 0; i < a.size(); ++i)
+        differing += (a.left[(size_t) i] != b.left[(size_t) i] ? 1 : 0) + (a.right[(size_t) i] != b.right[(size_t) i] ? 1 : 0);
+
+    CHECK (differing == 0);
+}
+
 TEST_CASE ("delay p6 cpu measurement", "[.measure]")
 {
     // Four saturated taps, Filters inside the loop (the default): P6-DELAY-2's case.
@@ -356,5 +479,26 @@ TEST_CASE ("delay p6 cpu measurement", "[.measure]")
 
     std::printf ("delay p6 cpu (median of 5, 48 kHz, 128 samples, stereo), 4 saturated taps: v1.7.4 %.3f %%; today %.3f %% (%+.0f %%)\n",
                  old, now, 100.0 * (now / old - 1.0));
+
+    // P6-DELAY-3: plain taps (Feedback 40 %, everything else at its default) take the fast path.
+    for (const auto count : { 1, 4, 16 })
+    {
+        DelayDsp::Targets plain;
+
+        for (int tap = 0; tap < count; ++tap)
+        {
+            plain.taps[(size_t) tap].used = true;
+            plain.taps[(size_t) tap].feedback = 0.4;
+            plain.taps[(size_t) tap].noteMode = false;
+            plain.taps[(size_t) tap].lengthMs = 100.0 + 37.0 * tap;
+        }
+
+        const auto plainOld = measure.template operator()<LegacyDelayV174Dsp> (toLegacy (plain));
+        const auto plainNow = measure.template operator()<DelayDsp> (plain);
+
+        std::printf ("delay p6 cpu (median of 5, 48 kHz, 128 samples, stereo), %d plain taps: v1.7.4 %.3f %%; today %.3f %% (%+.0f %%)\n",
+                     count, plainOld, plainNow, 100.0 * (plainNow / plainOld - 1.0));
+    }
+
     SUCCEED();
 }

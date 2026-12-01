@@ -185,6 +185,12 @@ private:
 
     void updateCoefficients (Tap&) noexcept;
     void processTap (Tap&, const float* inLeft, const float* inRight, double* wetLeft, double* wetRight, int numSamples, const double* frozen = nullptr) noexcept;
+
+    // Phase 6 (P6-DELAY-3): a tap with every glide settled and nothing but filters, resolution,
+    // saturation, ping-pong and the loop in use runs a shorter loop with the same arithmetic in
+    // the same order, so its output is bit-identical. Returns whether it wrote any sound.
+    bool isPlain (const Tap&) const noexcept;
+    bool processPlainTap (Tap&, const float* inLeft, const float* inRight, double* wetLeft, double* wetRight, int numSamples) noexcept;
     float readHead (const Tap&, int channel, int writeAt, int head) const noexcept;
     float readGlide (const Tap&, int channel, int writeAt) const noexcept;
     float readAt (const Tap&, int channel, int writeAt, double position) const noexcept;
