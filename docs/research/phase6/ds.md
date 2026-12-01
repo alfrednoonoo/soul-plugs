@@ -100,19 +100,35 @@ Who is most used: 2026 de-esser roundups put FabFilter Pro-DS first, with Waves 
 
 **P6-DS-1. Linear phase: convolve only the bands the cut uses.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. Add a band mask to `LinearCrossover::process` (MultiComp passes all bands); DS passes band 1, or 1 and 3 with Dual. Expected: Linear phase from 4.82x Comp to about 2.3x. Test: the linear-phase legacy render (test 1's v1.6.0 comparison, with Linear phase, Shelf and Dual) identical; CPU row "linear phase".
 
+*As built* (1 December 2026, every revision): `LinearCrossover::setWantedBands`, a mask of the bands convolved and written; DS asks for band 1, or 1 and 3 with two bands. MultiComp keeps every band. Each band depends only on its own kernel, so the used ones are the same to the bit. CPU (`ds p6 cpu`, run 46538575964, Windows, median of five, 48 kHz, 128 samples, the test voice, the frozen v1.7.4 engine against a new instance in the same run, all of DS-1 to 6 together): defaults 0.743 % to 0.546 % (−26 %), a mono bus 0.737 % to 0.442 % (−40 %), Linear phase 2.222 % to 1.219 % (−45 %), Linear phase with two bands 3.441 % to 1.873 % (−46 %).
+
 **P6-DS-2. Gains: skip `pow` at 0 dB, one `pow` when linked.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** §3 b. Expected: 2 `pow` per sample most of the time. Test: every DS and DS-Mini legacy render identical; CPU at defaults.
+
+*As built* (1 December 2026, every revision): no `pow` when a follower's reduction is exactly 0 (the gain is exactly 1, as `pow` gives); the right channel takes the left's gain when its reduction is the same (linked, or one detector). The Low band the same. Test: `tests/DsP6Tests.cpp` compares audio, meters and every history column with a frozen v1.7.4 copy (`tests/LegacyDeEsserV174.*`): thirteen settings sets (Band, Shelf, Hiss, Wide, Linear phase, Dual, the detectors, Reduce Mid and Side, Listen, Lookahead), stereo and mono, two, one or no sidechain channels, still and moved half-way, and a mono bus that turns stereo half-way.
 
 **P6-DS-3. Bell coefficients only when they change; filter design only while moving.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** §3 e, f. Test: legacy renders; a Frequency sweep render identical to today's.
 
+*As built* (1 December 2026, every revision): each channel's bell keeps its last gain, frequency and Q and builds its coefficients again only when one differs (the same expression); the detector and split design is made again only when Freq, Width or the shape has moved, and the Low band's likewise. Test: as P6-DS-2, settings moved half-way included.
+
 **P6-DS-4. Sanitise non-finite input.** Kind: correctness. Priority: high. Effort: S. **Bit-exact** for finite input (the only case today's projects render meaningfully). Replace NaN and ±inf by 0 on the main and sidechain reads (`:403-406`), as Comp does. Test: a block with a NaN then normal audio: output finite and recovering within the latency; DS-Mini the same.
+
+*As built* (1 December 2026, every revision): main, sidechain and the dry path read a NaN or an infinity as 0, and so does DS-Mini's Auto Amount. Test: NaN and ±infinity on main and sidechain render exactly as zeros there, at both revisions, in four settings sets; DS-Mini through the processor with Auto Amount on.
 
 **P6-DS-5. Meters and history without per-sample conversions.** Kind: performance. Priority: medium. Effort: S. Audio bit-exact; the display's reduction values change by rounding. §3 c, d, j. Test: audio renders identical; history values within 1e-6 dB of today's.
 
+*As built* (1 December 2026, every revision): the meters report the chunk's loudest level, converted once; the history's reduction is the column's smallest gain, converted once; the column length once a chunk. The conversions never fall as their value rises, so the displayed values are the same to the bit (not just within rounding, as the item allowed). Test: as P6-DS-2, the meter readings compared too.
+
 **P6-DS-6. No `%` per sample; mono computed once.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** §3 h, i. Test: legacy and mono-bus renders.
+
+*As built* (1 December 2026, every revision): no `%` on any line. On a mono bus with Detector L+R, or with a mono or missing sidechain, one detector runs while both have heard the same since the last reset, and the right takes the left's state when they part. On a mono bus (Reduce Both) the right audio channel isn't heard: while its gains have been the left's since the engine was prepared, it doesn't run (split, bell, lines, the crossover's right channel), and it catches up from the left when they part. The audio channels' sync restarts only in `prepare`, since `reset` keeps the linear crossover's state. Test: as P6-DS-2, mono and the mono-to-stereo render included.
 
 **P6-DS-11. Smooth Threshold and Range (and so DS-Mini's Amount).** Kind: correctness. Priority: medium. Effort: S. **Changes output** only while they move (automation, Learn, DS-Mini's Amount and Auto Amount); a settled value is bit-exact, because a one-pole `Smoother` lands exactly on its target. Old projects keep the unsmoothed path through the DSP revision (P6-CORE-1) if the legacy automation test needs it. 20 ms, as the suite's other parameters. Test: Threshold automated −40 to −10 dB in 128-sample steps over a sibilant burst: no step in the gain larger than the smoothed curve's (max sample-to-sample change of the band's gain under 0.05 dB); the automation bit-identity test still passes.
 
+*As built* (1 December 2026, DS's and DS-Mini's **revision 1**, `DeEsser::latestDspRevision`): Threshold and Range, and the Low band's, glide over 20 ms (`fancy::dsp::Smoother`), so automation, Learn, DS-Mini's Amount and Auto Amount don't step the cut; settled, each is its target to the bit. Revision 0 takes each value at once. Model (`docs/research/phase6/ds-model.py`): Wide, a steady 6 kHz sine at −12 dBFS on the sidechain, Threshold automated −10 to −40 dB in 1024-sample blocks: the gain's largest step per sample 0.0229 dB at revision 0, 0.0008 dB at revision 1, both settling at −24.42 dB. Test: that case through `DeEsser`, step over 0.015 dB at revision 0, under 0.003 dB at revision 1, the settled gains within 1e-4 dB; every settings set at revision 1 with still settings renders as v1.7.4.
+
 **P6-DS-7. Lookahead to 10 or 15 ms.** Kind: feature. Priority: low. Effort: S. **Needs a parameter change** (appended Lookahead choices; approval). Pro-DS goes to 15 ms [1]. Default keeps old output. Test: the "first 1 ms" test at the new choices.
+
+*Deferred to step 6* (parameter).
 
 **P6-DS-8. A sibilance classifier for the Relative detector (Pro-DS "Single vocal").** Kind: feature / quality. Priority: low. Effort: L. **Needs approval** (a detection choice). Inferred from Pro-DS's description [4]: weight the band level by how sibilant the frame's spectrum is (spectral centroid or high-to-low band ratio over 2-5 ms). No ML dependency. Model in Python on the test vocals first. Test: on the dense-vowel test material, vowels reduced at most 0.1 dB while bursts keep ≥ 6 dB.
 

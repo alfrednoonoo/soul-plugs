@@ -199,3 +199,15 @@ Item 34, approved with DS's items 32 and 33 (`docs/ds.md`, "Phase 4 Wave 2: Mid/
 - **Amount:** Threshold = -56 + 4 x Amount dBFS (absolute) and Range = -1.8 x Amount. Amount 0 does nothing; Amount 5 is -36 dB and at most -9 dB. On the pre-push hiss signal (`docs/research/ds-hiss-build-check.py`) Amount 5 takes 5.9 dB of hiss out of the gaps and leaves the loud parts' highs alone; -60 + 4 x Amount, tried first, took only 3.9 dB.
 - **Auto Amount** holds the knob's value in Hiss: there's no sibilance to measure.
 - **Save as Fancy DS preset** writes Detection = Hiss and Relative threshold off; Fancy DS then sounds the same (test 5, `tests/DsMiniW2bTests.cpp`). The six earlier profiles render as on the v1.7.0 engine (test 1).
+
+## Phase 6: DSP review, step 3
+
+Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/ds-mini.md`.
+
+- **Same sound everywhere (every project):** P6-DS-1 (Linear phase convolves only the bands it cuts), P6-DS-2 (no `pow` at no reduction; one when linked), P6-DS-3 (bell coefficients and filter design only when they change), P6-DS-4 (NaN and infinity read as silence), P6-DS-5 (meters and history converted once), P6-DS-6 (no `%`; mono buses and mono sidechains worked out once).
+- **DSP revision 1, new instances only** (`fancy::dsp::DeEsser::latestDspRevision`, the same for DS and DS-Mini). For the v1.7.5 manual, the fix only new instances get:
+  - P6-DS-11: Threshold and Range (DS-Mini's Amount and Auto Amount) glide over 20 ms when they move, so automation and Auto Amount don't step the cut.
+- **Not in step 3:** P6-DSMINI-2 (changes the sound with Auto on, step 5). DS-Mini gets every engine item; P6-DS-1 doesn't apply, as it has no Linear phase.
+- **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
+- **Tests:** `tests/DsP6Tests.cpp` and `tests/DsMiniP6Tests.cpp` against `tests/LegacyDeEsserV174.*`, a frozen v1.7.4 copy; model `docs/research/phase6/ds-model.py`.
+- **CPU** (`ds p6 cpu`, run 46538575964, Windows, v1.7.4 against a new instance in the same run): DS at its defaults −26 %, a mono bus −40 % (DS-Mini runs the same engine).
