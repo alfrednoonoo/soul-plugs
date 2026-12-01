@@ -24,6 +24,12 @@ double followerCoefficient (double milliseconds, double sampleRate) noexcept
 // runs from 0 at a 2 dB jump of the fast follower over the slow one to 1 at 12 dB.
 constexpr double punchDeadZoneDb = 2.0;
 constexpr double punchFullDb = 12.0;
+
+// P6-EXCITER-4: follower ratios safely inside the clamped ends need no log10: below the first
+// the measure is 0, above the second 1, as the log10 gives there. The margins are far wider
+// than log10's rounding.
+const double punchQuietRatio = std::pow (10.0, punchDeadZoneDb / 20.0) * (1.0 - 1.0e-9);
+const double punchFullRatio = std::pow (10.0, punchFullDb / 20.0) * (1.0 + 1.0e-9);
 } // namespace
 
 ExciterDsp::ExciterDsp() = default;
@@ -108,8 +114,26 @@ void ExciterDsp::resetCore()
     }
 
     delayWritePosition = 0;
+    topBandResting = false;
 
     resetBand2();
+    resetPunch();
+}
+
+// P6-EXCITER-1 (revision 1): the top band starts from silence after resting.
+void ExciterDsp::resetTopBand()
+{
+    for (auto& state : channelStates)
+    {
+        state.preFilter.reset();
+        state.postFilter.reset();
+        state.lowPass.reset();
+        state.shaper = {};
+    }
+
+    if (oversampling.getFactor() != off)
+        oversampling.get (0).reset();
+
     resetPunch();
 }
 
@@ -158,6 +182,7 @@ void ExciterDsp::setTargets (const Targets& targets)
     harmonics2.setTarget (targets.harmonics2);
     punch.setTarget (targets.punch);
     width.setTarget (targets.width);
+    dspRevision = targets.dspRevision;
 
     highCutWanted = targets.highCutOn;
     logHighCut.setTarget (std::log (std::min (targets.highCutHz, 0.45 * sampleRate)));
@@ -215,8 +240,18 @@ double ExciterDsp::nextWeight (double level) noexcept
     detectorFast += (detectorLevel - detectorFast) * (detectorLevel > detectorFast ? fastAttack : detectorRelease);
     detectorSlow += (detectorLevel - detectorSlow) * (detectorLevel > detectorSlow ? slowAttack : detectorRelease);
 
-    const auto jumpDb = 20.0 * std::log10 ((detectorFast + 1.0e-9) / (detectorSlow + 1.0e-9));
-    const auto transient = std::clamp ((jumpDb - punchDeadZoneDb) / (punchFullDb - punchDeadZoneDb), 0.0, 1.0);
+    const auto ratio = (detectorFast + 1.0e-9) / (detectorSlow + 1.0e-9);
+    auto transient = 0.0;
+
+    if (ratio > punchFullRatio)
+    {
+        transient = 1.0;
+    }
+    else if (ratio >= punchQuietRatio)
+    {
+        const auto jumpDb = 20.0 * std::log10 (ratio);
+        transient = std::clamp ((jumpDb - punchDeadZoneDb) / (punchFullDb - punchDeadZoneDb), 0.0, 1.0);
+    }
 
     return std::clamp (1.0 + amount * (2.0 * transient - 0.5), 0.5, 2.0);
 }
@@ -242,6 +277,7 @@ void ExciterDsp::fillBias (int baseSamples)
     for (int i = 0; i < baseSamples; ++i)
     {
         chunkBias[(size_t) i] = biasFor (character.getCurrent());
+        chunkShapedBias[(size_t) i] = shape (chunkBias[(size_t) i]);
         character.next();
     }
 }
@@ -258,7 +294,8 @@ void ExciterDsp::shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples
 
         for (int i = 0; i < numSamples; ++i)
         {
-            const auto bias = chunkBias[(size_t) std::min (baseSamples - 1, i / factor)];
+            const auto base = (size_t) std::min (baseSamples - 1, i / factor);
+            const auto bias = chunkBias[base];
             const auto in = (double) samples[i] + bias;
             const auto antiderivative = shapeAntiderivative (in);
             const auto difference = in - state.previousInput;
@@ -270,7 +307,7 @@ void ExciterDsp::shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples
             state.previousInput = in;
             state.previousAntiderivative = antiderivative;
 
-            samples[i] = (float) (shaped - shape (bias));
+            samples[i] = (float) (shaped - chunkShapedBias[base]);
         }
     }
 }
@@ -311,6 +348,23 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
 
     const auto widthRunning = numChannels > 1 && ! (width.isSettled() && width.getCurrent() == 1.0);
 
+    // P6-EXCITER-2: on a mono bus the right channel would only process zeros that are never
+    // heard, so it isn't run.
+    const auto active = numChannels > 1 ? 2 : 1;
+
+    // P6-EXCITER-1 (revision 1): with Harmonics settled at 0 and Band 2 off, the top band adds
+    // exactly nothing, so it rests; it starts again from rest under Harmonics' fade-in.
+    const auto rests = dspRevision >= 1 && ! band2Running && harmonics.isSettled() && harmonics.getCurrent() == 0.0;
+
+    if (topBandResting && ! rests)
+        resetTopBand();
+
+    topBandResting = rests;
+
+    // P6-EXCITER-4: settled filters are used as they are, not copied for every sample.
+    const auto topMoving = ! logFrequency.isSettled();
+    const auto band2Moving = topMoving || ! logFrequency2.isSettled();
+
     for (int i = 0; i < numSamples; ++i)
     {
         auto moved = false;
@@ -321,7 +375,8 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             moved = true;
         }
 
-        chunkFilters[(size_t) i] = filter;
+        if (topMoving)
+            chunkFilters[(size_t) i] = filter;
 
         if (band2Running)
         {
@@ -334,20 +389,30 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             if (moved)
                 updateFilter2();
 
-            chunkFilters2[(size_t) i] = filter2;
+            if (band2Moving)
+                chunkFilters2[(size_t) i] = filter2;
         }
 
         const auto gain = boost.next();
-        const auto writePosition = (delayWritePosition + i) % delayLength;
+
+        // P6-EXCITER-4: no %; i is under maxChunk, which is under delayLength.
+        auto writePosition = delayWritePosition + i;
+
+        if (writePosition >= delayLength)
+            writePosition -= delayLength;
+
         auto level = 0.0;
 
-        for (int ch = 0; ch < 2; ++ch)
+        for (int ch = 0; ch < active; ++ch)
         {
             const auto raw = ch < numChannels ? channels[ch][offset + i] : 0.0f;
             const auto in = std::isfinite (raw) ? raw : 0.0f;
 
             auto& state = channelStates[(size_t) ch];
             state.dryDelay[(size_t) writePosition] = in;
+
+            if (rests)
+                continue;
 
             const auto high = state.preFilter.tick (filter, (double) in).high;
             wetBuffer.setSample (ch, i, (float) (high * gain));
@@ -359,15 +424,29 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             level = std::max (level, std::abs (high));
         }
 
+        if (rests)
+        {
+            // Punch's amount keeps moving; its followers start again with the top band.
+            if (punchRunning)
+                punch.next();
+
+            chunkWeight[(size_t) i] = 1.0;
+            continue;
+        }
+
         chunkWeight[(size_t) i] = punchRunning ? nextWeight (level) : 1.0;
     }
 
     fillBias (numSamples);
 
-    auto block = juce::dsp::AudioBlock<float> (wetBuffer).getSubBlock (0, (size_t) numSamples);
-    auto block2 = juce::dsp::AudioBlock<float> (wetBuffer2).getSubBlock (0, (size_t) numSamples);
+    auto block = juce::dsp::AudioBlock<float> (wetBuffer).getSubsetChannelBlock (0, (size_t) active).getSubBlock (0, (size_t) numSamples);
+    auto block2 = juce::dsp::AudioBlock<float> (wetBuffer2).getSubsetChannelBlock (0, (size_t) active).getSubBlock (0, (size_t) numSamples);
 
-    if (oversampling.getFactor() == off)
+    if (rests)
+    {
+        // Nothing to shape: the top band adds nothing and Band 2 is off.
+    }
+    else if (oversampling.getFactor() == off)
     {
         shapeBlock (block, numSamples, &ChannelState::shaper);
 
@@ -379,7 +458,7 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         auto& oversampler = oversampling.get (0);
         const juce::dsp::AudioBlock<const float> constBlock (block);
 
-        shapeBlock (oversampler.processSamplesUp (constBlock), numSamples, &ChannelState::shaper);
+        shapeBlock (oversampler.processSamplesUp (constBlock).getSubsetChannelBlock (0, (size_t) active), numSamples, &ChannelState::shaper);
         oversampler.processSamplesDown (block);
 
         if (band2Running)
@@ -387,7 +466,7 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             auto& oversampler2 = oversampling.get (1);
             const juce::dsp::AudioBlock<const float> constBlock2 (block2);
 
-            shapeBlock (oversampler2.processSamplesUp (constBlock2), numSamples, &ChannelState::shaper2);
+            shapeBlock (oversampler2.processSamplesUp (constBlock2).getSubsetChannelBlock (0, (size_t) active), numSamples, &ChannelState::shaper2);
             oversampler2.processSamplesDown (block2);
         }
     }
@@ -409,25 +488,38 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         const auto bypassAmount = bypass.next();
         const auto fade = oversampling.nextFade();
         const auto listening = listenMix.isSettled() && listenMix.getCurrent() == 0.0 ? 0.0 : listenMix.next();
-        const auto readPosition = (delayWritePosition + i + delayLength - delay) % delayLength;
+
+        // P6-EXCITER-4: no %; the delay is under delayLength and i under maxChunk.
+        auto readPosition = delayWritePosition + i - delay;
+
+        if (readPosition < 0)
+            readPosition += delayLength;
+        else if (readPosition >= delayLength)
+            readPosition -= delayLength;
 
         // What Exciter adds, per channel: the top band, then Band 2.
         std::array<double, 2> added {};
 
-        for (int ch = 0; ch < 2; ++ch)
+        const auto& topFilter = topMoving ? chunkFilters[(size_t) i] : filter;
+        const auto& band2Filter = band2Moving ? chunkFilters2[(size_t) i] : filter2;
+
+        for (int ch = 0; ch < active; ++ch)
         {
             auto& state = channelStates[(size_t) ch];
 
-            const auto post = state.postFilter.tick (chunkFilters[(size_t) i], (double) wetBuffer.getSample (ch, i)).high;
-            const auto wet = state.lowPass.process (post);
-            added[(size_t) ch] = wet * amount;
+            if (! rests)
+            {
+                const auto post = state.postFilter.tick (topFilter, (double) wetBuffer.getSample (ch, i)).high;
+                const auto wet = state.lowPass.process (post);
+                added[(size_t) ch] = wet * amount;
+            }
 
             if (ch == 0 && topBandTap != nullptr)
                 topBandTap[offset + i] = (float) added[0];
 
             if (band2Running)
             {
-                const auto post2 = state.postFilter2.tick (chunkFilters2[(size_t) i], (double) wetBuffer2.getSample (ch, i)).high;
+                const auto post2 = state.postFilter2.tick (band2Filter, (double) wetBuffer2.getSample (ch, i)).high;
                 added[(size_t) ch] += state.lowPass2.process (post2) * amount2;
             }
         }
@@ -440,7 +532,7 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
 
             const auto mix = highCutMix.next();
 
-            for (int ch = 0; ch < 2; ++ch)
+            for (int ch = 0; ch < active; ++ch)
             {
                 const auto low = channelStates[(size_t) ch].highCut.tick (highCutFilter, added[(size_t) ch]).low;
                 added[(size_t) ch] += (low - added[(size_t) ch]) * mix;
@@ -469,5 +561,8 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         }
     }
 
-    delayWritePosition = (delayWritePosition + numSamples) % delayLength;
+    delayWritePosition += numSamples;
+
+    if (delayWritePosition >= delayLength)
+        delayWritePosition -= delayLength;
 }

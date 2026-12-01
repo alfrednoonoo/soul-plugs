@@ -117,7 +117,7 @@ ExciterProcessor::ExciterProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets()),
+                      createLayout(), createPresets(), ExciterDsp::latestDspRevision),
       freq (*getApvts().getRawParameterValue ("freq")),
       clipBoost (*getApvts().getRawParameterValue ("clipBoost")),
       harmonics (*getApvts().getRawParameterValue ("harmonics")),
@@ -161,6 +161,9 @@ ExciterDsp::Targets ExciterProcessor::readTargets() const
     targets.highCutOn = highCutHz <= (double) highCutMaxHz;
     targets.highCutHz = std::min (highCutHz, (double) highCutMaxHz);
     targets.width = (double) width.load (std::memory_order_relaxed) * 0.01;
+
+    // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
+    targets.dspRevision = getDspRevision();
     return targets;
 }
 

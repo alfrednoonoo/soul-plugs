@@ -40,7 +40,13 @@ public:
         bool highCutOn = false;
         double highCutHz = 20000.0;
         double width = 1.0;          // 0 to 1.5, the added part's side
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
+        // engine (projects saved before Phase 6); 1 adds P6-EXCITER-1.
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     ExciterDsp();
     ~ExciterDsp();
@@ -94,6 +100,7 @@ private:
     void fillBias (int baseSamples);
     void shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples, Adaa ChannelState::* shaper);
     void resetCore();
+    void resetTopBand();
     void resetBand2();
     void resetPunch();
     void updateFilter (double logHz) noexcept;
@@ -114,9 +121,15 @@ private:
     // Character gives the same output whatever the block sizes (Phase 2.1 H.1).
     std::array<fancy::dsp::SvfCoefficients, maxChunk> chunkFilters, chunkFilters2;
     std::array<double, maxChunk> chunkBias {};
+    std::array<double, maxChunk> chunkShapedBias {}; // P6-EXCITER-4: shape (bias), once per input sample
     std::array<double, maxChunk> chunkWeight {};
 
     int requestedOversampling = x4;
+    int dspRevision = 0;
+
+    // P6-EXCITER-1 (revision 1): the top band rests while Harmonics sits at 0 and Band 2 is off,
+    // and starts again from rest.
+    bool topBandResting = false;
     int delayWritePosition = 0;
     int delayLength = 1;
 
