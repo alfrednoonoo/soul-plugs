@@ -6,6 +6,8 @@
 #include "CompCpuReference.h"
 #include "IrBuilder.h"
 #include "LegacyVerbW2Dsp.h"
+#include "LegacyVerbW3V174.h"
+#include "VerbW3.h"
 #include "VerbDsp.h"
 #include "VerbProcessor.h"
 
@@ -18,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <numbers>
+#include <random>
 #include <vector>
 
 namespace
@@ -720,6 +723,49 @@ TEST_CASE ("Verb W3: freezing mutes Shimmer's loop and the held level stays put"
 }
 
 // 9. CPU --------------------------------------------------------------------------------------
+
+TEST_CASE ("Verb P6-VERB-8: Freeze's ring accumulator plays as v1.7.4's, to the bit", "[verb][p6]")
+{
+    const auto sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
+    INFO ("rate " << sampleRate);
+
+    verb::SpectralFreeze now;
+    verb::LegacySpectralFreezeV174 old;
+    now.prepare (sampleRate);
+    old.prepare (sampleRate);
+
+    std::mt19937 random (9);
+    std::normal_distribution<double> noise (0.0, 0.2);
+    const auto hop = now.getHop();
+    auto played = 0;
+
+    // Captures at a few points (the second and third with the ring part-way round), each played
+    // for several hops plus a part of one.
+    for (const auto hops : { 9, 6, 13 })
+    {
+        for (int i = 0; i < now.getSize() + 3 * hop + 17; ++i)
+        {
+            const auto l = noise (random), r = 0.6 * noise (random);
+            now.push (l, r);
+            old.push (l, r);
+        }
+
+        now.capture();
+        old.capture();
+
+        for (int i = 0; i < hops * hop + hop / 3; ++i)
+        {
+            double nl = 0.0, nr = 0.0, ol = 0.0, orr = 0.0;
+            now.next (nl, nr);
+            old.next (ol, orr);
+            REQUIRE (nl == ol);
+            REQUIRE (nr == orr);
+            played += nl != 0.0 ? 1 : 0;
+        }
+    }
+
+    CHECK (played > 1000);
+}
 
 TEST_CASE ("verb w3 cpu measurement", "[.measure]")
 {

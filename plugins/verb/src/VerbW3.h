@@ -57,6 +57,9 @@ private:
     int size = baseSize, hop = baseSize / 4, bins = baseSize / 2 + 1;
     int historySize = 1, historyMask = 0, historyWrite = 0;
     int position = 0;
+    // P6-VERB-8: the accumulator is a ring (size is a power of two): its sample 0 is at
+    // accumulatorStart, so a hop moves the start instead of copying the rest down.
+    int accumulatorStart = 0;
     double scale = 1.0, inverseCorrection = 1.0, complexCorrection = 1.0;
     std::uint32_t seed = 0x9e3779b9u;
 

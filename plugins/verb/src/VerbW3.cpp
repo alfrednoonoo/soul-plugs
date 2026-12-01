@@ -92,6 +92,7 @@ void SpectralFreeze::reset() noexcept
 
     historyWrite = 0;
     position = 0;
+    accumulatorStart = 0;
     seed = 0x9e3779b9u;
 }
 
@@ -150,6 +151,7 @@ void SpectralFreeze::capture() noexcept
     }
 
     position = 0;
+    accumulatorStart = 0;
 
     for (int offset = 3; offset >= 0; --offset)
         addFrame (offset);
@@ -198,28 +200,40 @@ void SpectralFreeze::addFrame (int offset) noexcept
     auto& left = accumulator[0];
     auto& right = accumulator[1];
 
-    for (int n = skip; n < size; ++n)
+    // Sample n - skip of the accumulator is at (accumulatorStart + n - skip) & (size - 1): in two
+    // runs, up to the end of the ring and from its start.
+    const auto first = accumulatorStart - skip;   // where sample n of the frame goes, less n
+    const auto split = std::clamp (size - first, skip, size);
+
+    for (int n = skip; n < split; ++n)
     {
         const auto w = window[(size_t) n] * gain;
-        left[(size_t) (n - skip)] += unpacked[(size_t) n].real() * w;
-        right[(size_t) (n - skip)] += unpacked[(size_t) n].imag() * w;
+        left[(size_t) (first + n)] += unpacked[(size_t) n].real() * w;
+        right[(size_t) (first + n)] += unpacked[(size_t) n].imag() * w;
+    }
+
+    for (int n = split; n < size; ++n)
+    {
+        const auto w = window[(size_t) n] * gain;
+        left[(size_t) (first + n - size)] += unpacked[(size_t) n].real() * w;
+        right[(size_t) (first + n - size)] += unpacked[(size_t) n].imag() * w;
     }
 }
 
 void SpectralFreeze::next (double& left, double& right) noexcept
 {
-    left = (double) accumulator[0][(size_t) position];
-    right = (double) accumulator[1][(size_t) position];
+    const auto at = (size_t) ((accumulatorStart + position) & (size - 1));
+    left = (double) accumulator[0][at];
+    right = (double) accumulator[1][at];
 
     if (++position < hop)
         return;
 
+    // P6-VERB-8: the hop just played becomes the ring's zeroed end.
     for (auto& sum : accumulator)
-    {
-        std::copy (sum.begin() + hop, sum.end(), sum.begin());
-        std::fill (sum.end() - hop, sum.end(), 0.0f);
-    }
+        std::fill (sum.begin() + accumulatorStart, sum.begin() + accumulatorStart + hop, 0.0f);
 
+    accumulatorStart = (accumulatorStart + hop) & (size - 1);
     position = 0;
     addFrame (0);
 }

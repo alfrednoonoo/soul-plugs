@@ -1,0 +1,330 @@
+// Soul Verb's Freeze and Shimmer loop as released in v1.7.4, a copy of plugins/verb/src/VerbW3.cpp at commit
+// 98d877f, renamed, kept so tests/VerbW3Tests.cpp can check Phase 6's changes against it.
+
+#include "LegacyVerbW3V174.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace verb
+{
+
+// LegacySpectralFreezeV174 -----------------------------------------------------------------------------
+
+void LegacySpectralFreezeV174::prepare (double sampleRate)
+{
+    // 4096 points at 44.1 and 48 kHz, twice that at 88.2 and 96, and so on: the same frame in time.
+    auto factor = 1;
+
+    while (sampleRate / 48000.0 >= 1.5 * (double) factor)
+        factor *= 2;
+
+    size = baseSize * factor;
+    hop = size / 4;
+    bins = size / 2 + 1;
+
+    historySize = 1;
+
+    while (historySize < size + (numFrames - 1) * hop + 1)
+        historySize <<= 1;
+
+    historyMask = historySize - 1;
+
+    auto order = 0;
+
+    while ((1 << order) < size)
+        ++order;
+
+    fft = std::make_unique<juce::dsp::FFT> (order);
+    buffer.assign ((size_t) (2 * size), 0.0f);
+    window.resize ((size_t) size);
+
+    for (int n = 0; n < size; ++n)
+        window[(size_t) n] = (float) (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * (double) n / (double) size));
+
+    // Whatever scaling this FFT's inverse uses, the frames come back at the level they went in.
+    std::fill (buffer.begin(), buffer.end(), 0.0f);
+    buffer[0] = 1.0f;
+    fft->performRealOnlyForwardTransform (buffer.data(), true);
+    fft->performRealOnlyInverseTransform (buffer.data());
+    inverseCorrection = std::abs (buffer[0]) > 1.0e-12f ? 1.0 / (double) buffer[0] : 1.0;
+
+    // The same for the complex inverse that synthesises both channels at once.
+    pairFft.prepare (order);
+    packed.assign ((size_t) size, { 1.0f, 0.0f });
+    unpacked.assign ((size_t) size, { 0.0f, 0.0f });
+    pairFft.perform (packed.data(), unpacked.data(), true);
+    complexCorrection = std::abs (unpacked[0].real()) > 1.0e-12f ? 1.0 / (double) unpacked[0].real() : 1.0;
+
+    stepCos.resize ((size_t) stepCount);
+    stepSin.resize ((size_t) stepCount);
+
+    for (int i = 0; i < stepCount; ++i)
+    {
+        stepCos[(size_t) i] = std::cos (2.0 * std::numbers::pi * (double) i / (double) stepCount);
+        stepSin[(size_t) i] = std::sin (2.0 * std::numbers::pi * (double) i / (double) stepCount);
+    }
+
+    // Random phases add frames by power: a Hann window's mean square is 3/8, and four of them
+    // overlapping at a quarter hop sum to 3/2 in power.
+    scale = 1.0 / std::sqrt (0.375 * 1.5);
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        history[(size_t) ch].assign ((size_t) historySize, 0.0f);
+        accumulator[(size_t) ch].assign ((size_t) size, 0.0f);
+        magnitude[(size_t) ch].assign ((size_t) bins, 0.0f);
+        phaseRe[(size_t) ch].assign ((size_t) bins, 1.0);
+        phaseIm[(size_t) ch].assign ((size_t) bins, 0.0);
+    }
+
+    reset();
+}
+
+void LegacySpectralFreezeV174::reset() noexcept
+{
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        std::fill (history[(size_t) ch].begin(), history[(size_t) ch].end(), 0.0f);
+        std::fill (accumulator[(size_t) ch].begin(), accumulator[(size_t) ch].end(), 0.0f);
+        std::fill (magnitude[(size_t) ch].begin(), magnitude[(size_t) ch].end(), 0.0f);
+        std::fill (phaseRe[(size_t) ch].begin(), phaseRe[(size_t) ch].end(), 1.0);
+        std::fill (phaseIm[(size_t) ch].begin(), phaseIm[(size_t) ch].end(), 0.0);
+    }
+
+    historyWrite = 0;
+    position = 0;
+    seed = 0x9e3779b9u;
+}
+
+void LegacySpectralFreezeV174::push (double left, double right) noexcept
+{
+    history[0][(size_t) historyWrite] = std::isfinite (left) ? (float) left : 0.0f;
+    history[1][(size_t) historyWrite] = std::isfinite (right) ? (float) right : 0.0f;
+    historyWrite = (historyWrite + 1) & historyMask;
+}
+
+// A random step: the generator's top stepBits bits pick one of stepCount angles round the circle.
+int LegacySpectralFreezeV174::nextStep() noexcept
+{
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    return (int) (seed >> (32 - stepBits));
+}
+
+void LegacySpectralFreezeV174::capture() noexcept
+{
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        auto& power = magnitude[(size_t) ch];
+        std::fill (power.begin(), power.end(), 0.0f);
+
+        for (int frame = 0; frame < numFrames; ++frame)
+        {
+            const auto start = historyWrite - size - (numFrames - 1 - frame) * hop;
+
+            for (int n = 0; n < size; ++n)
+                buffer[(size_t) n] = window[(size_t) n] * history[(size_t) ch][(size_t) ((start + n) & historyMask)];
+
+            std::fill (buffer.begin() + size, buffer.end(), 0.0f);
+            fft->performRealOnlyForwardTransform (buffer.data(), true);
+
+            for (int k = 0; k < bins; ++k)
+            {
+                const auto re = (double) buffer[(size_t) (2 * k)], im = (double) buffer[(size_t) (2 * k + 1)];
+                const auto squared = re * re + im * im;
+                power[(size_t) k] += (float) squared;
+
+                if (frame == numFrames - 1)
+                {
+                    const auto length = std::sqrt (squared);
+                    phaseRe[(size_t) ch][(size_t) k] = length > 1.0e-20 ? re / length : 1.0;
+                    phaseIm[(size_t) ch][(size_t) k] = length > 1.0e-20 ? im / length : 0.0;
+                }
+            }
+        }
+
+        for (auto& value : power)
+            value = std::sqrt (value / (float) numFrames);
+
+        std::fill (accumulator[(size_t) ch].begin(), accumulator[(size_t) ch].end(), 0.0f);
+    }
+
+    position = 0;
+
+    for (int offset = 3; offset >= 0; --offset)
+        addFrame (offset);
+}
+
+void LegacySpectralFreezeV174::addFrame (int offset) noexcept
+{
+    // One random step per bin, turning both channels alike.
+    for (int k = 0; k < bins; ++k)
+    {
+        const auto step = (size_t) nextStep();
+        const auto c = stepCos[step], s = stepSin[step];
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto& re = phaseRe[(size_t) ch][(size_t) k];
+            auto& im = phaseIm[(size_t) ch][(size_t) k];
+            const auto newRe = re * c - im * s;
+            const auto newIm = re * s + im * c;
+            const auto norm = 1.5 - 0.5 * (newRe * newRe + newIm * newIm);
+            re = newRe * norm;
+            im = newIm * norm;
+        }
+    }
+
+    const auto skip = offset * hop;
+    const auto gain = (float) (complexCorrection * scale);
+
+    // Z = L + i R over the whole circle: L and R are each conjugate-symmetric, so the inverse is
+    // left in the real part and right in the imaginary part.
+    for (int k = 0; k < bins; ++k)
+    {
+        const auto edge = k == 0 || k == bins - 1;
+        const auto ml = (double) magnitude[0][(size_t) k], mr = (double) magnitude[1][(size_t) k];
+        const auto lr = ml * phaseRe[0][(size_t) k], li = edge ? 0.0 : ml * phaseIm[0][(size_t) k];
+        const auto rr = mr * phaseRe[1][(size_t) k], ri = edge ? 0.0 : mr * phaseIm[1][(size_t) k];
+
+        packed[(size_t) k] = { (float) (lr - ri), (float) (li + rr) };
+
+        if (! edge)
+            packed[(size_t) (size - k)] = { (float) (lr + ri), (float) (rr - li) };
+    }
+
+    pairFft.perform (packed.data(), unpacked.data(), true);
+
+    auto& left = accumulator[0];
+    auto& right = accumulator[1];
+
+    for (int n = skip; n < size; ++n)
+    {
+        const auto w = window[(size_t) n] * gain;
+        left[(size_t) (n - skip)] += unpacked[(size_t) n].real() * w;
+        right[(size_t) (n - skip)] += unpacked[(size_t) n].imag() * w;
+    }
+}
+
+void LegacySpectralFreezeV174::next (double& left, double& right) noexcept
+{
+    left = (double) accumulator[0][(size_t) position];
+    right = (double) accumulator[1][(size_t) position];
+
+    if (++position < hop)
+        return;
+
+    for (auto& sum : accumulator)
+    {
+        std::copy (sum.begin() + hop, sum.end(), sum.begin());
+        std::fill (sum.end() - hop, sum.end(), 0.0f);
+    }
+
+    position = 0;
+    addFrame (0);
+}
+
+// LegacyShimmerLoopV174 --------------------------------------------------------------------------------
+
+void LegacyShimmerLoopV174::prepare (double sampleRate, int maxPiece)
+{
+    rate = sampleRate;
+    loopDelay = std::clamp ((int) std::lround (baseDelay * rate / 48000.0), 32, maxPiece);
+
+    ringSize = 1;
+
+    while (ringSize < loopDelay + maxPiece + 1)
+        ringSize <<= 1;
+
+    ringMask = ringSize - 1;
+
+    for (auto& channel : ring)
+        channel.assign ((size_t) ringSize, 0.0f);
+
+    inputPeak.assign ((size_t) maxPiece, 0.0f);
+
+    highpass.set (highpassHz, 0.70710678118654752, rate);
+    shifter.prepare (rate);
+    shifter.setMode (fancy::dsp::PitchShifter::Mode::plain);
+
+    rmsCoefficient = 1.0 - std::exp (-1.0 / (rmsMs * 0.001 * rate));
+    attackCoefficient = 1.0 - std::exp (-1.0 / (attackMs * 0.001 * rate));
+    releaseCoefficient = 1.0 - std::exp (-1.0 / (releaseMs * 0.001 * rate));
+
+    reset();
+}
+
+void LegacyShimmerLoopV174::reset() noexcept
+{
+    for (auto& channel : ring)
+        std::fill (channel.begin(), channel.end(), 0.0f);
+
+    for (auto& filter : highpassFilters)
+        filter.reset();
+
+    shifter.reset();
+    position = 0;
+    inputEnvelope = feedbackEnvelope = peak = 0.0;
+    guardGain = 1.0;
+    holdLeft = 0;
+}
+
+void LegacyShimmerLoopV174::addFeedback (float* left, float* right, int numSamples, double rt60Seconds) noexcept
+{
+    const auto rt60 = std::max (0.05, rt60Seconds) * rate;
+    const auto hold = (int) std::min (rt60, 60.0 * rate);
+    const auto letGo = std::pow (10.0, -6.0 / rt60); // in power: 60 dB per RT60
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto l = (double) left[i], r = (double) right[i];
+        inputEnvelope += (0.5 * (l * l + r * r) - inputEnvelope) * rmsCoefficient;
+
+        if (inputEnvelope >= peak)
+        {
+            peak = inputEnvelope;
+            holdLeft = hold;
+        }
+        else if (holdLeft > 0)
+        {
+            --holdLeft;
+        }
+        else
+        {
+            peak *= letGo;
+        }
+
+        inputPeak[(size_t) i] = (float) peak;
+
+        const auto at = (size_t) ((position + i) & ringMask);
+        left[i] += ring[0][at];
+        right[i] += ring[1][at];
+        ring[0][at] = ring[1][at] = 0.0f;
+    }
+}
+
+void LegacyShimmerLoopV174::feed (double left, double right, int index, double ratio, double gain) noexcept
+{
+    const double in[2] { highpassFilters[0].tick (highpass, left).high, highpassFilters[1].tick (highpass, right).high };
+    double shifted[2];
+    shifter.process (in, shifted, 2, ratio);
+
+    const auto l = gain * shifted[0], r = gain * shifted[1];
+    feedbackEnvelope += (0.5 * (l * l + r * r) - feedbackEnvelope) * rmsCoefficient;
+
+    const auto reference = (double) inputPeak[(size_t) index];
+    const auto wanted = feedbackEnvelope > reference && feedbackEnvelope > 1.0e-30 ? std::sqrt (reference / feedbackEnvelope) : 1.0;
+    guardGain += (wanted - guardGain) * (wanted < guardGain ? attackCoefficient : releaseCoefficient);
+
+    const auto at = (size_t) ((position + loopDelay) & ringMask);
+    const auto outLeft = l * guardGain, outRight = r * guardGain;
+    ring[0][at] = std::isfinite (outLeft) ? (float) outLeft : 0.0f;
+    ring[1][at] = std::isfinite (outRight) ? (float) outRight : 0.0f;
+
+    position = (position + 1) & ringMask;
+}
+
+} // namespace verb
