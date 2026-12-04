@@ -54,3 +54,49 @@ Numbered P6-<NAME>-1 …, each with: kind (performance / correctness / quality /
 ```
 
 Be thorough: depth matters more than speed. If the evidence says ours is already the best way, say so plainly; don't invent items.
+
+# Round 2: the sound pass
+
+The user, 4 December 2026. The first round judged each method mainly by CPU and correctness, so its "best method" means best for efficiency, not best for sound. Round 2 asks the same review questions again with a new order of judgement: **first, which DSP sounds most musically pleasing; then performance and efficiency, which still matter.** A method that sounds better but costs much more isn't automatically the answer: say what the gain is worth against the cost, and look for the cheapest method that reaches the sound. Notes only, no code, as in round 1.
+
+## What is reused and what is searched again
+
+- **Q1, sound first.** For each DSP block, find which method sounds best and why, and compare ours. The efficiency findings of round 1 (section 2's CPU verdicts, section 3's hot spots and their measurements) stay as they are: **don't search them again**, cite them from `docs/research/phase6/<name>.md`. Search only for the sound side: what listeners, mixing engineers and developers say sounds better, and what the papers on perception show (aliasing audibility, detector and release shape, saturation curves, echo density, modulation, pitch-shift artefacts, and so on).
+- **Q2, the sound half.** Keep round 1's list of leaders and the sources for why they count as most used: **don't search that again.** Add up to three plugins praised mainly for their sound even if they aren't among the most used, with the source for that praise. For each leader, find what people hear in it (blind shootouts, reviews, forum consensus, interviews) and how that sound is made (documented or inferred, with sources). Then judge ours: equal, better, worse or missing, by sound.
+- **Q3 is not repeated.** Round 1's common mistakes are about correctness and haven't changed. Only add a mistake if it's about sound (for example a release curve known to pump, or a saturation curve known to sound harsh) and round 1 didn't list it.
+
+## Judging and proposing
+
+- Research can only find candidates; the user's ears decide, through section 5 of `docs/phase6.md` (FancyBench A/B, then blind ABX). Each proposal names the clip type and settings an A/B should use.
+- Mark each proposal **better for everyone** (a new default for new instances, through the plugin's next DSP revision) or **a matter of taste** (better as an option: a new parameter or mode, which needs the user's approval).
+- Give each proposal's CPU cost: measured where round 1 measured it, otherwise estimated against Soul Comp at its defaults (48 kHz, 128 samples), and say whether a cheaper method gets most of the sound.
+- Don't propose again what round 1 already proposed or what step 3 built (each plugin's "Phase 6" and *As built* sections): refer to its item number instead, and say if the sound view changes its verdict.
+- Round 1's rules all still apply: read the code first and cite `path:line`, a URL for each outside claim, bit-exact or changes output, saved projects keep their sound, no user details in searches, no edits outside `docs/research/phase6/`.
+
+## Files and order
+
+One file per plugin, `docs/research/phase6/sound/<name>.md`, leaving round 1's files as they are:
+
+```
+# Soul <Name>: Phase 6 sound review
+
+## 1. What shapes the sound
+Each block that colours the sound, in signal order, with path:line.
+
+## 2. Best-sounding methods
+A table: block | ours | method judged best for sound | why (who says so) | CPU against ours | verdict (best / fine / should change / taste) | source.
+Then a paragraph per "should change" or "taste".
+
+## 3. The leaders' sound
+Round 1's leaders plus up to three praised for their sound: what people hear, how it's made, ours equal / better / worse / missing.
+
+## 4. Sound mistakes
+Only those round 1 didn't list.
+
+## 5. Proposed items
+Numbered P6-<NAME>-S1 …, each with: better for everyone or taste, priority, effort, CPU cost, needs approval or not, and the A/B clip and settings that would test it. Ordered by priority.
+
+## 6. Sources
+```
+
+All seventeen plugins (user). The first eight, in this order: Comp, Sature, Exciter, Verb, Room, Chorus, Delay, Harmony. Then MultiComp, Limit, Gate, TS, DS, DS-Mini, EQ, FIR, Kicker. One or two plugins per session.
