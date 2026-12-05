@@ -124,6 +124,8 @@ Who is most used: 2026 roundups of transient shapers name SPL Transient Designer
 
 *As built* (30 November 2026, TS's **revision 1**, = P6-CORE-8): a detector cut whose blend is exactly 0 doesn't run and restarts from rest when it leaves 0. Test: Highpass switched on half-way: identical to v1.7.4 before, different after, finite throughout; revision 1 with no cut switched on renders as v1.7.4.
 
+*A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Highpass jumping 20 to 200 Hz every 2 s and 20 to 500 Hz every 0.5 s: **inaudible** on all sixteen renders (−332.8 dB or lower, rounding only). The improvement ships.
+
 **P6-TS-6. Measure, and if needed fix, the Dry phase with Clip at 2x/4x.** Kind: correctness (verification first). Priority: low. Effort: S for the test. A sweep through Wet 0 dB + Dry 0 dB with Clip on at 2x and 4x: if the sum dips more than 0.5 dB below 20 kHz, delay Dry through the same all-pass phase (or use the linear-phase FIR half-bands when Dry is up). Changes output only then, old path kept.
 
 *Measured* (30 November 2026, `ts p6 dry phase`, run 46530982345, Windows): Wet 0 dB + Dry 0 dB, Clip on under the knee, against the +6.02 dB of an exact sum. Oversampling off: 0.00 dB everywhere. 2x: −0.12 dB at 10 kHz, −1.94 at 15 kHz, −10.48 at 18 kHz, −8.10 at 20 kHz. 4x: −0.28 dB at 15 kHz, −2.37 at 18 kHz, −11.34 at 20 kHz. Over the 0.5 dB limit, so the fix is due (Dry through the same phase, or the linear-phase half-bands while Dry is up); it changes the sound, so it moves to step 5, for new instances only.

@@ -121,6 +121,8 @@ Conclusions: our real-time engine choice matches the category. The two places wh
 
 *As built* (1 December 2026, Harmony's **revision 1**, `HarmonyDsp::latestDspRevision`): a reconfiguration's 10 ms fade scales the processed signal before the bypass mix, so a bypassed track doesn't dip; not bypassed, the output is the same to the bit. Test: `tests/HarmonyP6Tests.cpp`: a Range change not bypassed is v1.7.4's to the bit; bypassed, the quietest 5 ms after it is no quieter at revision 1.
 
+*A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Bypass on, Lead voice range switching Mid and High every 3 s: **may be heard** on all eight; whole clip −21.8 to −51.7 dB, worst window −11.3 to −40.5 dB, levels within 0.06 dB. The difference is the old engine's fade dipping the bypassed signal at each switch, the fault this item removes. Latency 1190 samples on both. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
+
 **P6-HARMONY-5: Apply MIDI in 0-sample blocks and past the block end.** Correctness. Priority low. Effort S. Bit-exact for normal hosts. Test: a 0-sample block carrying a note-on, then audio: the voice sounds.
 
 *As built* (1 December 2026, every project): MIDI events left after a block's samples (a block with no samples, or events timed past its end) are applied at its end instead of being dropped. Test: a note-on in a 0-sample block renders exactly as one at the next block's first sample, and a note-off timed past a block's end as one at the next block's start.

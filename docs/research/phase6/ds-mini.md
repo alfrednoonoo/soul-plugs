@@ -63,6 +63,8 @@ DS-Mini gets every engine item of `ds.md` automatically (P6-DS-2, -3, -4, -5, -6
 
 *As built* (1 December 2026): DS-Mini's processor runs `DeEsser::latestDspRevision` for new instances and passes `getDspRevision()` in every engine's targets, so DS-Mini's revision 1 is DS's and the two stay equivalent at both revisions. "Each profile sounds exactly like Fancy DS" and "six earlier profiles render as on the v1.7.0 engine" still pass. `tests/DsMiniP6Tests.cpp`: a fresh instance is revision 1 and a v1.7.4 state revision 0; with the Amount still, revision 1 renders as revision 0; with Auto Amount on they differ, and cut the louder bursts within 0.3 dB of each other; NaN and infinity in the input render as zeros there.
 
+*A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): DS-11 through Amount: gliding 0 to 100 over 4 s, **inaudible** only on the bass, worst window −43.5 to −65.5 dB; over 0.5 s, **may be heard** on all eight, −27.5 to −51.8 dB. Levels within 0.007 dB. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
+
 **P6-DSMINI-2. Auto Amount from the engine's own detector band.** Kind: performance. Priority: low. Effort: S. **Changes output** with Auto on (old path kept). §3 b. Expected: 2 SVF ticks per sample while Auto is on. Test: Wave 1 tests 2 and 3 still pass.
 
 *Not in step 3* (1 December 2026): it changes the sound with Auto Amount on; step 5.

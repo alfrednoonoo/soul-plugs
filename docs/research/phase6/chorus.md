@@ -100,6 +100,8 @@ Who is most used: chorus roundups for 2026 name Arturia Chorus JUN-6 and Dimensi
 
 *As built* (1 December 2026, Chorus's **revision 1**, `ChorusDsp::latestDspRevision`): Low cut, High cut and Keep bass mono rest while off and settled, and start again from rest under their 20 ms blend. Left out: the off voices' smoothers (a settled `next()` is one comparison since P6-CORE-2). Test: at revision 1, filters held on (the defaults) or off render as v1.7.4 to the bit; switched back on, no sample step beyond v1.7.4's own largest, and within -60 dB of it 0.3 s later. CPU with the three filters off: Windows 0.730 % to 0.618 % (−15 %), Mac 0.625 % to 0.450 % (−28 %).
 
+*A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Low cut jumping 20 to 150 Hz every 2 s and 20 to 400 Hz every 0.5 s: **inaudible** on all sixteen renders (−330 dB or lower). Keep bass mono switching On and Off every 2 s: inaudible on seven clips (−63.4 to −103 dB); the chop's worst window is −59.0 dB, 1 dB short. Level unchanged. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
+
 **P6-CHORUS-4. A light BBD model for Age (clock-tied filtering).** Kind: quality. Priority: low. Effort: M. **Changes output** with Age above 0; old path kept. Tie Age's low-pass to the delay in use (a BBD's bandwidth falls as its clock slows for longer delays), as Holters and Parker describe [6], and as `delay.md` P6-DELAY-9 proposes for Delay. Model first; no parameter. Test: at Age 100 %, the wet's −3 dB point falls as Delay rises (7 ms against 20 ms), and Age 0 stays bit-identical.
 
 *Step 5* (it changes Age's sound).
