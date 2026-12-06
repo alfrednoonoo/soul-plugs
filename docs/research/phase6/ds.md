@@ -128,6 +128,8 @@ Who is most used: 2026 de-esser roundups put FabFilter Pro-DS first, with Waves 
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Threshold gliding −40 to −10 dB over 4 s: **inaudible** on the bass, the drum loop and the vocal, **may be heard** on five (worst window −54.4 dB at most; all eight −54.4 to −70.7). Extreme (over 0.5 s, with Range gliding −3 to −15 dB over 0.7 s): may be heard on all eight, −33.6 to −55.0 dB. Levels within 0.002 dB. DS-Mini's figures are in its note. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the lead: 8/16 (p = 0.60), **not heard**, so the improvement ships.
+
 **P6-DS-7. Lookahead to 10 or 15 ms.** Kind: feature. Priority: low. Effort: S. **Needs a parameter change** (appended Lookahead choices; approval). Pro-DS goes to 15 ms [1]. Default keeps old output. Test: the "first 1 ms" test at the new choices.
 
 *Deferred to step 6* (parameter).

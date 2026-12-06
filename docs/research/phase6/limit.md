@@ -124,6 +124,8 @@ Who is most used: 2026 limiter roundups put FabFilter Pro-L 2 first and name Ozo
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Threshold −6 dB, Dither off. Style switching Clean and Dense every 2 s: **inaudible** on all eight (bit-identical). Lookahead gliding 0.1 to 5 ms over 4 s: **may be heard** on all eight, worst window −31.1 to −52.9 dB (whole clip −40.1 to −63.4). Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): Lookahead on the break: 6/16 (p = 0.89), **not heard**, so the improvement ships.
+
 **P6-LIMIT-2. Interpolators: phases computed together, and the scan skipped while it keeps failing.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** No approval. §3 a-c; one change with P6-COMP-4 (same file). Expected: about 0.6-0.7 % at 4x with True peak (from 3.64 %), the most of any Limit item. Test: the limiter bit-identity tests and every legacy render; the `limit cpu` rows before and after.
 
 *As built* (30 November 2026): with P6-CORE-5, in step 2 (`core.md`).
@@ -138,6 +140,8 @@ Who is most used: 2026 limiter roundups put FabFilter Pro-L 2 first and name Ozo
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Dither 16-bit, Output −3 dB: **inaudible** on the drum loop and the chords, **may be heard** on six; worst window −31.1 to −77.8 dB. 16-bit shaped, Output −6 dB: the same two pass, −20.9 to −66.9 dB. Over the whole clip the difference is at the dither's level (−62.4 to −80.6 dB); its worst windows are the clips' quietest passages. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the lead: 10/16 (p = 0.23), **not heard**, so the improvement ships.
+
 **P6-LIMIT-5. No integer modulo per sample (core and Limit's dry line).** Kind: performance. Priority: high (shared). Effort: S. **Bit-exact.** No approval. §3 d, i; one change with P6-COMP-2. Test: bit-identical renders; CPU rows.
 
 *As built* (30 November 2026, every revision): the core's share went in with P6-CORE-5; Limit's dry line now wraps by comparison (the latency is always under its length). Test: the bit-exact renders of P6-LIMIT-3. CPU (`limit p6 cpu`, run 46490731468, Windows, the frozen v1.7.4 engine against today's in the same run, 12 dB pushed; with P6-CORE-5 and P6-LIMIT-3): 4x with True peak 2.373 % to 2.125 % (−10 %), oversampling off 1.461 % to 1.260 % (−14 %), 4x with the clipper 2.424 % to 2.172 % (−10 %).
@@ -151,6 +155,8 @@ Who is most used: 2026 limiter roundups put FabFilter Pro-L 2 first and name Ozo
 *As built* (30 November 2026, Limit's **revision 1**): a ring of the smoothed ceiling gains (sized and wrapped as the removed lines) is written per input sample and read back at the latency, so each output is multiplied by the gain its input was divided by, and the final clamp uses the same one. With Ceiling still, the two are the same number. Revision 0 keeps v1.7.4's. Test: a sine 20 dB under Ceiling, oversampling off, Ceiling -1 to -6 dB and back: revision 1's output is the delayed input within 0.01 dB, revision 0's moves by over 0.3 dB (about 1.1 dB by hand from the 20 ms smoother over 312 samples).
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Dither off, Ceiling gliding −1 to −6 dB over 4 s: **may be heard** on all eight, worst window −53.0 to −57.3 dB (whole clip −57.6 to −60.8), just short; over 0.5 s, −41.2 to −42.2 dB. Levels within 0.02 dB. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
+
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the break: 7/16 (p = 0.77), **not heard**, so the improvement ships.
 
 **P6-LIMIT-8. Psychoacoustically weighted noise shaping for the shaped dither choices.** Kind: quality. Priority: low. Effort: S. **Changes output** of the two shaped choices; old projects keep (1 - z⁻¹)² through `stateVersion`. No new parameter if it replaces the curve (appending choices instead needs approval). The 9-tap F-weighted filter of Lipshitz, Vanderkooy and Wannamaker at 44.1 kHz, its 48 kHz design, and (1 - z⁻¹)² kept at other rates [13], [14]. Expected: lower weighted noise than today's shaping (figure to come from the model). Test: a Python model first; the shaped noise's F-weighted level against today's.
 

@@ -94,6 +94,8 @@ Who is most used: 2026 exciter and harmonic-enhancer roundups name iZotope Ozone
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Harmonics jumping 0 to 60 % every 2 s: **inaudible** on six clips, **may be heard** on the bass and the chop (worst window −50.0 dB at most; all −50.0 to −88.1). 0 to 100 % every 0.5 s: inaudible on the drum loop, the vocal and the chords, may be heard on five (−39.3 to −67.0 dB). Level unchanged; latency 69 samples on both. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the chop: 10/16 (p = 0.23), **not heard**, so the improvement ships.
+
 **P6-EXCITER-2. Mono buses processed once.** Kind: performance. Priority: high. Effort: S. **Bit-exact.** §3 c. Expected: half the cost on mono tracks at every Oversampling setting. Test: mono-bus render identical; CPU on a mono bus.
 
 *As built* (1 December 2026, every revision): on a mono bus the right channel isn't run (its input was zeros and its output never written): the pre filters, the wet buffers, the shaper and the post filters run one channel, and the oversamplers get a one-channel block (JUCE's later stages still pass two, so the saving is a little under half). A bus that turns stereo without the host preparing again starts its right channel from rest; hosts prepare on a layout change. Test: as P6-EXCITER-4, mono included. CPU at Harmonics 50 % on a mono bus: Windows 1.713 % to 1.531 % (−11 %), Mac 1.648 % to 1.134 % (−31 %).

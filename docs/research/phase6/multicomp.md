@@ -144,6 +144,8 @@ Who is most used: Pro-MB tops 2026 multiband roundups, with Waves C6, Ozone's an
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): **may be heard** on all eight. Band 2 at −30 dB with Feedback detect on and Gain +6 dB: the new engine is 0.3 to 1.8 dB louder, worst window −11.9 to −20.2 dB. Extreme (bands 1 and 3 the same, band 3's Gain −6 dB, band 2's Auto make-up on): 2.4 to 4.3 dB louder, worst window −3.5 to −8.6 dB. As COMP-5: the intended change, big enough to be heard. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the chop: 8/16 (p = 0.60), **not heard**, so the improvement ships.
+
 **P6-MULTICOMP-10. A ripple-free detector option for low bands.** Kind: quality. Priority: low. Effort: M. **Needs a parameter** (or a per-band choice; approval); default keeps today's, so old projects are bit-exact. Same quadrature envelope as P6-COMP-7, on the band itself (a band is narrow, so a Hilbert pair over its range is short) [9]. Test: 60 Hz sine in band 1, 10 dB GR, Attack 1 ms, Release 50 ms: THD at least 10 dB under today's.
 
 **P6-MULTICOMP-11. Skip settled smoothers per band.** Kind: performance. Priority: low. Effort: S. **Bit-exact.** §3 e. Test: legacy renders identical.

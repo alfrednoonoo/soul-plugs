@@ -65,6 +65,8 @@ DS-Mini gets every engine item of `ds.md` automatically (P6-DS-2, -3, -4, -5, -6
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): DS-11 through Amount: gliding 0 to 100 over 4 s, **inaudible** only on the bass, worst window −43.5 to −65.5 dB; over 0.5 s, **may be heard** on all eight, −27.5 to −51.8 dB. Levels within 0.007 dB. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the break: 6/16 (p = 0.89), **not heard**, so the improvement ships.
+
 **P6-DSMINI-2. Auto Amount from the engine's own detector band.** Kind: performance. Priority: low. Effort: S. **Changes output** with Auto on (old path kept). §3 b. Expected: 2 SVF ticks per sample while Auto is on. Test: Wave 1 tests 2 and 3 still pass.
 
 *Not in step 3* (1 December 2026): it changes the sound with Auto Amount on; step 5.
