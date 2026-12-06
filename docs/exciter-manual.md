@@ -106,3 +106,16 @@ The **Prm** menu has the rest:
 ## Credits
 
 UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://www.figma.com/community/file/967866927752067729. Modified from the original.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Exciter you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- With **Harmonics** at 0 % and Band 2 off, the top band rests, so Exciter at its defaults uses almost no CPU (about 95 % less). It starts again from rest as Harmonics fades in.
+- **Ceiling** holds the true peak the way Soul Limit does, and adds less latency while it's on: 64 samples at 48 kHz instead of 104.
+
+**Every project** (the sound doesn't change):
+
+- On a mono track it works out one channel, not two (about 11 % less CPU with Harmonics at 50 %), and its shaping costs less.

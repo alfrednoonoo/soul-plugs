@@ -203,3 +203,15 @@ UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://
 
 While it's on, Classic and Auto release dim and don't apply. Weird knee, Hold and Range still work.
 
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Comp you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Feedback detection** listens to the output before make-up gain and Character's Post stage, so turning either up no longer moves where compression starts. With Auto make-up on, a new instance compresses less at the same settings and comes out a few dB louder; lower Threshold if you want the old amount.
+- A detector **Highpass** or **Lowpass** costs nothing while it's off, and starts from rest when you switch it on.
+
+**Every project** (the sound doesn't change):
+
+- Less CPU: no gain calculation while nothing is compressed, make-up and the detector EQ worked out only when they move.

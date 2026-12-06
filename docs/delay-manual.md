@@ -142,3 +142,17 @@ The header has, between the I/O pill and the output knob:
 
 Adding and deleting taps, and dragging them on the map, are undo steps too.
 
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Delay you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Rate** and **Random** on the Motion card glide when they move, so turning or automating them doesn't click.
+- **Amount** (Character) and Ducking's **Threshold** glide too.
+- **Ceiling** holds the true peak the way Soul Limit does, and adds less latency while it's on: 64 samples at 48 kHz instead of 104.
+
+**Every project** (the sound doesn't change):
+
+- Plain taps (Character Clean; no Motion, Diffusion, Pitch, Reverse or Freeze) use about half the CPU: 16 taps 53 % less, one tap 42 % less.
+- While **Freeze** is on, or a tap's Feedback is 100 % or more, Delay tells the host its tail never ends (60 s in Audio Unit hosts), so a render that includes tails keeps the repeats.

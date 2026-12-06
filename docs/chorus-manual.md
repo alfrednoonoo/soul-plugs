@@ -37,3 +37,16 @@ Tick **Listen to wet** in the footer to hear only the chorus voices, without the
 ## Presets
 
 Default; Classic chorus and Wide pad (Instruments); Dimension width (Mix); Vocal double (Vocals); Slow flange, Vibrato and Lo-fi wobble (Creative).
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Chorus you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Low cut**, **High cut** and **Keep bass mono** cost nothing while they're off (about 15 % less CPU); switched on, they start from rest under their fade.
+
+**Every project** (the sound doesn't change):
+
+- Chorus tells the host how long its tail rings, so a render keeps the last repeats.
+- Ducking costs less.

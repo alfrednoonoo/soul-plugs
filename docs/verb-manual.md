@@ -198,3 +198,10 @@ Both wait for Low CPU mode's latency, so they act on the wet sound you hear, not
 - Only what's above 200 Hz goes round, so the low end doesn't pile up mud, and a guard stops a ringing IR (Metal Ping, for one) from building up louder than your playing.
 
 Freeze and Shimmer together: freezing stops the loop along with the input, and the held sound keeps the octaves that were sounding. While SETUP is open its panel covers the module strip too; the strip comes back when you close it.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- While **Freeze** is on, Verb tells the host its tail never ends (60 s in Audio Unit hosts), so a render that includes tails doesn't cut the frozen sound off.
+- Quiet tails no longer cost extra CPU on the convolution's second thread, and the rest uses a little less.

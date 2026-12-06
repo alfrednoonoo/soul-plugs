@@ -72,3 +72,16 @@ None by default; 2 ms with Lookahead. The CPU is the same as Soul DS's at the sa
 ## Menus, undo, A/B and Compare
 
 As in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Click Amount's value to type one.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul DS-Mini you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Amount**, and Auto Amount's moves, glide over 20 ms, so automation and Auto Amount don't step the cut.
+
+**Every project** (the sound doesn't change):
+
+- Less CPU: about 26 % less, 40 % on a mono track.
+- A broken input (values that aren't numbers, or are infinite) is read as silence.

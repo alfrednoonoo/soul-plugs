@@ -126,3 +126,17 @@ The preset browser, menus, tooltips, typed values and dialogs work as in the oth
 - **Clip** (0 to 12 dB, 3 by default): how hard it works. Its ceiling sits 12 dB minus Clip over Ceiling, so 12 clips right at Ceiling and 0 almost never touches anything. 2 to 4 dB is the usual range, for dense, drum-heavy material.
 - The curve is linear up to 6 dB under its ceiling, then bends smoothly into it, which gives fewer harsh harmonics than a hard clip. It runs at Limit's oversampled rate, so at 2x and up its harmonics fold back far less.
 - The history shows what the clipper takes in orange over the limiter's red. True peak and the final clip at Ceiling work as before.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Limit you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- Moving **Lookahead** or **Style** while playing no longer lets a peak through to the final clip.
+- **Dither** comes after the Output knob and Gain lock, so the output stays exactly on the 16- or 24-bit grid.
+- Moving **Ceiling** no longer bumps the level of material that isn't being limited.
+
+**Every project** (the sound doesn't change):
+
+- About 10 % less CPU at the defaults, 14 % with oversampling off.

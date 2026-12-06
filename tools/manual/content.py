@@ -1,7 +1,7 @@
 # Hand-written content for the Soul Plugs manual: plugin metadata, quick starts, the shared
 # chapters, and descriptions for controls the per-plugin manuals don't table.
 
-VERSION = "1.7.4"
+VERSION = "1.7.5"
 
 PARTS = [
     ("Dynamics", "Plugins that react to level: they turn things down, or up, when the sound gets louder or quieter.",
@@ -309,6 +309,12 @@ Soul Plugs is a set of seventeen plugins that share one design, so once you know
 **Mac** (Intel and Apple silicon, macOS 11 or later). Unzip `SoulPlugs-<version>-macos.zip` and double-click `Install Soul Plugs.command`. The first time, macOS blocks it because the plugins aren't signed with an Apple Developer ID: click *Open Anyway* in *System Settings > Privacy & Security* and confirm. It installs the VST3s to `~/Library/Audio/Plug-Ins/VST3` and the Audio Units to `~/Library/Audio/Plug-Ins/Components`, and clears the flag macOS puts on downloaded files, which would otherwise stop them loading. Use the VST3s in REAPER, Live, Cubase, Bitwig and Studio One, and the Audio Units in Logic Pro and GarageBand.
 
 **Updating from Fancy Plugs.** Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, and from 1.7.4 their files are named Soul too (`Soul Comp.vst3`, `Soul Comp.component`). Hosts find a plugin by its ID, which hasn't changed, so projects saved with an earlier version still find them and sound the same. When you update from 1.7.3 or earlier, remove the old `Fancy …` files so each plugin isn't listed twice: on Windows, delete the `Fancy ….vst3` folders from `C:\Program Files\Common Files\VST3`; on a Mac, the install script removes them for you. The first time each plugin opens, it copies your user presets from the old `Fancy Plugs` folder to `Soul Plugs`, and leaves the old folder as it was.
+
+## Old projects keep their sound
+
+Version 1.7.5 brings fixes from a review of every plugin's sound engine. Some change the sound a little: Soul Gate no longer chatters on bass notes, Soul Comp's make-up gain no longer moves where compression starts, and several controls glide instead of stepping when you automate them. So that no mix changes behind your back, **a project saved before 1.7.5 keeps the engine it was made with** and sounds exactly as it did. **A plugin you insert from 1.7.5 on gets the newest engine** and every fix. The fixes that don't change the sound, such as using less CPU and reading a broken input as silence, reach every project. Each plugin's chapter ends with *New in 1.7.5*, which says which fixes are for new instances only.
+
+To give a track in an old project the new sound, save its settings with **+ New**, insert a fresh instance of the plugin, load that preset into it, and remove the old one. Copying the old plugin, or saving it with your host's own preset menu, copies its old engine too.
 
 ## Putting a plugin on a track
 

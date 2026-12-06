@@ -222,3 +222,8 @@ The header has, between the I/O pill and the output knob:
 
 Drawing or editing a curve, clearing it, and learning or clearing a noise profile are undo steps too, and A and B each keep their own curves and profile.
 
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- Less CPU at 4096: EQ about 19 % less, Subtract 14 %, Gate 11 %, Compressor 4 %.

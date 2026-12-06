@@ -663,6 +663,10 @@ def download():
     <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all seventeen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. Projects saved with any earlier version load and sound exactly as before.</p>
   </section>
   <section>
+    <h2>Old projects keep their sound</h2>
+    <p class="lede">Version 1.7.5 brings fixes from a review of every plugin’s sound engine, and some change the sound a little. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a plugin you insert from 1.7.5 on gets the newest engine and every fix. The fixes that don’t change the sound, such as using less CPU, reach every project. To give a track in an old project the new sound, save its settings with <strong>+ New</strong>, insert a fresh instance, load that preset into it and remove the old one. The manual lists each plugin’s fixes under <em>New in 1.7.5</em>.</p>
+  </section>
+  <section>
     <h2>Updating from Fancy Plugs</h2>
     <p class="lede">Up to version 1.7.2 the suite was called Fancy Plugs. Your DAW now lists the plugins as Soul Comp, Soul EQ and so on, and from 1.7.4 their files are named Soul too (<code>Soul Comp.vst3</code>). Hosts find a plugin by its ID, which hasn’t changed, so saved projects still find them. When you update from 1.7.3 or earlier, delete the old <code>Fancy ….vst3</code> folders on Windows; on a Mac the install script removes the old bundles for you. The first time each plugin opens, it copies your user presets from the old <code>Fancy Plugs</code> folder to <code>Soul Plugs</code>.</p>
   </section>

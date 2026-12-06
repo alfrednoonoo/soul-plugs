@@ -119,3 +119,16 @@ While Duck is above 0, a red **DUCK** tag shows beside EDIT on the main window, 
 ## Credits
 
 UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://www.figma.com/community/file/967866927752067729. Modified from the original.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Kicker you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Ceiling** holds the true peak the way Soul Limit does, and adds less latency while it's on: 64 samples at 48 kHz instead of 104.
+
+**Every project** (the sound doesn't change):
+
+- A broken input (values that aren't numbers, or are infinite) on the track or on Duck's key is read as silence, so it can't stop Kicker.
+- Duck uses a little less CPU.

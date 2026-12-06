@@ -250,3 +250,9 @@ The header has, between the I/O pill and the output knob:
 
 Adding, deleting and resetting bands, and dragging them on the graph, are undo steps too.
 
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- Less CPU: 8 bells about 42 % less, 24 bells about 32 % less, dynamic bands about 6 % less.
+- In Linear mode the graph's total curve shows what the chosen **FIR length** really does, so a short length's weaker low end is drawn (see FIR length in the EDIT drawer).

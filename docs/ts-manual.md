@@ -41,3 +41,15 @@ Tick **Listen to change** in the footer to hear only what Soul TS adds or takes 
 ## Presets
 
 Default; Snare snap, Kick punch and Room tame (Drums); Tighten loop and Pump (Mix); Guitar pluck and Sustain bloom (Instruments).
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul TS you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- A detector **Highpass** or **Lowpass** costs nothing while it's off, and starts from rest when you switch it on.
+
+**Every project** (the sound doesn't change):
+
+- About 40 % less CPU.

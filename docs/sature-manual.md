@@ -86,3 +86,9 @@ Every new setting's default is the old sound, exactly.
 ## Presets
 
 Default; Tape warmth and Top sparkle (Mix); Tube glow (Vocals); Transistor edge, Clip it and Parallel crush (Drums); Bass drive (Bass).
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- On a mono track in Stereo it works out one channel, not two (about 28 % less CPU), and settled settings cost less.

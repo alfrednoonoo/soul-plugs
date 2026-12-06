@@ -1,6 +1,6 @@
 # Soul Plugs
 
-Seventeen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.4**.
+Seventeen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel and Apple silicon, VST3 and Audio Units), built for personal use and signed off by ear in REAPER. Version **1.7.5**.
 
 | Plugin | What it does |
 |---|---|
@@ -22,7 +22,22 @@ Seventeen effects for Windows 10 and 11 (x64, VST3) and macOS 11 or later (Intel
 | Soul Chorus | New in 1.7.0: chorus with five modes (Classic, Ensemble, Dimension, Doubler, Flange), 1 to 6 voices, Tempo sync, Age and ducking |
 | Soul Harmony | New in 1.7.4: three extra voices (Soprano, Alto, Tenor) sung from one lead vocal, in key from a scale, from MIDI notes or fixed in semitones, keeping the vowels' colour and the singer's vibrato |
 
-## What's new in 1.7.4
+## What's new in 1.7.5
+
+Fixes from a review of every plugin's sound engine. **Projects saved before 1.7.5 keep their sound:** each one keeps the engine it was made with. **A plugin you insert from 1.7.5 on gets the newest engine** and every fix. To give a track in an old project the new sound, save its settings with **+ New**, insert a fresh instance, load the preset into it and remove the old one (copying the old plugin copies its old engine too).
+
+- **For new instances only** (they change the sound a little; each was measured, then blind-tested by ear where it could be heard, on real recordings before it became the default):
+  - **Soul Gate** decides on the loudest level of the last 25 ms, so bass notes no longer make it chatter; Hold works in expander mode, and the expander no longer distorts bass.
+  - **Soul Comp** and **Soul MultiComp**: with Feedback detection, make-up gain (and Comp's Character Post) no longer moves where compression starts, so a new Comp with Auto make-up compresses less and comes out a few dB louder.
+  - **Soul Limit**: moving Lookahead or Style no longer lets a peak through, moving Ceiling no longer bumps the level, and Dither comes after Output and Gain lock.
+  - **Soul Delay**, **DS** and **DS-Mini**: Motion's Rate and Random, Character Amount, Ducking's threshold, Threshold, Range and Amount glide instead of stepping when moved or automated.
+  - The output **Ceiling** in Soul Delay, DS, Exciter, Gate and Kicker catches true peaks as Soul Limit does, with less latency (64 samples at 48 kHz instead of 104).
+  - Detector and output filters switched on after being off start from rest (Comp, Gate, TS, Chorus), and cost nothing while off; Soul Exciter at its defaults uses almost no CPU.
+- **For every project** (the sound doesn't change): less CPU in almost every plugin, often 20 to 50 % (Delay's plain taps about half, TS 40 %, EQ's bells 30 to 40 %); a broken input (not a number, or infinite) is read as silence in Kicker, Room, DS and DS-Mini; Delay, Verb and Room tell the host their tail never ends while frozen, and Chorus and Harmony report their tails, so renders keep them; Harmony no longer loses a MIDI note sent in an empty block.
+
+Each plugin's chapter in the manual ends with *New in 1.7.5*, listing its fixes.
+
+## What was new in 1.7.4
 
 - **A new plugin: Soul Harmony.** Three extra voices, Soprano, Alto and Tenor, sung from one lead vocal. Each follows the singer at an interval taken from a key and scale, from MIDI notes you play, or fixed in semitones, and keeps the singer's vibrato and timing; the vowels keep their colour, so a voice a fifth up doesn't sound like a cartoon. A scrolling piano roll shows the sung pitch and each voice. It's made for one voice singing one note at a time.
 - **The plugin files are named Soul too:** `Soul Comp.vst3` and `Soul Comp.component` in place of `Fancy Comp.vst3` and `Fancy Comp.component`. Hosts find a plugin by its ID, which hasn't changed, so projects saved with any earlier version still find the plugins and sound exactly as before. Delete the old `Fancy …` files when you install (see "Updating from Fancy Plugs"); the Mac install script does it for you.

@@ -99,3 +99,17 @@ Offline renders and exports sound the same as playback, at any block size, in bo
 ## Menus, undo, A/B and Compare
 
 The preset browser, menus, tooltips, typed values and dialogs work as in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `60`, `60 ms` and `0.06 s` all mean 60 ms.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul DS you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- **Threshold** and **Range** glide over 20 ms when they move, so automation and Learn don't step the cut.
+- **Ceiling** holds the true peak the way Soul Limit does, and adds less latency while it's on: 64 samples at 48 kHz instead of 104.
+
+**Every project** (the sound doesn't change):
+
+- Less CPU: about 26 % less at the defaults, 40 % on a mono track, 45 % in Linear phase (which now works only on the bands it cuts).
+- A broken input (values that aren't numbers, or are infinite) is read as silence.

@@ -205,3 +205,18 @@ The header has, between the I/O pill and the output knob:
 - **Shape:** how long each opening lasts, 5 to 100 % of the step. 50 % by default.
 
 Lowpass, Highpass and De-bleed are for audio and don't touch the pulse. With Lookahead on, the audio is delayed and the pulse isn't, so each opening starts Lookahead ahead of the beat. While the song is stopped it keeps going at the last tempo and lines up with the beat again on play; with no host tempo it runs at 120 BPM and the drawer says so. With MIDI trigger ticked, MIDI wins and the Host sync controls dim.
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul Gate you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- The gate decides on the loudest level of the last 25 ms, so a bass note no longer makes it chatter around Threshold. It stays open for the longer of **Hold** and 25 ms after the level falls.
+- **Hold** works with Ratio under inf:1 (the expander) too, as the Controls table says, and the expander no longer distorts bass.
+- A detector **Highpass** or **Lowpass** costs nothing while it's off, and starts from rest when you switch it on.
+- **Ceiling** holds the true peak the way Soul Limit does, and adds less latency while it's on: 64 samples at 48 kHz instead of 104.
+
+**Every project** (the sound doesn't change):
+
+- Less CPU: about 24 % less in stereo, 31 % less on a mono track, 17 % less with three bands.

@@ -60,3 +60,11 @@ Tick **Listen to voices** in the footer to hear only the three voices, without t
 ## Presets
 
 Default (a third above, a third below and a sixth below); Thirds above, Close below, MIDI chords, Deep double, Bright double and Pitch corrected lead (Vocals); Octaves, Power fifths and Choir pad (Creative).
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- A MIDI note sent in an empty block, or timed past a block's end, is no longer lost.
+- Harmony tells the host how long its tail rings (70 ms), so a render keeps the voices' last moments.
+- The voices' reads cost a little less CPU.

@@ -192,3 +192,14 @@ The header has, between the I/O pill and the output knob:
 
 Splitting, merging, adding and deleting bands are undo steps too, and with Link bands on, one drag that moves every band is one step.
 
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. A project saved before 1.7.5 keeps the engine it was made with, so it sounds exactly as it did; a Soul MultiComp you insert from 1.7.5 on gets the fixes in the first list (see *Old projects keep their sound* in First steps).
+
+**New instances only:**
+
+- A band with **Feedback detect** on listens to itself before its Gain and make-up, so turning them up no longer moves where compression starts.
+
+**Every project** (the sound doesn't change):
+
+- Less CPU: no level conversion while a band is under its knee, and on a mono track the crossover, the detector EQ and the shelves run once.

@@ -74,3 +74,11 @@ CPU at 48 kHz is in `docs/measurements/room.txt`.
 ## Presets
 
 Default; Small room (Rooms); Drum room (Drums); Vocal plate and Ducked vocal (Vocals); Big hall (Halls); Ambient wash (Ambient); Send, all wet (Sends).
+
+## New in 1.7.5
+
+These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
+
+- A broken input (values that aren't numbers, or are infinite) on the track or the ducking key is read as silence, so it can't stay in the reverb.
+- Less CPU: 4 to 12 % less, depending on Quality.
+- While **Freeze** is on, Room tells the host its tail never ends (now 60 s in Audio Unit hosts, as Delay and Verb).
