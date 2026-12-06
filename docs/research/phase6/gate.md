@@ -120,7 +120,7 @@ Who is most used: 2026 gate roundups put FabFilter Pro-G near the top, with soni
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Threshold −30 dB, Hysteresis −6 dB: **may be heard** on seven clips; only the chords, which never reach Threshold, render identically. Worst window up to −9.8 dB; extreme (Hold 2, RMS size 0) up to +7.8 dB. The difference is when the gate opens and closes, not a level change (levels within 0.02 dB), so it's as loud as the signal wherever the two engines' timing differs. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
-*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the break: **16/16, heard** (p < 0.0001). The preference round (16 blind shootouts) is still to do; only one is logged, which picked the new one. Revision 1 keeps GATE-2 until it's done.
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the break: **16/16, heard** (p < 0.0001). Preference: one blind shootout, the new one, which the user confirmed as the choice (6 December 2026: the blind test made them surer, though one trial isn't the rule's 16). **Ships** in revision 1.
 
 **P6-GATE-3. Hold in expander mode.** Kind: correctness. Priority: high. Effort: S. **Changes output** in expander mode only; old path kept. No parameter. Hold the expander's target at its maximum for Hold, as Upward does (`GateDsp.cpp:918-928`). Expected: THD of a 50 Hz tone 5 dB under Threshold at 2:1 from −33 dB (Release 100 ms) to −148 dB (model). Test: that case in a unit test, THD < −100 dB; the manual's statement (`docs/gate-manual.md:29`) becomes true.
 
@@ -128,7 +128,7 @@ Who is most used: 2026 gate roundups put FabFilter Pro-G near the top, with soni
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): expander, Threshold −30 dB, Ratio 2: **may be heard** on all eight. Release 100 ms: worst window −0.9 to −57.4 dB; Release 20 ms: −55.2 to +1.8 dB. Levels within 0.07 dB. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
-*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the A#m loop: **12/16, heard** (p = 0.038, the threshold exactly). The preference round (16 blind shootouts) is still to do; only one is logged, which picked the new one. Revision 1 keeps GATE-3 until it's done.
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the A#m loop: **12/16, heard** (p = 0.038, the threshold exactly). Preference: one blind shootout, the new one, which the user confirmed as the choice (6 December 2026: the blind test made them surer, though one trial isn't the rule's 16). **Ships** in revision 1.
 
 **P6-GATE-4. Mono buses processed once.** Kind: performance. Priority: medium. Effort: S. **Bit-exact.** No approval. §3 e. Test: the mono-bus test renders identical; CPU on a mono bus about half.
 

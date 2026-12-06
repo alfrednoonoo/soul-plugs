@@ -189,7 +189,6 @@ Tests 1 to 8 are in `tests/HarmonyTests.cpp`; test 9 runs from the shared tests 
 Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's evidence and *As built* are in `docs/research/phase6/harmony.md`.
 
 - **Same sound everywhere (every project):** P6-HARMONY-2's grain reads (one range check per grain sample, not two), P6-HARMONY-5 (MIDI in an empty block or past a block's end is applied, not lost), P6-HARMONY-6 (the tail is reported).
-- **DSP revision 1, new instances only** (`HarmonyDsp::latestDspRevision`). For the v1.7.5 manual, the fix only new instances get:
-  - P6-HARMONY-4: changing Lead voice range, Quality or Input while bypassed no longer dips the bypassed sound.
+- **No DSP revision** (`HarmonyDsp::latestDspRevision` is 0): P6-HARMONY-4 was built as revision 1 and taken out after the user's blind A/B (6 December 2026, preferred the old sound), so new instances sound as v1.7.4 and the manual has nothing new-instance-only for Harmony.
 - **Not yet:** P6-HARMONY-2's H1 and H4 (later), P6-HARMONY-1 and 3 (step 5), P6-HARMONY-7 to 9 (step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/HarmonyP6Tests.cpp`.

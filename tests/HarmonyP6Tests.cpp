@@ -1,7 +1,7 @@
 // Phase 6 for Soul Harmony (docs/research/phase6/harmony.md, section 6): P6-HARMONY-5 (MIDI in a
 // block with no samples, or past its end, is applied, not dropped), the grain-read half of
-// P6-HARMONY-2 (bit-exact: the existing render tests cover it), and revision 1's P6-HARMONY-4 (a
-// reconfiguration's fade leaves a bypassed signal alone). P6-HARMONY-2's H1 (the hop found without
+// P6-HARMONY-2 (bit-exact: the existing render tests cover it) and P6-HARMONY-6 (the tail).
+// P6-HARMONY-4 was taken out of revision 1 (user, 6 December 2026). P6-HARMONY-2's H1 (the hop found without
 // a division per sample) is checked against LegacyHarmonyV174Dsp, the engine as released in v1.7.4.
 
 #include "HarmonyDsp.h"
@@ -277,74 +277,6 @@ TEST_CASE ("Harmony P6-HARMONY-5: a note-off timed past the block's end still en
     };
 
     REQUIRE (run (true) == run (false));
-}
-
-TEST_CASE ("Harmony P6-HARMONY-4: at revision 1, a Range change fades only the processed signal", "[harmony][p6]")
-{
-    const auto bypassed = GENERATE (false, true);
-    INFO ("bypassed " << bypassed);
-
-    const auto input = sung ((int) (1.0 * rate));
-    const auto change = (int) (0.5 * rate);
-
-    const auto run = [&] (int revision)
-    {
-        HarmonyDsp::Targets t;
-        t.bypass = bypassed;
-        t.dspRevision = revision;
-
-        HarmonyDsp dsp;
-        dsp.setTargets (t);
-        dsp.prepare (rate);
-
-        auto left = input, right = input;
-
-        for (int start = 0; start < (int) input.size(); start += 256)
-        {
-            if (start >= change)
-                t.range = HarmonyDsp::highRange;
-
-            dsp.setTargets (t);
-            juce::MidiBuffer midi;
-            float* channels[] { left.data() + start, right.data() + start };
-            dsp.process (channels, 2, std::min (256, (int) input.size() - start), midi);
-        }
-
-        return left;
-    };
-
-    const auto old = run (0);
-    const auto now = run (HarmonyDsp::latestDspRevision);
-
-    if (! bypassed)
-    {
-        // Not bypassed, the fade is where it was: the same to the bit.
-        REQUIRE (now == old);
-        return;
-    }
-
-    // Bypassed: the quietest 5 ms after the change is no quieter at revision 1.
-    const auto quietest = [&] (const std::vector<float>& y)
-    {
-        auto lowest = 1.0e9;
-        const auto window = (int) (0.005 * rate);
-
-        for (int from = change; from + window < change + (int) (0.1 * rate); from += window / 2)
-        {
-            auto peak = 0.0;
-
-            for (int i = from; i < from + window; ++i)
-                peak = std::max (peak, std::abs ((double) y[(size_t) i]));
-
-            lowest = std::min (lowest, peak);
-        }
-
-        return lowest;
-    };
-
-    const auto quietOld = quietest (old), quietNow = quietest (now);
-    CAPTURE (quietOld, quietNow);
-    CHECK (quietNow >= quietOld);
 }
 
 TEST_CASE ("Harmony P6-HARMONY-6: the tail covers the voices' longest lag", "[harmony][p6]")

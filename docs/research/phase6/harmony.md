@@ -123,7 +123,7 @@ Conclusions: our real-time engine choice matches the category. The two places wh
 
 *A/B step 1* (5 December 2026: FancyBench `revisions`, build of run 46702352700, on the user's eight clips; figures are the difference's worst 400 ms window against the signal, where step 1 of section 5's rule needs −60 dB or lower): Bypass on, Lead voice range switching Mid and High every 3 s: **may be heard** on all eight; whole clip −21.8 to −51.7 dB, worst window −11.3 to −40.5 dB, levels within 0.06 dB. The difference is the old engine's fade dipping the bypassed signal at each switch, the fault this item removes. Latency 1190 samples on both. Steps 2 and 3 (`difference.wav`, then ABX) are the user's.
 
-*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the bass: **16/16, heard** (p < 0.0001). The preference round (16 blind shootouts) is still to do; only one is logged, which picked the old one. Revision 1 keeps HARMONY-4 until it's done.
+*A/B steps 2 and 3* (6 December 2026, the user, Lacinato ABX, `old.wav` against `new-matched.wav`, 16 trials, 12 or more right = heard): the bass: **16/16, heard** (p < 0.0001). Preference: one blind shootout, the old one, which the user confirmed as the choice (6 December 2026: the blind test made them surer, though one trial isn't the rule's 16). **Taken out of revision 1**: Harmony's `latestDspRevision` is 0 again, its revision-1 branch and test removed, so new instances keep v1.7.4's sound. Not a step-6 choice for now.
 
 **P6-HARMONY-5: Apply MIDI in 0-sample blocks and past the block end.** Correctness. Priority low. Effort S. Bit-exact for normal hosts. Test: a 0-sample block carrying a note-on, then audio: the voice sounds.
 

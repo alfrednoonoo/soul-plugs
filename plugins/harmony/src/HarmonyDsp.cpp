@@ -1407,7 +1407,6 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
         return;
 
     const auto& t = current;
-    const auto revised = t.dspRevision >= 1;   // Phase 6 (P6-CORE-1)
 
     // A change of range, quality or input fades out, resets the analysis and fades back in.
     if (t.range != activeRange || t.highQuality != activeHighQuality || t.stereoInput != activeStereo)
@@ -1625,19 +1624,6 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
             w += highBlend * (high - w);
 
             auto out = (w * wetGain + lead[c] * dryGain) * outGain;
-
-            // Phase 6, revision 1 (P6-HARMONY-4): a reconfiguration's fade is on the processed
-            // signal only, so a bypassed track doesn't dip. Not bypassed, the same to the bit.
-            if (revised)
-            {
-                out *= switchAmount;
-
-                if (bypassAmount > 0.0)
-                    out += (x[c] - out) * bypassAmount;
-
-                channels[c][i] = (float) out;
-                continue;
-            }
 
             if (bypassAmount > 0.0)
                 out += (x[c] - out) * bypassAmount;

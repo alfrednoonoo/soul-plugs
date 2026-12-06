@@ -91,11 +91,12 @@ public:
         bool listen = false, bypass = false;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-HARMONY-4.
+        // engine and still the latest: P6-HARMONY-4 was taken out of revision 1 (user, 6 December
+        // 2026, the A/B's blind preference).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 0;
 
     HarmonyDsp();
 
