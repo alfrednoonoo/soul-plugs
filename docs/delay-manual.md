@@ -99,7 +99,7 @@ The `EDIT` link in the footer holds the note multiplier for the selected tap, Ou
 
 None.
 
-## Phase 4 additions
+## More controls
 
 - **Freeze** (tap graph): the repeats hold for as long as it's on and new input isn't heard, for pads and transitions. It fades in and out over 30 ms and can be automated.
 - **Ceiling** (drawer): holds the output's true peak under this level, so feedback at 100 % and over can't clip the bus. Off at the bottom.

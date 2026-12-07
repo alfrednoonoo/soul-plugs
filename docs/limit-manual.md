@@ -56,7 +56,7 @@ Inside, it runs at 4x the sample rate by default, then a final true-peak stage c
 | Meter ballistics | EBU, RMS | EBU | What the LUFS bar shows: short-term loudness, or plain RMS over 300 ms |
 | Reset loudness | button | | Same as clicking the read-outs |
 
-### Bands (Phase 4)
+### Bands
 
 The **BANDS** card, between the history and the LIMITER card, splits the signal into up to four frequency bands and limits each on its own before the LIMITER card's limiter. A plain limiter turns everything down when the kick hits, so the vocal and the cymbals pump with it; with the bass limited in its own band, the bands above keep their level. In a test mix pushed 8 dB, three bands cut the dip in a steady tone after each kick from about 5 dB to under 1.5 dB.
 
@@ -93,7 +93,7 @@ A song that only reaches the target with a lot of reduction will sound squashed.
 | Mixing | Transparent peak guard | Clean, Threshold 0, Ceiling -0.3 |
 | Utility | 16-bit bounce | Ceiling -0.3, Dither 16-bit shaped |
 
-## Phase 4 additions
+## More controls
 
 - **Gain lock** (footer): turns the output down by as much as Threshold pushes it up, so you hear what the limiting does rather than the extra level.
 - **Auto to target** (top row): play the track and click it. It listens for 10 s and moves Threshold once, so the integrated loudness meets the Target. Greyed while Gain lock is on.
@@ -119,7 +119,7 @@ The preset browser, menus, tooltips, typed values and dialogs work as in the oth
 
 **≈ Compare** is especially useful here: it plays the input at the output's loudness, so you hear what the limiting does without the extra loudness fooling you.
 
-## Clip before limiting (Phase 4)
+## Clip before limiting
 
 **EDIT > Clip before limiting** puts a soft clipper in front of the limiter, the usual clip-then-limit mastering chain. It shaves the fastest peaks (kick and snare clicks, a few ms long), so the limiter, which can only turn the whole signal down, has less to do: at the same push you get up to about 1 dB more loudness and gentler limiting, for a little distortion hidden inside the transients.
 

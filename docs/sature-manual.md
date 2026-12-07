@@ -44,7 +44,7 @@ A saturator with six curves. It adds harmonics, the warmth or grit of driving ta
 
 Latency at 48 kHz is in `docs/measurements/sature.txt`.
 
-## Outer bands (Phase 4)
+## Outer bands
 
 Low and High set the band Sature saturates; below Low and above High pass clean. **EDIT > Outer bands** drives those two as well:
 
@@ -53,7 +53,7 @@ Low and High set the band Sature saturates; below Low and above High pass clean.
 
 The outer bands use the same Type, Character, Tone and Tape HF loss as the main band, and Auto gain keeps each at its level. Their edges are the same steep 48 dB/oct filters, so no frequency is driven twice. An outer band exists only while its edge is set: with Low at Off, the low pair dims. While either is driven, the BAND card takes a light tint and names it. Each driven outer band costs about as much CPU again as the main band.
 
-## Diode and Fold (Phase 4)
+## Diode and Fold
 
 Two more Types, after Clip:
 
@@ -62,7 +62,7 @@ Two more Types, after Clip:
 
 Both alias no more than Clip at the same settings. Auto gain for these two is measured at 4x, so at Off and 2x Fold can be louder than the other Types at very high Drive.
 
-## Shape and Tone and stereo (Phase 4)
+## Shape and Tone and stereo
 
 The EDIT drawer has two pages, switched beside its title.
 

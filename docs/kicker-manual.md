@@ -89,7 +89,7 @@ In **⚙ EDIT** (Sub):
 
 Switching mode while playing crossfades over 20 ms. Presets **Sub: Deep 808**, **Sub: Tight Punch** and **Sub: Tom Drop** are in the Kick category.
 
-## Phase 4 additions
+## More controls
 
 - **Sub length:** ends the sub this long after each hit, with a short fade, so a long tail doesn't run into the next kick. Off at the top.
 - **Make-room:** cuts the source kick's lowest end below its frequency (60 Hz by default), so the sub has it to itself.

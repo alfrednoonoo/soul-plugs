@@ -11,9 +11,9 @@ A spectral processor. It splits the sound into thousands of narrow frequency ban
 | Compressor | Threshold, and a ratio curve | Compresses each frequency above its threshold, by the ratio set for that frequency: a dynamic EQ |
 | Subtract | | Removes a learned noise, such as hiss, hum or air conditioning |
 | Convolve L/R | | Convolves the left input with the right one |
-| Resonance | | New in 1.6.0: finds narrow peaks, such as a ringing snare or a boxy vocal, and turns them down only while they're there |
+| Resonance | | Finds narrow peaks, such as a ringing snare or a boxy vocal, and turns them down only while they're there |
 
-EQ, Gate and Compressor each keep their own curve, so changing mode doesn't lose them. New in 1.7.1: Compressor also has a ratio curve, and with **Mid/Side** on, every mode works on mid and side, each with its own curves.
+EQ, Gate and Compressor each keep their own curve, so changing mode doesn't lose them. Compressor also has a ratio curve, and with **Mid/Side** on, every mode works on mid and side, each with its own curves.
 
 ## The graph
 
@@ -60,7 +60,7 @@ Each frequency is judged by the loudest level within two of its neighbours. That
 
 ## Ratio curve
 
-New in 1.7.1. In Compressor mode, the ratio can be different at each frequency, so Compressor mode becomes a dynamic EQ: the threshold curve says where to act, the ratio curve says how hard, and Attack and Release say how fast. A cut appears only at the frequencies that go over their threshold, and only while they do.
+In Compressor mode, the ratio can be different at each frequency, so Compressor mode becomes a dynamic EQ: the threshold curve says where to act, the ratio curve says how hard, and Attack and Release say how fast. A cut appears only at the frequencies that go over their threshold, and only while they do.
 
 The **Threshold | Ratio** switch at the graph's top left picks which curve the points edit. The other curve stays drawn, dimmed and dashed.
 
@@ -119,7 +119,7 @@ Both channels get the same cut, so the stereo image never moves. (With Mid/Side 
 
 ## Mid/Side
 
-New in 1.7.1. With **Mid/Side** ticked in EDIT, every mode works on mid (what's the same in both channels, the centre) and side (the difference, the width) instead of left and right, and turns the result back into left and right at the output. Convolve L/R stays left and right, and a mono track is unchanged.
+With **Mid/Side** ticked in EDIT, every mode works on mid (what's the same in both channels, the centre) and side (the difference, the width) instead of left and right, and turns the result back into left and right at the output. Convolve L/R stays left and right, and a mono track is unchanged.
 
 A **Mid | Side** switch appears right after the Mode switch. It picks which one the graph shows and the points edit: the mid and the side each have their own curves in every mode (EQ, threshold, ratio and Resonance's depth curve), and the graph's spectra, reduction and **Learn** in the top row follow the side you're on. The two start as you'd expect: the mid keeps the curves you had in left and right, and the side starts from each mode's default (flat in EQ, -60 dB for the Gate's threshold, -30 dB for the Compressor's). The switch is a view: it isn't saved, and it changes nothing you hear.
 

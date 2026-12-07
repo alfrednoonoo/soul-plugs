@@ -81,15 +81,15 @@ Turning MIDI off, or changing Lookahead, ends a sounding note.
 | Drum trigger to MIDI | Notes with velocity from each hit |
 | Gentle expander | -12 dB of downward expansion |
 
-## Phase 4 additions (EDIT drawer)
+## More in the EDIT drawer
 
 - **MIDI trigger:** play the gate from MIDI. A note-on opens it and its note-off closes it; the detector is ignored. Route a MIDI track to Soul Gate in your host.
 - **Learn:** play the track and click it; after 3 s Threshold sits a third of the way up from the bleed to the hits.
 - **Ratio:** at inf:1 the gate closes as before. Lower, it's an expander: the level falls this many dB for each dB under Threshold, never deeper than Range.
 - **De-bleed:** raises Threshold while the sound outside Highpass and Lowpass is louder than inside, so a loud cymbal can't open a tom's gate. Set Highpass and Lowpass first; without them it has nothing to compare.
 - **Detector input** now also offers **Mid** and **Side**.
-- **Ceiling** (v1.7.1), under Learn: Off, or -12 to 0 dBTP. It holds the output's true peak under that level, in every mode; Upward is what needs it, since its boost can push peaks over 0 dBFS. Pick a value from the list, or choose **Type a value...** (or Ctrl-click it) to type one. Off is out of the path and adds no latency; on adds a little, which the host compensates.
-- **Up ratio** (v1.7.1) takes Ratio's place while Mode is Upward (see Upward mode). Gate's Ratio keeps its own value.
+- **Ceiling**, under Learn: Off, or -12 to 0 dBTP. It holds the output's true peak under that level, in every mode; Upward is what needs it, since its boost can push peaks over 0 dBFS. Pick a value from the list, or choose **Type a value...** (or Ctrl-click it) to type one. Off is out of the path and adds no latency; on adds a little, which the host compensates.
+- **Up ratio** takes Ratio's place while Mode is Upward (see Upward mode). Gate's Ratio keeps its own value.
 
 ## Transient detector
 
@@ -116,7 +116,7 @@ Use it on a drum mic whose bleed changes level through a song, such as a tom mic
 - It raises peaks by up to Boost, so the output can pass 0 dBFS. Set **Ceiling** in the EDIT drawer, or turn **Output** down by about Boost.
 - It lifts a whole drum loop alike, hits and decays, so it adds no punch: that's Soul TS's job.
 
-## Bands (Phase 4)
+## Bands
 
 The **BANDS** card, between the history and the envelope card, splits the signal into up to three frequency bands and gates each one on its own sound. A close mic hears more than its own drum: on a tom mic, a gate set low enough to keep the tom's ring is held open by the cymbals, and one set high enough to shut in the gaps still lets every cymbal through while the tom rings. With the lows in their own band, the tom opens the lows, and the highs open only when there's enough high end of their own. On a test tom mic, two bands cut the cymbal while the tom rang by 10 to 13 dB and in the gaps by the full Range, with the tom kept; the best single-band setting cut the cymbal while the tom rang by under 2 dB.
 
@@ -197,7 +197,7 @@ The header has, between the I/O pill and the output knob:
 - **≈ Compare** plays the input instead of the output, at the volume that matches the output's loudness, so you hear what the plugin does without a change in loudness fooling you. While it's on, the button is lit and shows the matching gain, such as **+2.4 dB**. The match is measured while Compare is off, over the last 3 seconds, and holds while it's on; it stays within ±24 dB, and isn't updated while either signal is quieter than -70 LUFS. Compare isn't a parameter: it can't be automated, isn't saved and turns off when you close the window. It's separate from **ON**.
 
 
-## Host sync (Phase 4)
+## Host sync
 
 **Detector input > Host sync** opens the gate on the song's beat with no sidechain: a trance gate in Gate mode, a pumping duck in Duck mode. The detector hears a pulse on every step of the host's grid, and each pulse holds the gate open for exactly Shape of the step, whatever Threshold is. Attack, Hold, Release, Range and Ratio shape each opening as they do with audio. In the EDIT drawer, while Host sync is chosen:
 

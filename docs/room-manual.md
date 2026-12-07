@@ -61,7 +61,7 @@ The window is 64 px taller than before (529 px at 100 %) to fit the Decay shape 
 
 CPU at 48 kHz is in `docs/measurements/room.txt`.
 
-## Shimmer (Phase 4)
+## Shimmer
 
 **Shimmer** and **Interval**, in the EDIT drawer's bottom-left corner under the gate, feed the room's tail back into it through a pitch shifter, so each pass comes back an interval higher: octaves rising out of the tail, the classic shimmer sound on pads and slow melodies.
 

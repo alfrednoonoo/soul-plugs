@@ -730,7 +730,7 @@
    "repeat": false,
    "range": null,
    "unit": "",
-   "desc": "See Phase 4 additions"
+   "desc": "See More controls"
   },
   {
    "name": "Ceiling",
@@ -738,7 +738,7 @@
    "repeat": false,
    "range": null,
    "unit": "",
-   "desc": "See Phase 4 additions"
+   "desc": "See More controls"
   },
   {
    "name": "Dual band",
@@ -1398,7 +1398,7 @@
    "repeat": false,
    "range": null,
    "unit": "",
-   "desc": "A little saturation after the bands, before Output. See Phase 4 additions"
+   "desc": "A little saturation after the bands, before Output. See More controls"
   },
   {
    "name": "Group",

@@ -168,7 +168,7 @@ The header has, between the I/O pill and the output knob:
 
 Changes to the module chain (adding, removing, moving or editing a module, and choosing a file) are undo steps too, and A and B each keep their own chain.
 
-## Decay module (Phase 4)
+## Decay module
 
 **Add > Decay** reshapes the IR's decay per band, offline, so it costs nothing while playing. Place it after the modules that make the IR (FILE, the generators). It splits the IR into Low, Mid and High at the two **crossovers** (Low 20 Hz to 1 kHz, 250 Hz by default; High 1 to 16 kHz, 4 kHz), measures each band's decay time (RT60), and makes it the **multiplier** times as long: 0.25x to 4x, 1x leaving the band as it is.
 
@@ -177,7 +177,7 @@ Changes to the module chain (adding, removing, moving or editing a module, and c
 - A band with no measurable decay (an echo pattern, a single click) is left as it is and reads "can't measure".
 - An older Verb plays the IR without the module.
 
-## Ducking and the Gate (Phase 4)
+## Ducking and the Gate
 
 In **SETUP > After the reverb**, two stages act live on the wet signal after the IR, whatever the rack holds:
 
@@ -187,7 +187,7 @@ In **SETUP > After the reverb**, two stages act live on the wet signal after the
 
 Both wait for Low CPU mode's latency, so they act on the wet sound you hear, not 85 ms ahead of it. At Ducking 0 and the Gate off they don't run.
 
-## Freeze and Shimmer (Phase 4)
+## Freeze and Shimmer
 
 **Freeze**, the button at the top right of the display, holds what the reverb is playing for as long as it's on: a pad from the last chord, a held swell under a quiet passage. New playing no longer enters the reverb (the dry signal still plays). It lights purple and the display takes a purple tint while it's on. It fades in over a fifth of a second and never repeats or loops, because it replays the reverb's sound of the last quarter second as a spectrum, not as a recording, and it keeps its stereo width. Turned off, the held sound dies away as the reverb would have, at the IR's own decay time, and the reverb takes new playing again. Freeze can be automated.
 

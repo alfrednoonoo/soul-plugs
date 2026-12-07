@@ -117,7 +117,7 @@ Dynamic bands add no latency. In Compact mode the floating card widens while the
 | Pink tilt | off/on | off | Adds 4.5 dB per octave about 1 kHz, so pink noise reads flat |
 | Peak hold | off/on | off | Adds a fainter line at the highest level. Turn it off to clear it |
 | Smoothing | 0–100 % | 50 % | How slowly the analyzer line moves |
-| Character | Clean, Subtle, Warm | Clean | A little saturation after the bands, before Output. See Phase 4 additions |
+| Character | Clean, Subtle, Warm | Clean | A little saturation after the bands, before Output. See More controls |
 
 ## Match
 
@@ -175,7 +175,7 @@ Changing Phase, FIR length or Oversampling gives one short dropout while the new
 
 Drag the window's edge in REAPER. The graph takes the extra room. The smallest size is 724 x 464; below 781 wide, MATCH in the header is its icon alone. Parameter > UI size still scales everything.
 
-## Phase 4 additions
+## More controls
 
 - **Band solo:** Ctrl-drag a band's handle (Cmd-drag on a Mac) to hear only the part of the sound that band works on, for as long as you hold the mouse. Nothing is saved.
 - **Auto gain** (settings row): keeps the output as loud as the input whatever the curve does, worked out from the curve itself. The trim shows at the graph's bottom right ("auto -2.3").
@@ -184,7 +184,7 @@ Drag the window's edge in REAPER. The graph takes the extra room. The smallest s
 - **Brickwall slope** (Slope, for Low pass and High pass): 96 dB/oct. Everything past the corner goes and what's above it is untouched: a third of an octave past a 100 Hz high-pass is 32 dB down, a third of an octave inside it is level. In Minimum phase it rings about twice as long as 48 dB/oct (about 30 ms at 100 Hz, 100 ms at 30 Hz), which can smear a kick's low end; use Linear phase when that matters, with FIR length 16384 for a corner below about 300 Hz (a shorter FIR softens a low Brickwall's corner). If you've drawn automation for a band's Slope in an older project, it now lands one step lower on the list; the saved Slope itself loads as it was.
 - **Character** (EDIT drawer): **Clean** is the EQ as it always was. **Subtle** adds faint odd harmonics, about 0.1 % at -12 dBFS. **Warm** adds more, led by the 2nd harmonic, about 1.6 % at -6 dBFS. Quiet material passes at its own level; only peaks are coloured, and the level changes by under 0.25 dB at -6 dBFS. It runs at the oversampled rate when Oversampling is on. Auto gain doesn't count it. Changing it fades over 10 ms.
 
-## Spectral dynamics (Phase 4)
+## Spectral dynamics
 
 A dynamic band moves its whole bell or shelf when the level in its region passes Threshold. With **SPECTRAL** on (the chip under ST and DYN, shown while DYN is on), it does the same per frequency inside its shape instead: each frequency has its own level, its own Attack and Release, and its change is weighted by the band's shape, full at its centre and nothing where its curve is flat. A resonance inside a wide band is then cut on its own, and the rest of the band is left alone: the tool for a ringing snare, a harsh vowel or a boomy note.
 

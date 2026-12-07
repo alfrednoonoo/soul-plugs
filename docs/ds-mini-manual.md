@@ -61,7 +61,7 @@ The file goes in `%APPDATA%\Soul Plugs\Soul DS\Presets\From DS-Mini\`.
 
 **Hiss** (after the divider) is the other way round from the rest: it turns everything above 5 kHz down while it's quiet, in the gaps between phrases, and leaves loud passages bright. Amount sets how loud the highs may be and still count as a gap (-56 dBFS plus 4 dB per step, so -36 dBFS at 5) and how deep it cuts (1.8 dB per step). Raise Amount until the hiss in the pauses drops; if quiet singing starts to lose its air, lower it. Auto holds the knob in Hiss. Save as Soul DS preset carries it over as Soul DS's Hiss mode.
 
-## Auto Amount (Phase 4)
+## Auto Amount
 
 Click **Auto** beside the Amount knob and DS-Mini rides Amount with how sibilant the voice is: up to 3 more on harsh passages, up to 3 less on soft ones, around where you set the knob. The knob's arc shows the amount in use.
 

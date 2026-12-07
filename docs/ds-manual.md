@@ -30,7 +30,7 @@ When nothing is being cut, the output is the input, bit for bit.
 | Threshold | -60 to 0 dB | -28 dB | How loud the band must get before it's turned down |
 | Freq | 2-16 kHz | 6.2 kHz | The centre of the band, or where the shelf starts. Typed values take `6200` or `6.2k` |
 | Width | 0.3-3 oct | 1.0 oct | How wide the band is. Locked in Shelf and Hiss |
-| Band, Shelf, Hiss | | Band | Band listens to a range around Freq. Shelf listens to everything above Freq, for cymbals and bright buses. Hiss turns everything above Freq down while it's *quieter* than Threshold: see Phase 4 additions |
+| Band, Shelf, Hiss | | Band | Band listens to a range around Freq. Shelf listens to everything above Freq, for cymbals and bright buses. Hiss turns everything above Freq down while it's *quieter* than Threshold: see More controls |
 | Range | -24 to 0 dB | -12 dB | The most it ever turns down |
 | Attack | 0.1-20 ms | 0.5 ms | How fast the cut comes in |
 | Release | 5-500 ms | 60 ms | How fast it lets go |
@@ -49,9 +49,9 @@ When nothing is being cut, the output is the input, bit for bit.
 |---|---|---|---|
 | Lookahead | Off, 1, 2, 5 ms | Off | Delays the audio but not the detector, so the cut is already moving when an "s" arrives. Adds that much latency |
 | Split filter | Minimum phase, Linear phase | Minimum phase | Linear phase splits the band with linear-phase filters, so nothing around the band shifts in phase. Its band edges are steeper, so it takes a little less off the edges of an "s". Adds about 53 ms of latency |
-| Filter slope | 12, 24, 48 dB/oct | 12 dB/oct | See Phase 4 additions |
+| Filter slope | 12, 24, 48 dB/oct | 12 dB/oct | See More controls |
 | Reduce | Both, Mid, Side | Both | Where the cut lands. Both turns down left and right. Mid turns down only the centre, so a centre vocal is de-essed while wide cymbals keep their highs. Side turns down only the sides. Changing it fades out and back in |
-| Ceiling | Off, -12 to 0 dBTP | Off | See Phase 4 additions |
+| Ceiling | Off, -12 to 0 dBTP | Off | See More controls |
 
 ## Setting it up on a vocal
 
@@ -75,7 +75,7 @@ The presets are good starting points: **Bright female vocal** and **Deep male vo
 | Mix | Bus taming | Wide, Shelf at 6 kHz, Threshold -30, Range -4 |
 | Vocals | Vocal, s and sh | Dual band on: High at the defaults, Low at 3.5 kHz, Threshold -20, Range -9 |
 
-## Phase 4 additions
+## More controls
 
 - **Learn** (footer): play the vocal and click it. The button reads "Listening..." and the note beside it says "2 s of playback"; after 2 s Threshold sits where only the "s" sounds go over it (the 90th percentile of the band's level). With Dual band on it sets Low threshold the same way.
 - **Filter slope** (drawer): how sharply the detector picks out the band. Steeper ignores more of the voice around it. 12 dB/oct is the old sound.

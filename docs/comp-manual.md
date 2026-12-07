@@ -163,7 +163,7 @@ Some settings change the plugin's latency: Oversampling. The plugin reports each
 
 Offline renders, Audacity's Apply, freezing and exporting all sound the same as playback. When the host renders faster than real time, the plugin does the work it would otherwise do in the background before each block, so nothing is skipped.
 
-## Host sync (Phase 4)
+## Host sync
 
 **Detector input > Host sync** ducks on the song's beat with no sidechain kick: the detector hears a virtual kick on every step of the host's grid, so Threshold, Ratio, Attack, Release, Hold and Range shape the duck as they would with a real kick. On the Options page (EDIT > Options):
 
@@ -193,7 +193,7 @@ The header has, between the I/O pill and the output knob:
 
 UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://www.figma.com/community/file/967866927752067729. Modified from the original.
 
-## Optical (Phase 4)
+## Optical
 
 **EDIT > Options > Optical** gives Comp the ballistics of an optical cell, in place of its usual follower and Classic:
 
