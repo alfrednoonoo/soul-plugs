@@ -616,7 +616,7 @@ def plugin_page(slug, manual_pages):
 
 def download():
     w, m = REL["windows"], REL["mac"]
-    xattr = "xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Fancy*.vst3 ~/Library/Audio/Plug-Ins/Components/Fancy*.component"
+    xattr = "xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Soul*.vst3 ~/Library/Audio/Plug-Ins/Components/Soul*.component"
     return f'''<div class="wrap">
   <div class="page-head"><div>
     <h1>Download</h1>
@@ -733,7 +733,7 @@ def whats_new():
     <h1>What’s new</h1>
     <p class="lede">Every release, newest first. A project saved with any version loads and sounds exactly the same in every later one.</p>
   </div></div>
-  <p class="prose" style="margin-top: var(--s4)"><strong>{E(m["version"])}</strong> <span class="tag">Beta</span> is a Mac test build of {E(REL["version"])}, published on {date(m["date"])}. <a href="{R}download/#mac">Mac download</a></p>
+  {f'<p class="prose" style="margin-top: var(--s4)"><strong>{E(m["version"])}</strong> <span class="tag">Beta</span> is a Mac test build of {E(REL["version"])}, published on {date(m["date"])}. <a href="{R}download/#mac">Mac download</a></p>' if m["beta"] else ""}
   {items}
 </div>'''
 
@@ -796,6 +796,8 @@ def main():
     for f in ("site.css", "site.js"):
         shutil.copy(os.path.join(SRC, "assets", f), OUT)
     mpages, n_pages, mb = read_manual()
+    if len(ORDER) != 17:
+        sys.exit(f"The pages say \"seventeen\" plugins, but plugins.json has {len(ORDER)}: update the count in this file.")
     LOGO = logo_svg()
 
     og_default = og_image("fancy-plugs", "Soul Plugs", "Free effects for the whole mix: dynamics, tone and space.", "#00A985", "comp")
@@ -807,7 +809,7 @@ def main():
         og = og_image(g["slug"], g["name"], dict((x[0], x[1]) for x in MANUAL.PARTS)[g["name"]], "#00A985", PLUG[g["plugins"][0]]["views"][0]["image"])
         render(g["slug"] + "/", f'{g["name"]} plugins: Soul Plugs',
                f'{len(g["plugins"])} free plugins: ' + ", ".join("Soul " + PLUG[s]["name"] for s in g["plugins"]) + ".",
-               lambda g=g: strip_html(g["strip"], f'<span>{len(g["plugins"])} of 14 plugins</span>'), lambda g=g: hub(g), current="plugins", og=og)
+               lambda g=g: strip_html(g["strip"], f'<span>{len(g["plugins"])} of {len(ORDER)} plugins</span>'), lambda g=g: hub(g), current="plugins", og=og)
     for s in ORDER:
         p = PLUG[s]; g = GROUP_OF[s]
         og = og_image(s, "Soul " + p["name"], p["kind"], p["accent"], p["views"][0]["image"])
