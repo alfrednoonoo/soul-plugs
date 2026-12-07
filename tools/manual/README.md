@@ -3,7 +3,9 @@
 `docs/manual/Soul-Plugs-Manual-<version>.pdf` (`Fancy-Plugs-Manual-*` up to 1.7.2) is built here, on the PC, from the plugin manuals
 (`docs/<plugin>-manual.md`), the design notes' parameter tables and a release build's screenshots.
 
-1. Download the release run's `FancyPlugs-VST3-<sha>` and `screens-<sha>` artifacts.
+1. Download the release run's `FancyPlugs-VST3-<sha>` and `screens-<sha>` artifacts, and copy `ds-dropdown-reduce@2x.png` and
+   `dsmini-hiss@2x.png` from its `screens-popups-<sha>` into the screens folder (the build stops if a screenshot is missing).
+   Parameters that haven't changed since the last build need no step 2: the committed `ref2.json` holds them.
 2. List each plugin's parameters with FancyBench (`FancyBench params "<bundle>.vst3" > params/Fancy <Name>.txt`, in a
    `params` folder under `%TEMP%\manual`), then run `ref.py` and `desc.py` from the repo root: they match the
    parameters to the design notes' ranges and the manuals' descriptions, and write `ref2.json`.

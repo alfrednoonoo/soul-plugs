@@ -120,7 +120,12 @@ def reference_table(plugin):
 
 
 def shot(name):
-    return "file:///" + os.path.join(SCREENS, name + "@2x.png").replace(os.sep, "/")
+    # A missing file prints as a broken-image icon, as two did in the first 1.7.5 manual: stop instead.
+    path = os.path.join(SCREENS, name + "@2x.png")
+    if not os.path.exists(path):
+        sys.exit(f"No {name}@2x.png in {SCREENS}. Pop-up screenshots (ds-dropdown-reduce, dsmini-hiss) "
+                 "come from the screens-popups-<sha> artifact: copy them in.")
+    return "file:///" + path.replace(os.sep, "/")
 
 
 def figures_html(items, narrow):
