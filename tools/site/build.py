@@ -663,7 +663,7 @@ def download():
   </section>
   <section>
     <h2>Next</h2>
-    <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all seventeen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. Projects saved with any earlier version load and sound exactly as before.</p>
+    <p class="lede">The <a class="link" href="{R}guide/">guide</a> shows the window all seventeen share, and the <a class="link" href="{R}manual.pdf">manual</a> explains every control. A project saved with an earlier version loads and keeps the sound it was made with; a plugin you insert now gets the newest sound engine.</p>
   </section>
   <section>
     <h2>Old projects keep their sound</h2>
@@ -731,7 +731,7 @@ def whats_new():
     return f'''<div class="wrap">
   <div class="page-head"><div>
     <h1>What’s new</h1>
-    <p class="lede">Every release, newest first. A project saved with any version loads and sounds exactly the same in every later one.</p>
+    <p class="lede">Every release, newest first. A project saved with any version loads in every later one and keeps the sound it was made with; a plugin you insert gets the newest sound engine.</p>
   </div></div>
   {f'<p class="prose" style="margin-top: var(--s4)"><strong>{E(m["version"])}</strong> <span class="tag">Beta</span> is a Mac test build of {E(REL["version"])}, published on {date(m["date"])}. <a href="{R}download/#mac">Mac download</a></p>' if m["beta"] else ""}
   {items}
