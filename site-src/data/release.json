@@ -17,6 +17,16 @@
     "page": "https://github.com/alfrednoonoo/soul-plugs/releases/tag/v1.7.5",
     "size_mb": 197
   },
+  "home": {
+    "_note": "The home page's New in section. Its version must match the newest What's new in README.md, or the site build stops.",
+    "version": "1.7.5",
+    "paragraphs": [
+      "**Every plugin’s sound engine has been reviewed.** Soul Gate no longer chatters on bass, Soul Limit no longer lets a peak through when you move Lookahead, and most plugins use 20 to 50 % less CPU.",
+      "Projects saved before 1.7.5 keep the sound they were made with; a plugin you insert from 1.7.5 on gets every fix."
+    ],
+    "image": "gate",
+    "alt": "Soul Gate opening and closing on each drum hit"
+  },
   "tests": {"count": 937, "run": "47709257372", "commit": "e3c258c"},
   "dates": {"1.7.5": "2026-12-06", "1.7.4": "2026-11-29", "1.7.3": "2026-11-28", "1.7.2": "2026-11-27", "1.7.1": "2026-11-25", "1.7.0": "2026-11-22", "1.6.0": "2026-11-15", "1.5.0": "2026-11-15", "1.4.0": "2026-11-14", "1.3.0": "2026-11-13"},
   "older": [

@@ -423,6 +423,10 @@ def home():
 '''
     spots = [(12, 14, 1), (14.9, 100, 2), (59.3, 100, 3), (71, 100, 4), (92.5, 100, 5)]
     newest = whats_new_entries()[0]
+    home = REL["home"]
+    if home["version"] != newest["version"]:
+        sys.exit(f'site-src/data/release.json: "home" describes {home["version"]}, but README.md\'s newest release is '
+                 f'{newest["version"]}. Write the home page\'s New in {newest["version"]} text and picture there.')
     return f'''<div class="wrap">
   <div class="hero">
     <div>
@@ -463,11 +467,10 @@ def home():
   <div class="split">
     <div>
       <h2>New in {E(newest["version"])}</h2>
-      <p><strong>Soul FIR has a Resonance mode.</strong> It finds narrow peaks that stand above the spectrum around them, such as a ringing snare or a boxy vocal, and turns each one down only while it’s there.</p>
-      <p>Projects saved with 1.0 to 1.5 load and sound exactly as before.</p>
+      {link_plugins("".join(md(p) for p in home["paragraphs"]))}
       <p class="more"><a class="link" href="{R}whats-new/">What’s new in every release</a></p>
     </div>
-    <div class="stage">{img("fir-resonance", "Soul FIR in Resonance mode, turning down resonances at 700 Hz and 3 kHz", "(max-width: 1040px) 100vw, 640px", cls="reveal")}</div>
+    <div class="stage">{img(home["image"], home["alt"], "(max-width: 1040px) 100vw, 640px", cls="reveal")}</div>
   </div>
 </section>
 
