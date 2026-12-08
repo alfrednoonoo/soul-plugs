@@ -1,6 +1,6 @@
 # Phase 6 design note: Soul Room
 
-**Status: draft, awaiting the batch approval** (`README.md`). No code before it's approved.
+**Status: recommendations approved (user, 8 December 2026); the layouts and the proposed drops await the user's yes** (`README.md`). No code before it's approved.
 
 This note covers everything approved for Room that still needs a design:
 

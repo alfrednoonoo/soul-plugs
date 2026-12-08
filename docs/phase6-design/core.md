@@ -1,6 +1,6 @@
 # Phase 6 design note: `fancy-core`, the shared FFT and convolution path (P6-CORE-3)
 
-**Status: draft, awaiting the batch approval** (`docs/phase6-design/README.md`). No code before it's approved.
+**Status: recommendations approved (user, 8 December 2026); the layouts and the proposed drops await the user's yes** (`docs/phase6-design/README.md`). No code before it's approved.
 
 Step 4 of `docs/phase6.md`. This note covers P6-CORE-3 and the items that `phase6.md` and your reviews put inside it:
 
