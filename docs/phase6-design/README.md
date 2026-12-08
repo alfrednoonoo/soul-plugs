@@ -23,7 +23,7 @@ No code is written for any of these until the whole batch is approved. Each note
 | [`harmony.md`](harmony.md) | S1, S2 with HARMONY-8 (per-voice Formant), S3 (Follow vibrato); HARMONY-9 left out; mockup 87 | draft, 8 December 2026 |
 | [`multicomp.md`](multicomp.md) | S1 to S8 (S2 in `core.md`); MULTICOMP-10 and 12 proposed dropped; mockup 88 (a Band drawer page) | draft, 8 December 2026 |
 | [`limit.md`](limit.md) | S1 to S3, S5, S6, LIMIT-10 (Coupled); LIMIT-8 and 9 proposed dropped; mockups 89 and 90 | draft, 8 December 2026 |
-| `gate.md` | | to write |
+| [`gate.md`](gate.md) | S1 to S3 (with GATE-8), S5 (Knee), GATE-10 (Hit decay), GATE-11, GATE-14; mockup 91 (an Extra drawer page) | draft, 8 December 2026 |
 | `ts.md` | | to write |
 | `ds.md` (with DS-Mini) | | to write |
 | `eq.md` | | to write |
