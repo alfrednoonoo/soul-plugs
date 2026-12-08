@@ -26,7 +26,7 @@ No code is written for any of these until the whole batch is approved. Each note
 | [`gate.md`](gate.md) | S1 to S3 (with GATE-8), S5 (Knee), GATE-10 (Hit decay), GATE-11, GATE-14; mockup 91 (an Extra drawer page) | draft, 8 December 2026 |
 | [`ts.md`](ts.md) | S1 (A or B), TS-1, TS-6, S2 (Attack focus), S3 (Clip curve); TS-7 proposed dropped; mockup 92 | draft, 8 December 2026 |
 | [`ds.md`](ds.md) (with DS-Mini) | S1 to S4, DSMINI-S1, DSMINI-2, DS-7; DS-8 and DS-10 proposed dropped, DS-9 measured first; mockup 93 (Auto release) | draft, 8 December 2026 |
-| `eq.md` | | to write |
+| [`eq.md`](eq.md) | S1 to S7, EQ-6 (lengths, Hann), EQ-10 if measured; EQ-7 proposed dropped; mockup 94 (Bell shape) | draft, 8 December 2026 |
 | `fir.md` | | to write (mockups: S4, S5) |
 | `kicker.md` | | to write |
 
