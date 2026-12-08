@@ -28,6 +28,6 @@ No code is written for any of these until the whole batch is approved. Each note
 | [`ds.md`](ds.md) (with DS-Mini) | S1 to S4, DSMINI-S1, DSMINI-2, DS-7; DS-8 and DS-10 proposed dropped, DS-9 measured first; mockup 93 (Auto release) | draft, 8 December 2026 |
 | [`eq.md`](eq.md) | S1 to S7, EQ-6 (lengths, Hann), EQ-10 if measured; EQ-7 proposed dropped; mockup 94 (Bell shape) | draft, 8 December 2026 |
 | [`fir.md`](fir.md) | S1 to S5; S2 capped at 200 ms after the larger sizes were modelled; FIR-7's first model recorded; mockup 95 (realised curve, Reduce artifacts greyed) | draft, 8 December 2026 |
-| `kicker.md` | | to write |
+| [`kicker.md`](kicker.md) | S1 (onset on the band's rise), KICKER-1 (peak over 25 ms, chosen over Plinth's), S2 to S5; mockup 96 (Lookahead, Boost length) | draft, 8 December 2026 |
 
 Order: the first eight plugins as in round 2, then the other nine, four notes per session (user, 8 December 2026). Each note's model is beside it (`<plugin>-model.py`); mockups are in `reference/phase6/`, drawn by scripts in `design/phase6-mockup-src/` on the latest screenshots.
