@@ -1,6 +1,6 @@
 # Phase 6 design note: Soul DS and Soul DS-Mini
 
-**Status: recommendations approved (user, 8 December 2026); the layouts and the proposed drops await the user's yes** (`README.md`). No code before it's approved.
+**Status: approved (user, 8 December 2026): every recommendation, the layouts and the proposed drops** (`README.md`). No code before it's approved.
 
 The two plugins run one engine (`fancy::dsp::DeEsser`), so one note covers both. Everything approved that still needs a design:
 
