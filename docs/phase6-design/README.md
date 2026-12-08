@@ -15,10 +15,10 @@ No code is written for any of these until the whole batch is approved. Each note
 | [`core.md`](core.md) | step 4: CORE-3, FIR-1 to 3, EQ-5, VERB-1 (and VERB-5), MULTICOMP-6 to 8, MULTICOMP-S2 | draft, 8 December 2026 |
 | [`comp.md`](comp.md) | S1 to S6; COMP-7 and COMP-9 proposed dropped; mockup 79 (Follow GR) | draft, 8 December 2026 |
 | [`sature.md`](sature.md) | S1 to S4, SATURE-6; S5 only if S1 isn't enough; mockup 80 (a Response tab) | draft, 8 December 2026 |
-| `exciter.md` | | to write |
-| `verb.md` | | to write |
-| `room.md` | | to write |
-| `chorus.md` | | to write |
+| [`exciter.md`](exciter.md) | S1 to S3, EXCITER-5 (taken by S1); S4 only if S1's blind test fails; EXCITER-6 proposed dropped; mockup 81 (Density, Harmonics only) | draft, 8 December 2026 |
+| [`verb.md`](verb.md) | S1 (Air, generator and library) to S4; VERB-11 proposed dropped; mockups 82 and 83 (Air) | draft, 8 December 2026 |
+| [`room.md`](room.md) | S1 to S3, ROOM-5 (Random mod); ROOM-7 proposed dropped; mockup 84 (Random mod) | draft, 8 December 2026 |
+| [`chorus.md`](chorus.md) | S1 to S5; CHORUS-4 and 5 left in step 5 | draft, 8 December 2026 |
 | `delay.md` | | to write |
 | `harmony.md` | | to write (mockup: per-voice Formant) |
 | `multicomp.md` | | to write |
