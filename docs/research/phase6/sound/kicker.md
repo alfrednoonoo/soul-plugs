@@ -122,6 +122,10 @@ All are new-instance changes, through Kicker's next DSP revision (revision 2; P6
 - KICKER-5 (ADAA at Clip oversampling Off) stays low: the clip is opt-in, and 2x/4x exist.
 - KICKER-6 (a pitch detector, step 6) stays low. S1 removes most of the error a detector would fix at a hit's start, and S2 gives the lookahead such a detector would need.
 
+## 7. The user's review (8 December 2026)
+
+All approved: S1 (each hit's own sub, the onset rule modelled first), KICKER-1 by the new method (a peak over a 25 ms window, or Plinth's follower, chosen in its note), S2 (Sub lookahead), S3 (loudness Auto gain), S4 (raised-cosine Sub length fade) and S5 (Boost length). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Sound On Sound, Waves Submarine review (P. White: "Organic ReSynthesis … analysing the input signal's carrier, pitch, formant and envelope"; "once you mix it below the original signal it sounds very believable"; "far more natural than a conventional pitch-shifter"): https://www.soundonsound.com/reviews/waves-submarine

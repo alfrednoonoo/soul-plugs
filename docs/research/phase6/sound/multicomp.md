@@ -117,6 +117,10 @@ All are new-instance changes through MultiComp's next DSP revision (revision 2; 
 - P6-MULTICOMP-12 (oversampling) stays low: aliasing measured at −140 dB relative at 5 and 10 kHz (`docs/research/bench-2026-11-17.md`).
 - P6-MULTICOMP-9 (Feedback before Gain, built) stays; S4 completes it.
 
+## 7. The user's review (8 December 2026)
+
+All eight approved: S1 (hold per band), S2 (scaled linear phase, with step 4), S4 (feedback ratio, with COMP-S1), and the taste items S3 (Dynamic phase as the new-instance default, its CPU measured first), S5 (per-band default times), S6 (Crest), S7 (Adaptive) and S8 (Optical per band). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. FabFilter, Pro-MB help, basic band controls (attack and release depend on the placement of the band in the spectrum): https://www.fabfilter.com/help/pro-mb/using/basicbandcontrols

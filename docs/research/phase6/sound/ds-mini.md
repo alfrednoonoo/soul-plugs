@@ -92,6 +92,10 @@ The Hiss profile's "5.9 dB out of the gaps" (`docs/ds-mini.md`, Wave 2) was meas
 - DSMINI-2 (Auto Amount from the engine's own band): unchanged, low. With S1 the engine measures band energy, the same kind of value Auto averages, so DSMINI-2 can read S1's band power per chunk instead of a second filter.
 - No other change: the profiles, the fade and Auto's ±3 window stay.
 
+## 7. The user's review (8 December 2026)
+
+Approved: DSMINI-S1 (Threshold 1 dB a step from −8 dB, the offset tuned with DS-S1's), built with DS-S1 and DS-S2 in revision 2. Its design note comes first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Bobby Owsinski, "New Music Gear Monday: Techivation T-De-Esser Pro" ("Intensity is basically the ratio control, and Sharpness sets the slope between the de-essed frequency range and the unprocessed frequencies"): https://bobbyowsinskiblog.com/techivation-t-de-esser-pro/

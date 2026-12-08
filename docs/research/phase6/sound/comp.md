@@ -115,6 +115,10 @@ All are new-instance changes through Comp's next DSP revision (P6-CORE-1), unles
 - COMP-9 becomes S4's parameter form, raised to medium.
 - COMP-5 (feedback before make-up) stays as built; S1 completes it.
 
+## 7. The user's review (8 December 2026)
+
+All six approved: S1, S2, S3 (Hold 10 ms as the new-instance default), S4 (the crest-chosen release in Auto), S5 ("Drive follows GR", a new parameter, default 0) and S6 (the presets, after S1 and S2). Each still gets its design note first, and the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. D. Giannoulis, M. Massberg, J. D. Reiss, "Digital Dynamic Range Compressor Design: A Tutorial and Analysis", JAES 60(6), 2012 (feedforward and feedback designs): https://www.eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf

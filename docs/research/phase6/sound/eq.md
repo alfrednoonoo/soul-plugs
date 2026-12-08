@@ -164,6 +164,10 @@ All are new-instance changes through EQ's first DSP revision (revision 1; P6-COR
 - EQ-8 (the filter form): unchanged. S2 removes the remaining bass distortion in the detector, not in the filter.
 - EQ-9 (analyzer power averaging): not a sound item; unchanged.
 
+## 7. The user's review (8 December 2026)
+
+All seven approved: S1 (Character adds only the curve's change), S2 (dynamic hold), S3 (K-weighted Auto gain), S4 (spectral levels over 1/6 octave, if the A/B agrees), S5 (a proportional bell, as a parameter), S6 (frequency-dependent Subtle, after S1 is heard) and S7 (the Air 40k preset). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. M. Holters, "Antiderivative Antialiasing for Stateful Systems", Applied Sciences 10(1), 2020, §2: first-order ADAA "introduces a half-sample delay and attenuates signal components not only above the Nyquist limit, but also at high frequencies below it, i.e., it acts as a low-pass filter in the audio band": https://www.mdpi.com/2076-3417/10/1/20

@@ -95,6 +95,10 @@ All are new-instance changes through TS's next DSP revision (revision 2; P6-CORE
 - TS-6 (Dry's phase with Clip oversampled) rises to medium: the praised shapers are used in parallel.
 - TS-7 (two bands) stays in step 6; S2 gets most of its sound without a crossover.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (both candidates modelled, the A/B and ABX choose between A and B), S2 (Attack focus, Off by default), S3 (softer Clip, shared with LIMIT-S6), TS-1 kept high and TS-6 raised to medium. Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Sound On Sound, SPL Transient Designer review (round 1 [1]): https://www.soundonsound.com/reviews/spl-transient-designer

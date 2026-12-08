@@ -109,6 +109,10 @@ All are new-instance changes through Limit's next DSP revision (revision 2; P6-C
 - LIMIT-8 (weighted noise shaping) stays low: it matters only at 16 bits.
 - LIMIT-1, 4 and 7 (built, revision 1) are unchanged.
 
+## 7. The user's review (8 December 2026)
+
+All six approved: S1 (Auto release judged during the peak, no jump), S2 (crest-factor transients, the default if the A/B agrees), S3 (12 ms hold), S4 (LIMIT-9 and LIMIT-10 raised to medium), S5 (a Safe style) and S6 (Clipper shape). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. FabFilter, Pro-L 2 manual (styles; Lookahead, Attack, Release; channel linking for transients and release): https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf ; help, advanced settings: https://www.fabfilter.com/help/pro-l/using/advancedsettings

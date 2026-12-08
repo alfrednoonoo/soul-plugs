@@ -101,6 +101,10 @@ All are new-instance changes through Sature's next DSP revision (P6-CORE-1), unl
 - SATURE-6 (fluctuation) stays low. It's now documented by Klanghelm ("all internal processes are modulated").
 - The others are performance items and are unchanged.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (emphasis replaces the fixed HF loss; if the blind test doesn't prefer it, it becomes S2's option), S2 (Response), S3 (dynamic Tube) and S4 (head bump). S5 (hysteresis) only if S1 isn't enough; otherwise it's dropped. Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. u-he, Satin user guide (pre-emphasis, compression of high frequencies, head bump, NAB and IEC/CCIR curves): https://medias.audiofanzine.com/files/satin-user-guide-472539.pdf ; product page (NAB adds saturation on the bass): https://u-he.com/products/satin/

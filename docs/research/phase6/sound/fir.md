@@ -145,6 +145,10 @@ All are new-instance changes through FIR's first DSP revision (revision 1; P6-CO
 - FIR-1, 2, 3 and 5: rounding or latency only, no sound. Unchanged.
 - Round 1's §5 row "Musical noise from plain spectral subtraction: OK" stays true against plain subtraction. §4 adds the large-size case.
 
+## 7. The user's review (8 December 2026)
+
+All five approved: S1 (summed detector), S2 (a priori SNR over at least 7 frames, with model 1 rerun at 8192 and 16384 in its design note), S3 (Resonance detector rising in 20 ms and falling in 40 ms), S4 (no Reduce artifacts smoothing in EQ mode, the option greyed there) and S5 (the realised curve drawn). Each gets its design note first, with a mockup for S4's and S5's UI; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Y. Ephraim, D. Malah, "Speech enhancement using a minimum mean-square error short-time spectral amplitude estimator", IEEE TASSP 32(6), 1984 (round 1's [7]); the weight 0.98, as cited in Marzinzik's thesis ("both Ephraim and Malah (1984) and Cappé (1994) set the parameter α to 0.98"): https://d-nb.info/960643990/34

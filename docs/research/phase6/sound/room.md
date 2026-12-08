@@ -103,6 +103,10 @@ All are new-instance changes through Room's next DSP revision (P6-CORE-1), unles
 - P6-ROOM-7 (Distance) gains a sound reason: it's the natural home for S3's filtering.
 - P6-ROOM-6 (fade a dropped network) is unchanged.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (option A: all-pass reads, Damping in hertz, today's 48 kHz Normal tone as the target), S2 (the four-head shifter from Verb's S3) and S3 (softer early reflections as the new-instance default, with no parameter unless the A/B says otherwise). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. J. Dattorro, "Effect design, part 1: reverberator and other filters", JAES 45(9), 1997 (high-frequency damping; linear interpolation's filtering "often overlooked"; all-pass interpolation): https://ccrma.stanford.edu/~dattorro/EffectDesignPart1.pdf ; part 2 (the all-pass interpolation formula): https://ccrma.stanford.edu/~dattorro/EffectDesignPart2.pdf

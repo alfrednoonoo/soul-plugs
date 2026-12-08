@@ -126,6 +126,10 @@ All are new-instance changes through DS's next DSP revision (revision 2; P6-CORE
 - DS-8 (the Single Vocal classifier): its cheapest form, a band-to-full-band ratio over a few ms, is S1's variant. The full classifier stays low until S1 is heard.
 - DS-7 (Lookahead to 15 ms), DS-9 (oversampling in Wide) and DS-10 (spectral mode) are unchanged: low.
 
+## 7. The user's review (8 December 2026)
+
+All four approved: S1 (the band's energy over 5 ms; offset chosen on the user's clips), S2 (a real SVF shelf for Shelf and Hiss), S3 (program-dependent release, modelled after S1 is heard) and S4 (Lookahead 1 ms by default for new instances, if the A/B agrees). DS-Mini shares S1 and S2. Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Softube, Weiss DS1-MK3 user manual (peak and RMS detection with variable averaging, peak by default; release chosen by the peak-to-RMS ratio, "after short duration peak the faster release"; release delay; linear-phase crossovers): https://www.softube.com/us/user-manuals/weiss-ds1-mk3

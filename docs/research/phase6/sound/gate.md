@@ -112,6 +112,10 @@ All are new-instance changes through Gate's next DSP revision (revision 2; P6-CO
 - GATE-14 (a 10 ms lookahead) stays low, but S1 matters most without lookahead, which a shorter one would make easier to leave on.
 - GATE-2, 3 (revision 1) are unchanged; S1 to S3 don't touch the detector.
 
+## 7. The user's review (8 December 2026)
+
+All five approved: S1 (open in linear gain), S2 (Noise follows the gain), S3 (−inf continuous with −79 dB), S4 (GATE-10 raised to medium) and S5 (expander Knee). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Sound On Sound, "Using Your DAW's Gates & Expanders" (attack "as fast as possible without causing a click"; slow-attack sounds distorted by abrupt opening): https://www.soundonsound.com/techniques/using-your-daws-gates-expanders

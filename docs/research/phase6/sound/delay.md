@@ -87,6 +87,10 @@ All are new-instance changes through Delay's next DSP revision (P6-CORE-1), unle
 - P6-DELAY-7 (ADAA): unchanged, with a reason: at Amount 50 % Tape's curve gives 2.8 % THD at −12 dBFS on every pass, so its aliases recirculate on each repeat.
 - P6-DELAY-5 (tape glide cap) and P6-DELAY-9 (BBD clock): unchanged.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (smooth random drift), with P6-DELAY-8 (separate flutter, a parameter) raised to medium, and S2 (a global "nudge off the grid" toggle, off by default). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Soundtoys, EchoBoy manual (Prime Numbers: "delay repeats are slightly altered in time ... to minimize resonance effects"): https://www.soundtoys.com/wp-content/uploads/EchoBoy-Manual.pdf

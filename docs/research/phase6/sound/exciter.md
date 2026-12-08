@@ -102,6 +102,10 @@ All are new-instance changes through Exciter's next DSP revision (P6-CORE-1), un
 - P6-EXCITER-6 (more bands) stays low: the sound evidence here is about the side chain's null and level, not the number of bands.
 - The others are performance items and are unchanged.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (the linear part skips the post high-pass), S2 (Density) and S3 (Harmonics only). S4 (Null Fill) only if the blind test rejects S1. Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Aphex Aural Exciter Type III and Big Bottom Pro plug-ins guide (block diagram with the dynamic attenuation compressor; Tune, Peaking, Null Fill and its response tables, "phase pulling"; Harmonics level- and transient-dependent; Timbre; Density; Mix): https://www.mslinn.com/assets/Aphex_Plugins_Guide_v80_56069.pdf ; hardware Model 250 manual (NR threshold): https://audiocircuit.dk/downloads/aphex/Aphex-Exciter_lll-ex-sm.pdf

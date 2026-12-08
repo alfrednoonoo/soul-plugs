@@ -88,6 +88,10 @@ All are new-instance changes through Harmony's next DSP revision (P6-CORE-1), un
 - P6-HARMONY-8 (per-voice formant): raised from low to medium, as S2's control.
 - P6-HARMONY-9 (spectral-envelope engine for large shifts): unchanged. SOS notes that "more than a slight amount" of formant shift "can make some voices sound noticeably processed" [2], so small per-voice offsets (S2) come before a heavier engine.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (timing held through each note), S2 both ways ((b) default offsets +1/0/−1 semitone if the A/B prefers them, and (a) per-voice Formant parameters, P6-HARMONY-8, with (b)'s values as their new-instance defaults if adopted; a mockup first), and S3 ("Follow vibrato", default 100 %). Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. Wikipedia, "Cent (music)", on perception (student musicians' recognition of ±12 cents as out of tune; "in harmony very small changes can cause large changes in beats and roughness of chords"): https://en.wikipedia.org/wiki/Cent_(music)

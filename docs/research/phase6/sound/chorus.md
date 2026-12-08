@@ -100,6 +100,10 @@ All are new-instance changes through Chorus's next DSP revision (P6-CORE-1), unl
 - P6-CHORUS-4 (clock-tied BBD filter): lower. At chorus delays a BBD clocks far above audio (the Juno's about 70 kHz [1]), so the audible band limit is the fixed filters, which Age already has. Keep it only if a long-Delay (20-30 ms) Age setting sounds too bright in the A/B.
 - P6-CHORUS-5 (ADAA for Age): lower. At the defaults High cut takes the wet down 12 dB/oct above 9 kHz before the curve, so the third harmonics of what's left land near Nyquist and Age's low-pass follows. S2 (how much distortion) matters more than its aliasing.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1 (Catmull-Rom smooth random), S4 (the Vocal double preset at about 20 ms, the A/B picking the value), and the taste items S2 (gentler Age), S3 (even Flange sweep) and S5 (Spread 100 % by default), each a new default only if the A/B prefers it. Each gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. A. Hutchinson (pendragon-andyh), "Juno60: Chorus" analysis (one triangle LFO, right line inverted, rates 0.513 and 0.863 Hz, delays 1.66-5.35 ms, BBD at about 70 kHz, a 12 dB pre-filter, no compander so it distorts when driven, Dimension-D keeps chorus off the bass): https://github.com/pendragon-andyh/Juno60/blob/master/Chorus/README.md

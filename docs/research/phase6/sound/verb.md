@@ -116,6 +116,10 @@ All are new-instance changes through Verb's next DSP revision (P6-CORE-1), unles
 - P6-VERB-7 (control-rate LFO) changes nothing audible at a 0.05-2 Hz rate; it stays a performance item.
 - P6-VERB-11 (source position) stays low: S4 is the cheaper step toward better early reflections.
 
+## 7. The user's review (8 December 2026)
+
+Approved: S1, S2, S3 and S4. For S1 the user chose the setting if it has more benefits than a fixed 100 %, and it does: S1 is an "Air" generator setting, 0-100 %, at 100 % for Room and Hall in new instances and at 0 % for Plate (a plate has no air path). Bright or '80s-style tails stay possible, and an old project's generator reads as Air 0 %, which is today's tail. The design note settles where the setting sits in the Reverb module and whether the library's recipes carry their own value. S4 has no setting: the softer reflections become the new-instance default unless the A/B says otherwise. Each item gets its design note first; the sound changes go through section 5's A/B and ABX.
+
 ## 6. Sources
 
 1. L. L. Beranek, "Concert hall acoustics—1992", JASA 92(1), 1992 (bass ratio; "a clear decrease in the reverberation times above 1000 Hz"; C80 −2 to +1 dB): https://www.scribd.com/document/825977464/Beranek-1992-Concert-hall-acoustics-1992
