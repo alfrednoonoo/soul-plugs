@@ -13,8 +13,8 @@ No code is written for any of these until the whole batch is approved. Each note
 | Note | Covers | Status |
 |---|---|---|
 | [`core.md`](core.md) | step 4: CORE-3, FIR-1 to 3, EQ-5, VERB-1 (and VERB-5), MULTICOMP-6 to 8, MULTICOMP-S2 | draft, 8 December 2026 |
-| `comp.md` | | to write |
-| `sature.md` | | to write |
+| [`comp.md`](comp.md) | S1 to S6; COMP-7 and COMP-9 proposed dropped; mockup 79 (Follow GR) | draft, 8 December 2026 |
+| [`sature.md`](sature.md) | S1 to S4, SATURE-6; S5 only if S1 isn't enough; mockup 80 (a Response tab) | draft, 8 December 2026 |
 | `exciter.md` | | to write |
 | `verb.md` | | to write |
 | `room.md` | | to write |
@@ -30,4 +30,4 @@ No code is written for any of these until the whole batch is approved. Each note
 | `fir.md` | | to write (mockups: S4, S5) |
 | `kicker.md` | | to write |
 
-Order: the first eight plugins as in round 2, then the other nine, one or two notes per session.
+Order: the first eight plugins as in round 2, then the other nine, four notes per session (user, 8 December 2026). Each note's model is beside it (`<plugin>-model.py`); mockups are in `reference/phase6/`, drawn by scripts in `design/phase6-mockup-src/` on the latest screenshots.
