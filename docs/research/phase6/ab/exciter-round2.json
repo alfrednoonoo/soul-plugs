@@ -1,0 +1,38 @@
+{
+  "name": "Exciter revision 2 (P6-EXCITER-S1, no notch at Freq)",
+  "notes": "Revision 0 against 2 (FancyBench's old engine is always revision 0; on these still settings, with Ceiling off and Harmonics never at 0, revision 0 renders as revision 1, what v1.7.5 saves, so only S1 differs): the linear part skips the post high-pass, so Drum Snap's -4 dB dip at 2.2 kHz becomes about -1 dB an octave lower. Clips: a drum bus and a vocal on Drum Snap and Vocal Presence, then a mix at Harmonics 100 %, Mix Back 0 dB, Freq 2 kHz (the design note's). If the blind test doesn't prefer it, S1 leaves revision 2 and Null Fill (S4) is designed instead. Density (S2) and Harmonics only (S3) are settings, not engines: judge them in REAPER at matched loudness (a vocal with sibilants and a hi-hat-heavy drum bus at Clip Boost 9 dB, Harmonics 50 %, Density 0 against 100 %; a dull piano and a vocal through Harmonics only).",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Exciter",
+      "path": "%FANCY_VST3%/Soul Exciter.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 0,
+      "settings": {
+        "s1-drum-snap": {
+          "Freq": "2000",
+          "Clip Boost": "9",
+          "Harmonics": "50",
+          "Mix Back": "-6"
+        },
+        "s1-vocal-presence": {
+          "Freq": "3000",
+          "Clip Boost": "6",
+          "Harmonics": "35",
+          "Mix Back": "-9"
+        },
+        "s1-extreme": {
+          "Freq": "2000",
+          "Clip Boost": "9",
+          "Harmonics": "100",
+          "Mix Back": "0"
+        }
+      }
+    }
+  }
+}

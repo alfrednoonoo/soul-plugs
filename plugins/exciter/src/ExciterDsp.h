@@ -42,11 +42,17 @@ public:
         double width = 1.0;          // 0 to 1.5, the added part's side
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-EXCITER-1.
+        // engine (projects saved before Phase 6); 1 adds P6-EXCITER-1; 2 adds P6-EXCITER-S1 (the
+        // linear part skips the post high-pass: no notch at Freq).
         int dspRevision = 0;
+
+        // Phase 6 round 2 (docs/phase6-design/exciter.md), every revision. Their defaults are the
+        // sound without them, to the bit.
+        double density = 0.0;       // P6-EXCITER-S2, 0 to 1
+        bool harmonicsOnly = false; // P6-EXCITER-S3
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
 
     ExciterDsp();
     ~ExciterDsp();
@@ -68,6 +74,9 @@ public:
     // Exposed for tests.
     static double shape (double x) noexcept;
     static double shapeAntiderivative (double x) noexcept;
+
+    // Phase 6 round 2: the curve's slope at x, which is the linear part's gain about the bias.
+    static double shapeSlope (double x) noexcept;
 
     // For tests: while set, process() writes the top band's own added part (left channel, before
     // Band 2, the High cut and Width are added) here, at the same index as the samples it gets.
@@ -94,11 +103,19 @@ private:
         fancy::dsp::Biquad lowPass2;
         Adaa shaper2;
         fancy::dsp::Svf highCut;
+
+        // Phase 6 round 2, section 1's split: the linear part at the base rate, from the delayed
+        // dry. Revision 2 runs the pre high-pass copies only; revisions 0 and 1 the post ones too.
+        fancy::dsp::Svf linearPre, linearPost, linearPre2, linearPost2;
     };
 
     void processChunk (float* const* channels, int numChannels, int offset, int numSamples);
     void fillBias (int baseSamples);
     void shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples, Adaa ChannelState::* shaper);
+    void shapeSplitBlock (juce::dsp::AudioBlock<float> block, int baseSamples, Adaa ChannelState::* shaper,
+                          const std::array<double, maxChunk>& scales);
+    void resetLinear();
+    void resetDensity();
     void resetCore();
     void resetTopBand();
     void resetBand2();
@@ -124,6 +141,10 @@ private:
     std::array<double, maxChunk> chunkShapedBias {}; // P6-EXCITER-4: shape (bias), once per input sample
     std::array<double, maxChunk> chunkWeight {};
 
+    // Phase 6 round 2: each input sample's Clip Boost, curve slope at the bias, split amount and
+    // Density scale (top band, Band 2).
+    std::array<double, maxChunk> chunkGain {}, chunkSlope {}, chunkSplit {}, chunkScale {}, chunkScale2 {};
+
     int requestedOversampling = x4;
     int dspRevision = 0;
 
@@ -141,6 +162,14 @@ private:
     bool band2Running = false, punchRunning = false, highCutRunning = false, highCutWanted = false;
     double detectorLevel = 0.0, detectorFast = 0.0, detectorSlow = 0.0;
     double levelCoefficient = 1.0, fastAttack = 1.0, slowAttack = 1.0, detectorRelease = 1.0;
+
+    // Phase 6 round 2. splitMix is section 1's split (revision 2: always 1; revisions 0 and 1: 1
+    // while Density or Harmonics only is on, faded over 10 ms); harmonicsOnlyMix takes the linear
+    // part out.
+    fancy::dsp::Smoother density, splitMix, harmonicsOnlyMix;
+    bool harmonicsOnlyWanted = false;
+    bool splitRunning = false, linearRunning = false, densityRunning = false;
+    double envelope = 0.0, envelope2 = 0.0, densityRelease = 1.0;
 
     float* topBandTap = nullptr;
 };

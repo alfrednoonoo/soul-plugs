@@ -47,7 +47,9 @@ ExciterEditor::ExciterEditor (ExciterProcessor& processor)
       harmonics2Knob (parameter ("harmonics2"), "Harmonics 2", colours::uiRed, Knob::smallStyle),
       punchKnob (parameter ("punch"), "Punch", colours::uiRed, Knob::smallStyle),
       highCutKnob (parameter ("highCut"), "High cut", colours::uiRed, Knob::smallStyle),
-      widthKnob (parameter ("width"), "Width", colours::uiRed, Knob::smallStyle)
+      widthKnob (parameter ("width"), "Width", colours::uiRed, Knob::smallStyle),
+      densityKnob (parameter ("density"), "Density", colours::uiRed, Knob::smallStyle),
+      harmonicsOnlyCheckbox (parameter ("harmonicsOnly"), "Harmonics only")
 {
     auto& body = getBody();
 
@@ -90,10 +92,18 @@ ExciterEditor::ExciterEditor (ExciterProcessor& processor)
 
     ceilingKnob.setBounds (32, 222, 90, 99);
     ceilingKnob.setTooltip ("Holds the output's true peak under this level, so Clip Boost can't pass it. Off at the bottom.");
-    autoGainCheckbox.setBounds (142, 262, 110, 20);
     autoGainCheckbox.setTooltip ("Turns the output down by as much as the harmonics add, so you hear the colour, not the level.");
 
-    mainItems = { &characterKnob, &drawerOutputKnob, &oversamplingLabel, &oversamplingDropdown, &ceilingKnob, &autoGainCheckbox };
+    // Phase 6 round 2 (docs/phase6-design/exciter.md, section 6, mockup 81): Density takes Auto
+    // gain's place beside Ceiling, and Auto gain and Harmonics only share a row under them.
+    densityKnob.setBounds (142, 222, 90, 99);
+    densityKnob.setTooltip ("Holds the harmonics at one level against the signal, so quiet passages get them too and loud ones aren't over-excited. 0 % is the classic curve.");
+    autoGainCheckbox.setBounds (32, 332, 110, 20);
+    harmonicsOnlyCheckbox.setBounds (136, 332, 124, 20);
+    harmonicsOnlyCheckbox.setTooltip ("Adds only the harmonics, not the boosted top end. Much quieter: raise Clip Boost or Mix Back.");
+
+    mainItems = { &characterKnob, &drawerOutputKnob, &oversamplingLabel, &oversamplingDropdown, &ceilingKnob, &autoGainCheckbox,
+                  &densityKnob, &harmonicsOnlyCheckbox };
 
     // Phase 4 Wave 2, items 40 to 43 (mockup 62; drawer coordinates are the mockup's window
     // coordinates less 73). The page switch takes the drawer title's place. Main keeps today's

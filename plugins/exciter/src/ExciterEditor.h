@@ -48,5 +48,9 @@ private:
     juce::Label band2Title, band2Note, shapeTitle, shapeNote;
     std::vector<juce::Component*> mainItems, harmonicsItems;
 
+    // Phase 6 round 2 (mockup 81): on the Main page.
+    fancy::ui::Knob densityKnob;
+    fancy::ui::ParamCheckbox harmonicsOnlyCheckbox;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ExciterEditor)
 };

@@ -42,7 +42,7 @@ private:
     ExciterDsp::Targets readTargets() const;
 
     // The settings the analysis depends on, to know when to run it again.
-    using AnalysisKey = std::array<double, 10>;
+    using AnalysisKey = std::array<double, 12>;
     static AnalysisKey keyFor (const ExciterDsp::Targets& targets) noexcept;
     void runAnalysis();
 
@@ -86,6 +86,10 @@ private:
     std::atomic<float>& punch;
     std::atomic<float>& highCut;
     std::atomic<float>& width;
+
+    // Phase 6 round 2.
+    std::atomic<float>& density;
+    std::atomic<float>& harmonicsOnly;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ExciterProcessor)
 };

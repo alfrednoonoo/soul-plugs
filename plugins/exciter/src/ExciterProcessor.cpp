@@ -87,6 +87,11 @@ fancy::FancyProcessor::Layout createLayout()
             .withStringFromValueFunction ([] (float value, int) { return juce::String (juce::roundToInt (value)) + " %"; })
             .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseNumber (text); })));
 
+    // Phase 6 round 2 (docs/phase6-design/exciter.md), appended. Their defaults are the sound
+    // without them, to the bit: a state saved before reads them, and renders as it did.
+    layout.add (fancy::percentParameter ("density", "Density", 0.0f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "harmonicsOnly", 1 }, "Harmonics only", false));
+
     return layout;
 }
 
@@ -130,7 +135,9 @@ ExciterProcessor::ExciterProcessor()
       harmonics2 (*getApvts().getRawParameterValue ("harmonics2")),
       punch (*getApvts().getRawParameterValue ("punch")),
       highCut (*getApvts().getRawParameterValue ("highCut")),
-      width (*getApvts().getRawParameterValue ("width"))
+      width (*getApvts().getRawParameterValue ("width")),
+      density (*getApvts().getRawParameterValue ("density")),
+      harmonicsOnly (*getApvts().getRawParameterValue ("harmonicsOnly"))
 {
     analysisThread.startThread (juce::Thread::Priority::low);
 }
@@ -164,6 +171,10 @@ ExciterDsp::Targets ExciterProcessor::readTargets() const
 
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();
+
+    // Phase 6 round 2.
+    targets.density = (double) density.load (std::memory_order_relaxed) * 0.01;
+    targets.harmonicsOnly = harmonicsOnly.load (std::memory_order_relaxed) >= 0.5f;
     return targets;
 }
 
@@ -263,7 +274,8 @@ juce::AudioProcessorEditor* ExciterProcessor::createEditor()
 ExciterProcessor::AnalysisKey ExciterProcessor::keyFor (const ExciterDsp::Targets& targets) noexcept
 {
     return { targets.frequencyHz, targets.boostGain, targets.harmonics, targets.mixBackGain, targets.character, (double) targets.oversampling,
-             targets.frequency2Hz, targets.harmonics2, targets.punch, targets.highCutOn ? targets.highCutHz : -1.0 };
+             targets.frequency2Hz, targets.harmonics2, targets.punch, targets.highCutOn ? targets.highCutHz : -1.0,
+             targets.density, targets.harmonicsOnly ? 1.0 : 0.0 };
 }
 
 ExciterProcessor::Analysis ExciterProcessor::analyse (const ExciterDsp::Targets& settings)
