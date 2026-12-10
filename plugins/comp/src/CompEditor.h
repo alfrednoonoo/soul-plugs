@@ -99,6 +99,7 @@ private:
     juce::Label typeLabel, positionLabel, characterNote;
     fancy::ui::ParamSegments typeSegments, positionSegments;
     fancy::ui::Knob driveKnob;
+    fancy::ui::Knob followKnob; // Phase 6, P6-COMP-S5: Follow GR
     CharacterCurve characterCurve;
 
     fancy::ui::ParamCheckbox upwardCheckbox;

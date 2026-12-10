@@ -123,6 +123,7 @@ CompEditor::CompEditor (CompProcessor& processor)
       typeSegments (parameter ("charType"), colours::uiTeal, colours::bgWell),
       positionSegments (parameter ("charPos"), colours::uiTeal, colours::bgWell),
       driveKnob (parameter ("charDrive"), "Drive", colours::uiTeal, Knob::mediumStyle),
+      followKnob (parameter ("charFollow"), "Follow GR", colours::uiTeal, Knob::mediumStyle),
       characterCurve (makeParameters()),
       upwardCheckbox (parameter ("up"), "Upward", colours::accentGreen),
       upThresholdKnob (parameter ("upThr"), "Up thresh", colours::accentGreen, Knob::tightStyle),
@@ -319,14 +320,16 @@ CompEditor::CompEditor (CompProcessor& processor)
     typeSegments.setTextHeight (12.0f);
     positionSegments.setTextHeight (12.0f);
     driveKnob.setBounds (24, 146, 90, 123);
+    followKnob.setBounds (140, 146, 90, 123); // Phase 6, P6-COMP-S5 (reference/phase6/79__comp_p6_follow_mockup.png)
 
-    styleLabel (characterNote, "Warm: even harmonics, lows saturate more.\nBright: odd harmonics, highs saturate more.\nQuiet material passes at unity.",
+    styleLabel (characterNote, "Warm: even harmonics, lows saturate more.\nBright: odd harmonics, highs saturate more.\nQuiet material passes at unity.\n"
+                               "Follow GR: drive rises with the gain reduction.",
                 colours::textSecondary, juce::Justification::topLeft);
     characterNote.setFont (font (Weight::regular, 11.0f));
     characterNote.setBounds (24, 284, 240, 60);
     characterCurve.setBounds (276, 60, 224, 224);
 
-    tabContents[DrawerTabs::character] = { &typeLabel, &positionLabel, &typeSegments, &positionSegments, &driveKnob, &characterNote, &characterCurve };
+    tabContents[DrawerTabs::character] = { &typeLabel, &positionLabel, &typeSegments, &positionSegments, &driveKnob, &followKnob, &characterNote, &characterCurve };
 
     // Upward tab.
     upwardCheckbox.setBounds (24, 62, 120, 20);
@@ -557,7 +560,7 @@ void CompEditor::updateDimming()
     const auto characterOn = parameter ("charType").getValue() > 0.01f;
     const auto upwardOn = parameter ("up").getValue() >= 0.5f;
 
-    for (auto* item : std::initializer_list<juce::Component*> { &positionLabel, &positionSegments, &driveKnob })
+    for (auto* item : std::initializer_list<juce::Component*> { &positionLabel, &positionSegments, &driveKnob, &followKnob })
         item->setAlpha (characterOn ? 1.0f : 0.4f);
 
     for (auto* item : std::initializer_list<juce::Component*> { &upThresholdKnob, &upRatioKnob, &maxLiftKnob, &floorKnob })
@@ -616,7 +619,8 @@ void CompEditor::onTick (float seconds)
         juce::String signature;
 
         for (const auto* id : { "highpass", "lowpass", "hpSlope", "lpSlope",
-                                "charType", "charDrive", "threshold", "ratio", "knee", "weird", "up", "upThr", "upRatio", "upLift", "upFloor", "autoThr" })
+                                "charType", "charDrive", "charFollow", "threshold", "ratio", "knee", "weird", "up", "upThr", "upRatio", "upLift", "upFloor", "autoThr",
+                                "feedback", "detector" }) // Phase 6: Follow GR (S5), and the feedback curve (S1)
             signature << juce::String (parameter (id).getValue(), 5) << ";";
 
         for (int b = 0; b < CompDsp::numDetectorBands; ++b)
@@ -636,6 +640,7 @@ void CompEditor::onTick (float seconds)
         }
 
         upwardCurve.setCurrent (processor.getDisplayLevel(), processor.getDisplayLift(), offset);
+        upwardCurve.setDspRevision (processor.getDspRevision()); // P6-COMP-S1
     }
     gainReductionMeter.update (left, right, seconds);
     outMeter.update (processor.outputMeter, seconds);

@@ -1,0 +1,46 @@
+{
+  "name": "Comp revision 2 (P6-COMP-S1, S2, S3, S4)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2. S1: feedback at 4:1 and 10:1 on a drum bus and a vocal (revision 2 compresses more, as the knob says; new-matched.wav evens the level). S2: Auto release on bass and a kick (the 50 Hz buzz goes). S4: Auto release on a mix bus at 2 to 4 dB of reduction (less pumping on steady parts). S3 (Hold 10 ms) is a new default, not an engine change, so it isn't compared here: Hold is 0 on both sides. Clips: drums, a vocal, bass, a mix.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Comp",
+      "path": "%FANCY_VST3%/Soul Comp.vst3",
+      "params": {
+        "Hold": "0"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-feedback-4": {
+          "Feedback detection": "On",
+          "Ratio": "4",
+          "Threshold": "-30"
+        },
+        "s1-feedback-10": {
+          "Feedback detection": "On",
+          "Ratio": "10",
+          "Threshold": "-30"
+        },
+        "s2-auto-bass": {
+          "Auto": "On",
+          "Ratio": "4",
+          "Threshold": "-24",
+          "Attack": "3",
+          "Release": "200"
+        },
+        "s4-auto-bus": {
+          "Auto": "On",
+          "Ratio": "2",
+          "Threshold": "-20",
+          "Attack": "10",
+          "Release": "200"
+        }
+      }
+    }
+  }
+}

@@ -165,3 +165,14 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [x] Open EDIT: the drawer opens over the knobs and the waveform shortens above it, still moving; Done brings it back to full height.
 - [x] Every knob still types a value (click its value, or Ctrl-click it), and double-click resets it.
 - [x] A project saved with v1.7.1 sounds the same.
+
+## Phase 6 round 2: revision 2 and Follow GR (v1.7.6)
+
+- [ ] A new Soul Comp: Hold reads 10.0 ms. A project saved with v1.6.x or earlier opens with Hold 0.0 ms and sounds as it did.
+- [ ] A project saved with v1.7.5 sounds exactly as it did, Feedback detection and Auto release included.
+- [ ] New instance, Feedback detection on, 4:1, Threshold well below a steady tone: the GR meter reads about what the same settings read with Feedback off (before, feedback took off much less). EDIT > Upward's curve shows 4:1 above the threshold.
+- [ ] New instance, Auto on, a bass guitar or 808 a few dB over Threshold with Release 200 ms: no buzz on the low notes.
+- [ ] Auto on, a mix bus at 2 to 4 dB of reduction: steady passages don't pump; drum hits still release quickly.
+- [ ] EDIT > Character: the Follow GR knob sits right of Drive, the same size, and dims with it while Type is Off. The note under the knobs has four lines, the last "Follow GR: drive rises with the gain reduction."
+- [ ] Warm, Post, Drive 6 dB, Follow GR 100 % on a vocal at 8 to 10 dB of reduction: the loud phrases get grittier, the quiet ones stay clean, and the level stays about the same as at 0 %.
+- [ ] Follow GR types a value (click its value, or Ctrl-click it), and double-click resets it to 0 %.

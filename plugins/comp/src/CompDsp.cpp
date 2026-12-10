@@ -29,6 +29,12 @@ constexpr double autoOffsetMs = 50.0;
 constexpr int autoUpdateSamples = 16;
 constexpr int eqUpdateSamples = 16;
 
+// Phase 6 round 2 (docs/phase6-design/comp.md), revision 2.
+constexpr double autoReleaseHoldMs = 16.0;  // P6-COMP-S2
+constexpr double crestAverageMs = 300.0;    // P6-COMP-S4: the recent average a hit is judged against
+constexpr double crestFloorDb = 1.0;        // and its weight: 0 at 1 dB of crest or less,
+constexpr double crestSpanDb = 4.0;         // 1 at 5 dB or more
+
 // Phase 4 Wave 1 (docs/comp.md).
 constexpr double listenFadeMs = 10.0;
 
@@ -53,6 +59,23 @@ double dbToGain (double db) noexcept
 double slopeFor (double ratio) noexcept
 {
     return ratio >= CompDsp::infiniteRatio ? 1.0 : 1.0 - 1.0 / ratio;
+}
+
+// P6-COMP-S1 with Upward (revision 2, feedback): the lift from the output at Up ratio's slope plus
+// the lift from the input at the slope squared, which settles at the lift feed-forward gives.
+// Max lift and Floor apply to the sum; the Floor reads the input, the signal's own level.
+double blendedLift (double outputLevelDb, double inputLevelDb, double thresholdDb, double upThresholdDb, double upSlope,
+                    double maxLiftDb, double floorDb) noexcept
+{
+    const auto upThreshold = std::min (upThresholdDb, thresholdDb);
+
+    if (inputLevelDb < floorDb)
+        return 0.0;
+
+    const auto term = [upThreshold] (double levelDb, double slope) { return levelDb < upThreshold ? (upThreshold - levelDb) * slope : 0.0; };
+    const auto lift = std::min (maxLiftDb, term (outputLevelDb, upSlope) + term (inputLevelDb, upSlope * upSlope));
+    const auto fade = std::clamp ((inputLevelDb - floorDb) / fancy::dsp::upward::floorFadeDb, 0.0, 1.0);
+    return lift * fade;
 }
 
 double sanitise (float sample) noexcept
@@ -254,6 +277,13 @@ void CompDsp::setNewSmootherTimes() noexcept
 
     longTermCoefficient = timeCoefficient (autoAverageMs, internalRate);
     gateCoefficient = timeCoefficient (autoGateMs, internalRate);
+
+    // Phase 6 round 2 (revision 2).
+    follow.setTime (parameterMs, internalRate);                          // P6-COMP-S5
+    crestCoefficient = timeCoefficient (crestAverageMs, internalRate);  // P6-COMP-S4
+
+    for (auto& state : channels)
+        state.crestWeightUsed = -1.0; // the fast coefficient is worked out again at the new rate
 }
 
 void CompDsp::setNewTargets (const Targets& targets) noexcept
@@ -263,6 +293,7 @@ void CompDsp::setNewTargets (const Targets& targets) noexcept
     maxLift.setTarget (targets.maxLiftDb);
     upFloor.setTarget (targets.floorDb);
     drive.setTarget (targets.driveDb);
+    follow.setTarget (std::clamp (targets.characterFollow, 0.0, 1.0)); // P6-COMP-S5
 
     for (size_t b = 0; b < (size_t) numDetectorBands; ++b)
     {
@@ -357,7 +388,21 @@ void CompDsp::updateEqCoefficients() noexcept
     }
 }
 
-double CompDsp::filterEq (ChannelState& state, double x) noexcept
+void CompDsp::InputPath::reset() noexcept
+{
+    detector.reset();
+    eq.fill ({});
+    follower.reset();
+
+    for (auto& section : highPassExtra)
+        section.reset();
+
+    for (auto& section : lowPassExtra)
+        section.reset();
+}
+
+template <typename Path>
+double CompDsp::filterEq (Path& state, double x) noexcept
 {
     for (size_t b = 0; b < (size_t) numDetectorBands; ++b)
     {
@@ -378,7 +423,8 @@ double CompDsp::filterEq (ChannelState& state, double x) noexcept
 
 // Phase 4 Wave 2: Highpass then Lowpass, each a cascade at its slope. At 12 dB/oct both, this is
 // DetectorFilter::filter itself, so the path stays as it was to the bit.
-double CompDsp::filterCuts (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept
+template <typename Path>
+double CompDsp::filterCuts (Path& state, double x, double highPassBlend, double lowPassBlend) noexcept
 {
     if (activeHighPassSlope == slope12 && activeLowPassSlope == slope12)
         return state.detector.filter (x, highPassStages[0], lowPassStages[0], highPassBlend, lowPassBlend);
@@ -401,7 +447,8 @@ double CompDsp::filterCuts (ChannelState& state, double x, double highPassBlend,
 // don't run, so they rest, and compress resets them when the cut comes back. While a cut is off
 // the output is filterCuts' to the bit (x + (h - x) * 0 is x); it differs only once a cut that
 // was off comes back, starting from rest rather than from a state that kept running.
-double CompDsp::filterCutsResting (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept
+template <typename Path>
+double CompDsp::filterCutsResting (Path& state, double x, double highPassBlend, double lowPassBlend) noexcept
 {
     auto afterHighPass = x;
 
@@ -446,8 +493,13 @@ void CompDsp::setCutSlopes (int highPassSlope, int lowPassSlope) noexcept
         activeHighPassSlope = highPassSlope;
 
         for (auto& state : channels)
+        {
             for (auto& section : state.highPassExtra)
                 section.reset();
+
+            for (auto& section : state.input.highPassExtra)
+                section.reset();
+        }
 
         setCutCoefficients (true, std::exp (logHighPass.getCurrent()));
     }
@@ -457,8 +509,13 @@ void CompDsp::setCutSlopes (int highPassSlope, int lowPassSlope) noexcept
         activeLowPassSlope = lowPassSlope;
 
         for (auto& state : channels)
+        {
             for (auto& section : state.lowPassExtra)
                 section.reset();
+
+            for (auto& section : state.input.lowPassExtra)
+                section.reset();
+        }
 
         setCutCoefficients (false, std::exp (logLowPass.getCurrent()));
     }
@@ -494,7 +551,16 @@ void CompDsp::resetCore()
 
         for (auto& section : state.lowPassExtra)
             section.reset();
+
+        // Phase 6 round 2 (revision 2).
+        state.input.reset();
+        state.crestMeanSquare = 0.0;
+        state.crestWeight = 1.0;
+        state.crestWeightUsed = -1.0;
+        state.lastReduction = 0.0;
     }
+
+    inputPathRunning = false;
 
     // Auto threshold starts from the reference, so its offset begins at 0 dB.
     longTermPower = std::pow (10.0, autoReferenceDb / 10.0);
@@ -526,6 +592,12 @@ void CompDsp::updateBallistics() noexcept
     upBallistics = ballistics;
     upBallistics.hold = 0;
     ballistics.setHold (current.holdMs, internalRate);
+
+    // P6-COMP-S2 (revision 2): Auto release holds at least 16 ms; the lift's times keep none.
+    ballistics.setAutoReleaseHold (current.dspRevision >= 2 ? autoReleaseHoldMs : 0.0, internalRate);
+
+    for (auto& state : channels)
+        state.crestWeightUsed = -1.0; // P6-COMP-S4: Release may have moved
 
     // Phase 4 Wave 2: Optical's times, copied into each channel's follower as it runs.
     opticalTimes.set (current.attackMs, current.releaseMs, current.attack90, current.holdMs, internalRate);
@@ -615,7 +687,7 @@ void CompDsp::snapToTargets (const Targets& targets)
 
     for (auto* smoother : { &threshold, &slope, &knee, &makeup, &rms, &previewAmount, &lowPassAmount, &highPassAmount, &logLowPass, &logHighPass,
                             &wet, &dry, &output, &bypass, &limiterAmount,
-                            &upThreshold, &upSlope, &maxLift, &upFloor, &drive, &characterAmount,
+                            &upThreshold, &upSlope, &maxLift, &upFloor, &drive, &follow, &characterAmount,
                             &rangeLimit, &removedAmount, &removedMix })
         smoother->snapToTarget();
 
@@ -687,6 +759,21 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
     // Phase 6 (P6-CORE-1): revision 1's changes, P6-COMP-5 and P6-CORE-8.
     const auto revised = current.dspRevision >= 1;
 
+    // Revision 2 (docs/phase6-design/comp.md). P6-COMP-S1: feedback from a main detector input
+    // adds the feed-forward term, read from the input by a second detector path, which starts
+    // from rest when the term comes on. P6-COMP-S4: Auto release's fast stage chosen by crest.
+    const auto round2 = current.dspRevision >= 2;
+    const auto mainDetector = current.detector == mainLR || current.detector == mainL || current.detector == mainR
+                           || current.detector == mid || current.detector == side;
+    const auto feedForwardTerm = round2 && current.feedback && mainDetector;
+    const auto crestOn = round2 && current.autoRelease && ! current.optical;
+
+    if (feedForwardTerm && ! inputPathRunning)
+        for (auto& state : channels)
+            state.input.reset();
+
+    inputPathRunning = feedForwardTerm;
+
     double peakReduction[2] { 0.0, 0.0 };
     auto peakLift = 0.0;
     auto historyIn = 0.0, historyOut = 0.0;
@@ -733,6 +820,14 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
 
         if (! drive.isSettled())
             driveGain = dbToGain (drive.next());
+
+        // P6-COMP-S5: Follow GR adds drive by the reduction; at 0 the shared drive gain is used.
+        const auto followNow = follow.next();
+        const auto driveFor = [&] (double reductionDb)
+        {
+            return followNow > 0.0 && reductionDb > 0.0 ? dbToGain (std::min (maxFollowDriveDb, drive.getCurrent() + followNow * reductionDb))
+                                                        : driveGain;
+        };
 
         auto eqMoving = false;
 
@@ -786,7 +881,8 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
         // Pre: a saturator before the compressor, so the detector hears it (Decision 1 A).
         if (characterOn && ! activeCharacterPost)
             for (int ch = 0; ch < 2; ++ch)
-                signal[ch][i] = (float) channels[(size_t) ch].character.process ((double) signal[ch][i], driveGain, characterMix);
+                signal[ch][i] = (float) channels[(size_t) ch].character.process ((double) signal[ch][i], driveFor (channels[(size_t) ch].lastReduction),
+                                                                                 characterMix);
 
         auto mainLeft = current.feedback ? channels[0].previousOutput : (double) signal[0][i];
         auto mainRight = current.feedback ? channels[1].previousOutput : (double) signal[1][i];
@@ -841,8 +937,12 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
                 for (auto& state : channels)
                 {
                     state.detector.highPass.reset();
+                    state.input.detector.highPass.reset();
 
                     for (auto& section : state.highPassExtra)
+                        section.reset();
+
+                    for (auto& section : state.input.highPassExtra)
                         section.reset();
                 }
 
@@ -858,8 +958,12 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
                 for (auto& state : channels)
                 {
                     state.detector.lowPass.reset();
+                    state.input.detector.lowPass.reset();
 
                     for (auto& section : state.lowPassExtra)
+                        section.reset();
+
+                    for (auto& section : state.input.lowPassExtra)
                         section.reset();
                 }
 
@@ -888,12 +992,64 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             level[ch] = state.detector.levelDb (filtered[ch], std::min (rmsCoefficient, maxDetectorCoefficient));
         }
 
+        const double ownLevel[2] { level[0], level[1] }; // P6-COMP-S4: each channel's before linking
+
         if (current.linkChannels)
         {
             const auto loudest = std::max (level[0], level[1]);
 
             level[0] += (loudest - level[0]) * current.linkAmount;
             level[1] += (loudest - level[1]) * current.linkAmount;
+        }
+
+        // P6-COMP-S1 (revision 2): the input's level, as the detector would read it without
+        // feedback: the main signal after Character Pre, through its own cuts, EQ and RMS.
+        double inputLevel[2] { -400.0, -400.0 };
+
+        if (feedForwardTerm)
+        {
+            auto inLeft = (double) signal[0][i], inRight = (double) signal[1][i];
+
+            if (midSide)
+            {
+                const auto m = inLeft, s = inRight;
+                inLeft = m + s;
+                inRight = m - s;
+            }
+
+            double in[2];
+
+            switch (current.detector)
+            {
+                case mainL: in[0] = in[1] = inLeft; break;
+                case mainR: in[0] = in[1] = inRight; break;
+                case mid:   in[0] = in[1] = 0.5 * (inLeft + inRight); break;
+                case side:  in[0] = in[1] = 0.5 * (inLeft - inRight); break;
+                case mainLR:
+                default:    in[0] = inLeft; in[1] = inRight; break;
+            }
+
+            if (pairIsMidSide)
+            {
+                const auto a = in[0], b = in[1];
+                in[0] = 0.5 * (a + b);
+                in[1] = 0.5 * (a - b);
+            }
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto& path = channels[(size_t) ch].input;
+                const auto f = filterEq (path, filterCutsResting (path, in[ch], highPassBlend, lowPassBlend));
+                inputLevel[ch] = path.detector.levelDb (f, std::min (rmsCoefficient, maxDetectorCoefficient));
+            }
+
+            if (current.linkChannels)
+            {
+                const auto loudest = std::max (inputLevel[0], inputLevel[1]);
+
+                inputLevel[0] += (loudest - inputLevel[0]) * current.linkAmount;
+                inputLevel[1] += (loudest - inputLevel[1]) * current.linkAmount;
+            }
         }
 
         lastLevel = std::max (level[0], level[1]);
@@ -940,7 +1096,34 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             // Phase 4 Wave 2: M>S leaves the mid untouched and compresses the side from the mid's
             // level; S>M the other way round. Elsewhere each channel follows its own level.
             const auto passive = (mode == linkMidToSide && ch == 0) || (mode == linkSideToMid && ch == 1);
-            const auto drivingLevel = mode == linkMidToSide ? level[0] : mode == linkSideToMid ? level[1] : level[ch];
+            const auto drivingIndex = mode == linkMidToSide ? 0 : mode == linkSideToMid ? 1 : ch;
+            const auto drivingLevel = level[drivingIndex];
+            const auto drivingInputLevel = inputLevel[drivingIndex]; // P6-COMP-S1
+
+            // P6-COMP-S4 (revision 2, Auto release): the fast stage runs at Release x 10^-w, w
+            // from the crest of the driving detector signal over its 300 ms mean, held at its
+            // peak and falling towards 0 at Release's rate. w = 1 is today's Release / 10.
+            const fancy::dsp::Ballistics* times = &ballistics;
+
+            if (crestOn)
+            {
+                const auto x = filtered[drivingIndex];
+                state.crestMeanSquare += crestCoefficient * (x * x - state.crestMeanSquare);
+
+                const auto crestDb = ownLevel[drivingIndex] - fancy::dsp::DetectorFilter::toDb (state.crestMeanSquare);
+                const auto w = std::clamp ((crestDb - crestFloorDb) / crestSpanDb, 0.0, 1.0);
+
+                state.crestWeight = std::max (w, state.crestWeight * (1.0 - ballistics.release)); // as comp-model.py part 3
+
+                if (std::abs (state.crestWeight - state.crestWeightUsed) > 1.0e-3)
+                {
+                    state.crestTimes = ballistics;
+                    state.crestTimes.fastRelease = timeCoefficient (current.releaseMs * std::pow (10.0, -state.crestWeight), internalRate);
+                    state.crestWeightUsed = state.crestWeight;
+                }
+
+                times = &state.crestTimes;
+            }
 
             double reduction;
 
@@ -954,9 +1137,16 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
                 // bottom of the knee, because smoothing in dB from silence would add a long
                 // delay before the level even reached the threshold.
                 const auto kneeFloorDb = effectiveThreshold - kneeDb;
-                const auto smoothed = state.follower.follow (ballistics, std::max (drivingLevel, kneeFloorDb) - kneeFloorDb) + kneeFloorDb;
+                const auto smoothed = state.follower.follow (*times, std::max (drivingLevel, kneeFloorDb) - kneeFloorDb) + kneeFloorDb;
 
                 reduction = computeReduction (smoothed, effectiveThreshold, slopeNow, kneeDb, current.weirdKnee);
+
+                // P6-COMP-S1: the input's level smoothed by its own follower, at the slope squared.
+                if (feedForwardTerm)
+                {
+                    const auto smoothedInput = state.input.follower.follow (*times, std::max (drivingInputLevel, kneeFloorDb) - kneeFloorDb) + kneeFloorDb;
+                    reduction += computeReduction (smoothedInput, effectiveThreshold, slopeNow * slopeNow, kneeDb, current.weirdKnee);
+                }
 
                 if (rangeOn)
                     reduction = std::min (reduction, rangeDbNow);
@@ -964,6 +1154,11 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             else
             {
                 auto target = computeReduction (drivingLevel, effectiveThreshold, slopeNow, kneeDb, current.weirdKnee);
+
+                // P6-COMP-S1: plus the input's reduction at the slope squared, so the loop settles
+                // at the ratio shown. Range caps the sum.
+                if (feedForwardTerm)
+                    target += computeReduction (drivingInputLevel, effectiveThreshold, slopeNow * slopeNow, kneeDb, current.weirdKnee);
 
                 if (rangeOn)
                     target = std::min (target, rangeDbNow);
@@ -985,7 +1180,7 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
                 }
                 else
                 {
-                    reduction = state.follower.follow (ballistics, target);
+                    reduction = state.follower.follow (*times, target);
 
                     // And switching it on (only Optical's own state; the output is untouched).
                     state.optical.fast = state.optical.slow = 0.5 * reduction;
@@ -993,6 +1188,7 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             }
 
             peakReduction[ch] = std::max (peakReduction[ch], reduction);
+            state.lastReduction = reduction; // P6-COMP-S5: Character Pre reads it next sample
 
             // Upward: its own follower on the same ballistics, as in MultiComp. Classic's
             // smoothed level starts at the knee, so the lift always reads the level itself.
@@ -1002,7 +1198,9 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             {
                 auto liftTarget = 0.0;
 
-                if (current.upward)
+                if (current.upward && feedForwardTerm)
+                    liftTarget = blendedLift (drivingLevel, drivingInputLevel, effectiveThreshold, upThresholdDb + offsetDb, upSlopeNow, maxLiftDb, floorDb);
+                else if (current.upward)
                     liftTarget = fancy::dsp::upward::liftFor (
                         drivingLevel, effectiveThreshold,
                         { upThresholdDb + offsetDb, fancy::dsp::upward::ratioFromSlope (upSlopeNow), maxLiftDb, floorDb });
@@ -1027,7 +1225,7 @@ void CompDsp::compress (float* const* signal, const float* const* key, int numSa
             auto compressed = delayed * gain;
 
             if (characterOn && activeCharacterPost)
-                compressed = state.character.process (compressed, driveGain, characterMix);
+                compressed = state.character.process (compressed, driveFor (reduction), characterMix);
 
             // P6-COMP-5 (revision 1): feedback detection hears the output before make-up and
             // Character Post, so neither moves where the compression starts.

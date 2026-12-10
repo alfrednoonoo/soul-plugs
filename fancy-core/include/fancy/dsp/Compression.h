@@ -71,9 +71,21 @@ struct Ballistics
         hold = holdMs > 0.0 ? std::max (1, (int) std::lround (holdMs * 0.001 * sampleRate)) : 0;
     }
 
+    // Phase 6, P6-COMP-S2 (docs/phase6-design/comp.md section 2): with Auto release on, both
+    // release stages wait at least this long, as Hold makes them wait; a longer Hold wins. 0, the
+    // default, leaves the follower exactly as it was, so MultiComp and Comp's older revisions are
+    // unchanged.
+    void setAutoReleaseHold (double holdMs, double sampleRate) noexcept
+    {
+        autoHold = holdMs > 0.0 ? std::max (1, (int) std::lround (holdMs * 0.001 * sampleRate)) : 0;
+    }
+
+    // The hold in force: Hold, or with Auto release the longer of Hold and the auto hold.
+    int holdSamples() const noexcept { return autoRelease && autoHold > hold ? autoHold : hold; }
+
     double attack = 1.0, release = 1.0, fastRelease = 1.0, linearStep = 1.0;
     bool autoRelease = false, linearRelease = false;
-    int hold = 0;
+    int hold = 0, autoHold = 0;
 };
 
 // Attack towards a higher target, release towards a lower one. Auto release runs at a tenth
@@ -88,12 +100,14 @@ struct EnvelopeFollower
 
     double follow (const Ballistics& times, double target) noexcept
     {
-        if (times.hold > 0)
+        const auto holdFor = times.holdSamples();
+
+        if (holdFor > 0)
         {
             // Hold: both release stages wait while the countdown runs.
             if (target >= envelope)
             {
-                holdCount = times.hold;
+                holdCount = holdFor;
             }
             else if (holdCount > 0)
             {

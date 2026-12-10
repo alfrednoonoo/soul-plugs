@@ -107,9 +107,15 @@ public:
     explicit UpwardCurve (CompParameters parameters);
 
     void setCurrent (float levelDb, float liftDb, float autoOffsetDb);
+
+    // Phase 6, P6-COMP-S1: from revision 2, feedback from a main input reaches the ratio shown,
+    // and the curve is solved for it; before, it's drawn as it always was.
+    void setDspRevision (int revision);
+
     void paint (juce::Graphics&) override;
 
 private:
     CompParameters params;
     float level = -200.0f, lift = 0.0f, offset = 0.0f;
+    int dspRevision = 0;
 };

@@ -151,3 +151,14 @@ You listen in REAPER; no A/B is needed. They join the preset browser's categorie
 ## 9. Order of work and release
 
 One push for revision 2 (S1, S2, S4) with S3's default, S5's parameter and its knob. Then the A/B on your clips (S1: a drum bus and a vocal at 4:1 and 10:1 in feedback; S2 and S3: bass and a kick; S4: a mix bus). Then S6's presets once their sounds are settled. The manual's Character and Options sections, the checklist and the preset table are updated in the same push.
+
+## As built (10 December 2026, branch `p6-comp-rev2`)
+
+One push, as section 9 says: revision 2 (S1, S2, S4), S3's default, S5's parameter and knob, the manual, checklist and A/B file (`docs/research/phase6/ab/comp-round2.json`, `"old": 1`). S6's presets follow the A/B. Code: `plugins/comp/src/CompDsp.*`, `CompProcessor.*`, `CompEditor.*`, `CompGraphs.*`; `Ballistics::setAutoReleaseHold` in `fancy-core/include/fancy/dsp/Compression.h`. Tests: `tests/CompRound2Tests.cpp`.
+
+- **S1.** Each channel has an `InputPath` (detector, EQ states, extra cut sections, and a follower for Classic), filtered by the same functions as the main path (now templates). It runs only in revision 2 with feedback from Main L+R, L, R, Mid or Side, and starts from rest when it comes on. The graph (EDIT > Upward) solves out + R (out, S) = in - R (in, S²) per point by bisection when that applies.
+- **S1's tests, checked against the model first:** the knob's ratio within 2 % from 1.5:1 to 10:1 (model: +0.08 % to +1.5 %); feedback against feed-forward within 0.05 dB from 1.5:1 to 20:1 at 1x to 8x (model: 0.0006 dB). Not "within 2 % to 20:1": at 20:1 the model reads 20.64 for feedback and feed-forward alike, the RMS detector's ripple on the sine, not the loop.
+- **S4.** The held weight decays towards 0, `w_held = max (w, w_held (1 - release))`, as the model does (a first draft decayed towards w). The fast coefficient is worked out again only when w moves by more than 0.001. The tests' margins come from the model over three noise seeds: a hit's release 0.93 to 0.95 x today's Auto (test 0.80 to 1.05), settling 1.45 to 1.51 x (test > 1.25), pumping 0.61 to 0.83 x (test < 0.92).
+- **S5.** The test checks that H2 grows with the reduction; the fundamental's shift is printed against a loose 1.5 dB bound, since Character's soft curve loses a little fundamental as the drive rises (an estimate of 0.3 to 0.7 dB at 8 dB of reduction with Warm's low tilt, where section 5 expected 0.1 dB). The run's figure goes here.
+- **CPU:** `comp round2 cpu measurement` (revision 1 against 2 at the defaults, in feedback and with Auto; Follow GR 0 against 100 %). Figures to come from the run.
+

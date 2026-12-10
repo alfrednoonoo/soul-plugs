@@ -169,7 +169,9 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (gainParameter ("scHighGain", "SC high gain", -18.0f, 18.0f, 0.0f));
 
     // Phase 4 Wave 1, appended (docs/comp.md). Hold 0 and Range Off leave the sound as it was.
-    layout.add (timeParameter ("hold", "Hold", 500.0f, 50.0f, 0.0f));
+    // Phase 6, P6-COMP-S3: new instances hold 10 ms; a state without Hold (before v1.7.0) reads
+    // 0 (valueForMissingParameter), and every later state stores its own.
+    layout.add (timeParameter ("hold", "Hold", 500.0f, 50.0f, CompProcessor::defaultHoldMs));
     layout.add (fancy::floatParameter (
         "range", "Range", juce::NormalisableRange<float> (1.0f, rangeOffDb, 0.1f), rangeOffDb,
         juce::AudioParameterFloatAttributes {}
@@ -229,6 +231,10 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (std::make_unique<Choice> (juce::ParameterID { "hpSlope", 1 }, "Highpass slope", slopes, 0));
     layout.add (std::make_unique<Choice> (juce::ParameterID { "lpSlope", 1 }, "Lowpass slope", slopes, 0));
     layout.add (std::make_unique<Choice> (juce::ParameterID { "linkMode", 1 }, "Link mode", juce::StringArray { "Stereo", "Mid/Side", "M>S", "S>M" }, 0));
+
+    // Phase 6, P6-COMP-S5 (docs/phase6-design/comp.md), appended: Character's drive follows the
+    // gain reduction. 0 % is the sound as it was.
+    layout.add (fancy::percentParameter ("charFollow", "Follow GR", 0.0f));
 
     return layout;
 }
@@ -326,6 +332,7 @@ CompDsp::Targets CompProcessor::readTargets()
     targets.character = juce::roundToInt (read ("charType"));
     targets.characterPost = isOn ("charPos");
     targets.driveDb = (double) read ("charDrive");
+    targets.characterFollow = (double) read ("charFollow") * 0.01; // Phase 6, P6-COMP-S5
     targets.upward = isOn ("up");
     targets.upThresholdDb = (double) read ("upThr");
     targets.upRatio = (double) read ("upRatio");

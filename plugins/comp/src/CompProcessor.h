@@ -17,6 +17,15 @@ public:
     static double syncStepBeats (int index) noexcept;
     static constexpr int defaultSyncRate = 6; // 1/4
 
+    // Phase 6, P6-COMP-S3 (docs/phase6-design/comp.md section 3): Hold's default for new
+    // instances. A state saved before Hold existed reads 0, the sound it was saved with.
+    static constexpr float defaultHoldMs = 10.0f;
+
+    float valueForMissingParameter (const juce::String& parameterId, float defaultValue) const override
+    {
+        return parameterId == "hold" ? 0.0f : defaultValue;
+    }
+
     // Phase 4 Wave 2: the detector bands' Type choices (CompDsp::BandType's order) and each
     // band's parameter IDs, 0 to 5.
     struct BandIds

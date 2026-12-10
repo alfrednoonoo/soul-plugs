@@ -270,11 +270,15 @@ TEST_CASE ("Wave 1 at its defaults renders exactly as Comp did in v1.6.0", "[com
     REQUIRE (a.right == b.right);
 }
 
-TEST_CASE ("a v1.6.0 state loads with Hold and Range at their defaults, and renders the same", "[comp][w1]")
+// Phase 6, P6-COMP-S3: new instances hold 10 ms, but a state saved before Hold existed reads 0,
+// the Hold a v1.6.0 instance had.
+TEST_CASE ("a v1.6.0 state loads with Hold 0 and Range Off, and renders the same", "[comp][w1]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     CompProcessor saved;
+    CHECK (saved.getApvts().getRawParameterValue ("hold")->load() == CompProcessor::defaultHoldMs);
+    setParameter (saved, "hold", 0.0f); // as v1.6.0 had it
     setParameter (saved, "threshold", -22.0f);
     setParameter (saved, "makeup", 1.0f);
 
