@@ -258,3 +258,35 @@ TEST_CASE ("DSP revision: FancyBench's rewrite of a component state loads as rev
     CHECK (bench::withoutDspRevision (foreign, untouched).failed());
     CHECK (bench::dspRevisionOf (foreign) == -1);
 }
+
+// The same rewrite to a revision between 0 and the newest (the A/B's "old" option, Phase 6 step 4):
+// the attribute is written, the trailer kept, and the state loads as that revision.
+TEST_CASE ("DSP revision: FancyBench's rewrite to an older revision loads as that revision", "[state][revision][bench]")
+{
+    RevisionProcessor fresh;
+    fresh.getApvts().getParameter ("amount")->setValueNotifyingHost (0.3f);
+    const auto state = save (fresh);
+
+    juce::MemoryBlock component (state);
+    const char trailer[] = "trailer bytes";
+    component.append (trailer, sizeof (trailer));
+
+    for (const auto revision : { 1, 2 })
+    {
+        juce::MemoryBlock rewritten;
+        REQUIRE (bench::withDspRevision (component, revision, rewritten).wasOk());
+        CHECK (bench::dspRevisionOf (rewritten) == revision);
+
+        const auto ourSize = rewritten.getSize() - sizeof (trailer);
+        CHECK (std::memcmp (static_cast<const char*> (rewritten.getData()) + ourSize, trailer, sizeof (trailer)) == 0);
+
+        RevisionProcessor loaded;
+        loaded.setStateInformation (rewritten.getData(), (int) ourSize);
+        CHECK (loaded.getDspRevision() == revision);
+        CHECK (std::abs (loaded.getApvts().getParameter ("amount")->getValue() - 0.3f) < 1.0e-6f);
+    }
+
+    juce::MemoryBlock zero;
+    REQUIRE (bench::withDspRevision (component, 0, zero).wasOk());
+    CHECK (bench::dspRevisionOf (zero) == 0);
+}

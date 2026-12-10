@@ -1,0 +1,33 @@
+{
+  "name": "Verb revision 1 (step 4: VERB-1, VERB-5)",
+  "notes": "Revision 0 against 1. VERB-1 (the convolver's transforms) and VERB-5 (Freeze's capture, L and R as one transform) are rounding, under -120 dB expected. Default chain with Wet up; the freeze settings switch Freeze on and off. Library and true-stereo chains are presets stored as module chains, so they need a .vstpreset in the plugin entry (\"preset\") to be covered here. Clips: a vocal, a piano or pad.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Verb",
+      "path": "%FANCY_VST3%/Soul Verb.vst3",
+      "params": {
+        "Wet": "-6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "default": {},
+        "freeze": {
+          "moves": [
+            {
+              "param": "Freeze",
+              "kind": "jump",
+              "from": "Off",
+              "to": "On",
+              "period": 3
+            }
+          ]
+        }
+      }
+    }
+  }
+}

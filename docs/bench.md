@@ -94,7 +94,7 @@ Every test starts each plugin fresh, in stereo with no sidechain, after a settli
 | `aliasing` | `frequencies` (5000, 10000, 15000), `level` (0) | The loudest non-harmonic component, the number of them, and their total, against the fundamental. Plots the spectrum |
 | `null` | | Output minus input, on pink noise and on a sine. For plugins set to be neutral; below -120 dBFS is a null |
 | `clicks` | `param`, `from`, `to` (here or per plugin), `period` (0.05 s), `seconds` (2) | A 1 kHz sine while the parameter jumps between two values. Counts bursts over the plugin's own static figure; a click-free plugin reads close to it |
-| `revisions` | `clips` (a folder), `settings` (`["preset"]`), `params`, `output` | Soul plugins only: the old engine against the new on your clips. See "Hearing a change" below |
+| `revisions` | `clips` (a folder), `settings` (`["preset"]`), `params`, `output`, `old` (`0`) | Soul plugins only: the old engine against the new on your clips. See "Hearing a change" below |
 
 ## Reading the results
 
@@ -128,6 +128,8 @@ A Phase 6 fix that changes the sound reaches new instances only; a project saved
 5. **Otherwise, listen.** First to `difference.wav`, to learn what changed. Then ABX `old.wav` against `new-matched.wav` blind in Lacinato ABX (Windows and Mac) or foobar2000's ABX comparator, 16 trials. 12 or more right counts as heard; then a second blind round, "which do you prefer", 16 trials.
 6. **Send back** `report.md` and the ABX scores (not the audio). They go in the item's *As built*.
 
+**Which old engine.** The old render is revision 0 unless the test gives `"old"`: `"old": 1` loads the state as revision 1, as a project saved by v1.7.5 holds it, so a step 4 revision 2 is compared with what's in use today rather than with the v1.7.4 engine. The report names both revisions, and FancyBench stops if the plugin doesn't load as the one asked for.
+
 **Moves** (P6-BENCH-2). Some changes are only heard while a control moves, a switch flips or the plugin is bypassed; at still settings both engines render the same. A setting can list `moves`, run identically on both engines at the start of each 512-sample block, as a host's automation arrives:
 
 ```json
@@ -145,6 +147,8 @@ A Phase 6 fix that changes the sound reaches new instances only; a project saved
 The report lists each setting's moves, and says if they changed the latency. The worst 400 ms window is usually one with a switch in it: that's the moment to listen to in `difference.wav`.
 
 **Ready-made files for v1.7.5's revision-1 changes** are in `docs/research/phase6/ab/`, one per plugin (Gate, Comp, MultiComp, Limit, Delay, DS, DS-Mini, Exciter, Kicker, TS, Chorus; Harmony's was removed with HARMONY-4, 6 December 2026), with a setting per change and an `-extreme` one beside most; each file's `notes` says what it tests and which clips suit it. Still settings cover GATE-2, GATE-3, COMP-5, MULTICOMP-9, LIMIT-4 and CORE-6 (the precise output ceiling); moving ones cover CORE-8 (Comp, Gate, TS), DS-11, LIMIT-1, LIMIT-7, EXCITER-1, DELAY-1, DELAY-6 and CHORUS-3. Each setting changes only its own item where it can (Gate's ceiling settings at Range 0 dB, its CORE-8 ones in Transient mode). Install the newest build first (`scripts\get-latest.ps1`, into `VST3-Dev`): v1.7.4 has no revision 1.
+
+**Step 4's files** (Phase 6, the shared FFT engine, `docs/phase6-design/core.md`) are the `-step4` ones: `eq-step4.json`, `fir-step4.json` and `verb-step4.json` (revision 0 against 1; rounding only, so step 1 should say inaudible, with FIR-3's shorter latency aligned away) and `multicomp-step4.json` and `ds-step4.json` (`"old": 1`, revision 1 against 2, Linear phase only; MULTICOMP-S2's shorter filters are a sound change, so expect steps 2 and 3 on hi-hats and the Master Linear values). They need a build from 10 December 2026 or later.
 
 ## In CI
 

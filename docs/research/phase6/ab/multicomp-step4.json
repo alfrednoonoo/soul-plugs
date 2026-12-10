@@ -1,0 +1,53 @@
+{
+  "name": "MultiComp revision 2 (step 4: LinearCrossover2, MULTICOMP-6, 7, 8 and S2)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2. The engine move alone is rounding (under -100 dB); MULTICOMP-S2 (per-band FIR lengths) is the change to judge: pre-echo before transients and the low crossover's shape. The plugin entry is the Master Linear preset's values. Clips: hi-hats, a drum bus, a full mix. Expect steps 2 and 3 (ABX) for S2.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul MultiComp",
+      "path": "%FANCY_VST3%/Soul MultiComp.vst3",
+      "params": {
+        "Crossover": "Linear phase",
+        "Bands": "4",
+        "Band 1 Threshold": "-14",
+        "Band 1 Ratio": "1.5",
+        "Band 1 Knee": "12",
+        "Band 1 Attack": "40",
+        "Band 1 Release": "300",
+        "Band 2 Threshold": "-14",
+        "Band 2 Ratio": "1.5",
+        "Band 2 Knee": "12",
+        "Band 2 Attack": "40",
+        "Band 2 Release": "300",
+        "Band 3 Threshold": "-14",
+        "Band 3 Ratio": "1.5",
+        "Band 3 Knee": "12",
+        "Band 3 Attack": "40",
+        "Band 3 Release": "300",
+        "Band 4 Threshold": "-14",
+        "Band 4 Ratio": "1.5",
+        "Band 4 Knee": "12",
+        "Band 4 Attack": "40",
+        "Band 4 Release": "300"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "master-linear": {},
+        "master-linear-8-bands": {
+          "Bands": "8"
+        },
+        "linear-idle": {
+          "Band 1 Threshold": "0",
+          "Band 2 Threshold": "0",
+          "Band 3 Threshold": "0",
+          "Band 4 Threshold": "0"
+        }
+      }
+    }
+  }
+}

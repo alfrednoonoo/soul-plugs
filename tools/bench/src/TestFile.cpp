@@ -202,6 +202,9 @@ juce::Result parseTestFile (const juce::String& text, TestSpec& spec)
         if (revisions["clips"].toString().isEmpty())
             return fail ("the revisions test needs \"clips\", the folder of your recordings");
 
+        if (revisions.hasProperty ("old") && (! (revisions["old"].isInt() || revisions["old"].isInt64()) || (int) revisions["old"] < 0))
+            return fail ("the revisions test's \"old\" is a revision number, 0 or more, such as 1");
+
         std::vector<std::pair<juce::String, juce::var>> settings;
         const auto list = revisions["settings"];
 

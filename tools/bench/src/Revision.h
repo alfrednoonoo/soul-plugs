@@ -47,9 +47,11 @@ inline bool findSoulState (const juce::MemoryBlock& data, BinaryXmlSpan& span, s
     return false;
 }
 
-// A plugin's component state (our state, then whatever the VST3 wrapper appends) with the
-// dspRevision attribute taken out of our state, the rest unchanged.
-inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce::MemoryBlock& rewritten)
+// A plugin's component state (our state, then whatever the VST3 wrapper appends) with our
+// state's dspRevision attribute set to `revision`, the rest unchanged. Revision 0 takes the
+// attribute out, as a project saved before Phase 6 has none; any other revision writes it, as a
+// project saved by the release that introduced it does.
+inline juce::Result withDspRevision (const juce::MemoryBlock& component, int revision, juce::MemoryBlock& rewritten)
 {
     BinaryXmlSpan span;
     std::unique_ptr<juce::XmlElement> xml;
@@ -57,7 +59,10 @@ inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce
     if (! findSoulState (component, span, xml))
         return juce::Result::fail ("no Soul plugin state in the component state");
 
-    xml->removeAttribute ("dspRevision");
+    if (revision == 0)
+        xml->removeAttribute ("dspRevision");
+    else
+        xml->setAttribute ("dspRevision", revision);
 
     juce::MemoryBlock state;
     juce::AudioProcessor::copyXmlToBinary (*xml, state);
@@ -68,6 +73,12 @@ inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce
     rewritten.append (state.getData(), state.getSize());
     rewritten.append (bytes + span.start + span.size, component.getSize() - span.start - span.size);
     return juce::Result::ok();
+}
+
+// The state with the dspRevision attribute taken out (revision 0).
+inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce::MemoryBlock& rewritten)
+{
+    return withDspRevision (component, 0, rewritten);
 }
 
 // The DSP revision a component state holds: its attribute, 0 if it has none, -1 if it isn't a
@@ -105,9 +116,10 @@ inline int hostedDspRevision (juce::AudioPluginInstance& instance)
     return componentStateOf (instance, head, component) ? dspRevisionOf (component) : -1;
 }
 
-// Makes a hosted Soul plugin run its old engine: its state, without the revision, loaded back, as
-// a host loads a v1.7.4 project. Fails, changing nothing, unless the state then says revision 0.
-inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
+// Makes a hosted Soul plugin run an older engine: its state, with the revision set to `revision`,
+// loaded back, as a host loads a project saved when that revision was the newest (revision 0: a
+// v1.7.4 project). Fails unless the state then says that revision.
+inline juce::Result loadAsRevision (juce::AudioPluginInstance& instance, int revision)
 {
     std::unique_ptr<juce::XmlElement> head;
     juce::MemoryBlock component;
@@ -115,8 +127,14 @@ inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
     if (! componentStateOf (instance, head, component))
         return juce::Result::fail ("the plugin's state isn't a VST3 state FancyBench can read");
 
+    const auto newest = dspRevisionOf (component);
+
+    if (revision > newest)
+        return juce::Result::fail ("the old revision asked for, " + juce::String (revision) + ", is newer than the plugin's, "
+                                   + juce::String (newest));
+
     juce::MemoryBlock rewritten;
-    const auto result = withoutDspRevision (component, rewritten);
+    const auto result = withDspRevision (component, revision, rewritten);
 
     if (result.failed())
         return result;
@@ -131,8 +149,9 @@ inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
 
     const auto now = hostedDspRevision (instance);
 
-    if (now != 0)
-        return juce::Result::fail ("after loading the state without its revision, the plugin says revision " + juce::String (now));
+    if (now != revision)
+        return juce::Result::fail ("after loading the state as revision " + juce::String (revision) + ", the plugin says revision "
+                                   + juce::String (now));
 
     return juce::Result::ok();
 }

@@ -1,0 +1,45 @@
+{
+  "name": "EQ revision 1 (step 4: Linear phase on UniformConvolver)",
+  "notes": "Revision 0 against 1, Phase on Linear. Rounding only (under -120 dB expected), so step 1 should say inaudible on every clip; the minimum-phase and dynamic paths are unchanged. One setting per FIR length. Clips: a full mix.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul EQ",
+      "path": "%FANCY_VST3%/Soul EQ.vst3",
+      "params": {
+        "Phase": "Linear",
+        "Band 1 Gain": "+4",
+        "Band 2 Gain": "-3",
+        "Band 3 Gain": "+2",
+        "Band 4 Gain": "-4"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "linear-2048": {
+          "FIR length": "2048"
+        },
+        "linear-8192": {
+          "FIR length": "8192"
+        },
+        "linear-16384": {
+          "FIR length": "16384"
+        },
+        "linear-gain-ride": {
+          "moves": [
+            {
+              "param": "Band 2 Gain",
+              "kind": "glide",
+              "from": "-6",
+              "to": "+6",
+              "period": 3
+            }
+          ]
+        }
+      }
+    }
+  }
+}

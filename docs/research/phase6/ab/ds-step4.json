@@ -1,0 +1,28 @@
+{
+  "name": "DS revision 2 (step 4: LinearCrossover2 in Split filter Linear phase, with MULTICOMP-S2)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2, Split filter on Linear phase only (every other setting is unchanged to the bit). S2's shorter per-band filters are the change to judge: the split's pre-echo on sibilants and the low band's shape. Clips: vocals, a cymbal-heavy drum bus. DS-Mini shares the engine but has no Linear phase, so it has no file.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS",
+      "path": "%FANCY_VST3%/Soul DS.vst3",
+      "params": {
+        "Split filter": "Linear phase",
+        "Mode": "Split"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "linear-split": {},
+        "linear-split-deep": {
+          "Threshold": "-40",
+          "Range": "-15"
+        }
+      }
+    }
+  }
+}

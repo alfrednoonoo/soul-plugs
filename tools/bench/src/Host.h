@@ -86,13 +86,14 @@ juce::var measurePlugin (const TestSpec& spec, const PluginEntry& entry, const R
 // Phase 6 (P6-BENCH-1): the old engine against the new on the user's clips (Revisions.cpp).
 juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const Log& log);
 
-// One render through a fresh instance: the old engine (revision 0, by its state) or the newest,
-// aligned for its reported latency, as long as `clip`. Throws if it can't run.
+// One render through a fresh instance: the old engine (revision `oldRevision`, 0 unless given, by
+// its state) or the newest, aligned for its reported latency, as long as `clip`. Throws if it
+// can't run.
 // Phase 6 (P6-BENCH-2): `moves`, a setting's list of parameter moves, run the same on either
 // engine; `endLatency`, if given, gets the latency reported after the last block.
 juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& setting, const juce::AudioBuffer<float>& clip, double rate,
                                        bool oldEngine, int& latency, int& revision, const juce::var& moves = {},
-                                       int* endLatency = nullptr);
+                                       int* endLatency = nullptr, int oldRevision = 0);
 
 // CPU only, at the plugin's defaults: the Soul Comp reference that every CPU figure is a ratio to.
 juce::var measureReference (const TestSpec& spec, const juce::File& bundle, const RunOptions& options, const Log& log);

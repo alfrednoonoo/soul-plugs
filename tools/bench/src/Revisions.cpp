@@ -290,7 +290,8 @@ juce::String fixed (double value, int places = 1)
 } // namespace
 
 juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& setting, const juce::AudioBuffer<float>& clip, double rate,
-                                       bool oldEngine, int& latency, int& revision, const juce::var& moves, int* endLatency)
+                                       bool oldEngine, int& latency, int& revision, const juce::var& moves, int* endLatency,
+                                       int oldRevision)
 {
     Rig rig (rate, spec.tempo, false);
     auto result = rig.open (juce::File (expandPath (setting.path)), setting.name, renderBlock);
@@ -300,7 +301,7 @@ juce::AudioBuffer<float> renderEngine (const TestSpec& spec, const PluginEntry& 
         result = rig.apply (setting, settings);
 
     if (result.wasOk() && oldEngine)
-        result = loadAsRevisionZero (rig.plugin());
+        result = loadAsRevision (rig.plugin(), oldRevision);
 
     if (result.failed())
         throw std::runtime_error (result.getErrorMessage().toStdString());
@@ -373,6 +374,9 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
     if (clips.empty())
         throw std::runtime_error (("no usable clips in " + clipsFolder.getFullPathName() + (problems.isEmpty() ? juce::String() : ": " + problems.joinIntoString ("; "))).toStdString());
 
+    // "old": the revision to compare the newest against, 0 (a project saved before Phase 6) unless
+    // given; 1 compares a step 4 revision 2 with what v1.7.5 saves, for example.
+    const auto oldRevision = options.hasProperty ("old") ? (int) options["old"] : 0;
     const auto outputOption = options["output"].toString();
     const auto output = outputOption.isNotEmpty() ? juce::File (expandPath (outputOption))
                                                   : clipsFolder.getChildFile ("renders").getChildFile (juce::File::createLegalFileName (entry.label));
@@ -381,7 +385,9 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
     juce::StringArray report;
     report.add ("# " + spec.name + ": " + entry.label + ", old engine against new");
     report.add ({});
-    report.add ("The old engine is revision 0, as a project saved before Phase 6 runs it; the new one is what a fresh instance runs. "
+    report.add ("The old engine is revision " + juce::String (oldRevision)
+                + (oldRevision == 0 ? ", as a project saved before Phase 6 runs it" : ", as a project saved when it was the newest runs it")
+                + "; the new one is what a fresh instance runs. "
                 "The difference is new minus old, each aligned for its own reported latency. Step 1 of the decision rule "
                 "(docs/phase6.md, section 5): inaudible if the difference is at least 60 dB under the signal in every 400 ms window, "
                 "and under -90 dBFS wherever the signal is under -70 dBFS.");
@@ -408,7 +414,7 @@ juce::var revisionsTest (const TestSpec& spec, const PluginEntry& entry, const L
             log ("revisions: " + settingName + ", " + clip.name);
 
             int latencyOld = 0, latencyNew = 0, revisionOld = -1, revisionNew = -1, endOld = 0, endNew = 0;
-            const auto oldAudio = renderEngine (spec, setting, clip.audio, clip.rate, true, latencyOld, revisionOld, moves, &endOld);
+            const auto oldAudio = renderEngine (spec, setting, clip.audio, clip.rate, true, latencyOld, revisionOld, moves, &endOld, oldRevision);
             const auto newAudio = renderEngine (spec, setting, clip.audio, clip.rate, false, latencyNew, revisionNew, moves, &endNew);
 
             const auto length = clip.audio.getNumSamples();

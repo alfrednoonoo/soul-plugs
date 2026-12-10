@@ -1,0 +1,39 @@
+{
+  "name": "FIR revision 1 (step 4: FIR-1, FIR-2, FIR-3)",
+  "notes": "Revision 0 against 1. FIR-1 and FIR-2 are rounding (under -120 dB expected); FIR-3 shortens the latency at 1024 to 4096 (N + N/8), and each render is aligned for its own latency, so it isn't counted as a difference. The modes use their defaults; EQ mode's drawn curve lives in the state, so it isn't covered here (the CI tests cover it). Clips: a vocal, a drum bus, a mix.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul FIR",
+      "path": "%FANCY_VST3%/Soul FIR.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "settings": {
+        "compressor-1024": {
+          "Mode": "Compressor",
+          "FFT size": "1024"
+        },
+        "compressor-4096": {
+          "Mode": "Compressor",
+          "FFT size": "4096"
+        },
+        "gate-4096": {
+          "Mode": "Gate",
+          "FFT size": "4096"
+        },
+        "resonance-4096": {
+          "Mode": "Resonance",
+          "FFT size": "4096"
+        },
+        "compressor-32768": {
+          "Mode": "Compressor",
+          "FFT size": "32768"
+        }
+      }
+    }
+  }
+}
