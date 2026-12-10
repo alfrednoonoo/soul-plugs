@@ -8,6 +8,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -16,9 +17,11 @@
 // The plugin adds what saturating the band changes, `added = saturated(mid) - mid`, to the
 // input, so every unsaturated path is the input itself through matched filters:
 //   matched path:   x -> up -> half-sample delay -> down                     = m
-//   saturated path: mid -> up -> Drive -> curve (ADAA) -> Tape loss -> Tone -> auto gain,
-//                   minus the ADAA's own linear reference, -> down             = added
+//   saturated path: mid -> E -> up -> Drive -> curve (ADAA) -> Tape loss -> Tone -> auto gain,
+//                   minus the ADAA's own linear reference, (+ head bump) -> down -> E^-1 = added
 //   out = ((m + DC filter (added)) x Wet + m x Dry) x Output
+// E, the emphasis (Phase 6 round 2, docs/phase6-design/sature.md), is Response's tilt and, from
+// revision 1, Tape's IEC shelf; flat, it isn't run. Revision 1 drops Tape's HF loss.
 class SatureDsp
 {
 public:
@@ -64,7 +67,19 @@ public:
         double highCutHz = 20000.0;
         double spread = 0.0;
         int channels = stereo;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision. 0 is the v1.7.5 engine; 1 replaces
+        // Tape's HF loss with its IEC emphasis (P6-SATURE-S1).
+        int dspRevision = 0;
+
+        // Phase 6 round 2, appended parameters; each default is the sound without it, to the bit.
+        double response = 0.0;   // P6-SATURE-S2: -1 (lows first) to +1 (highs first)
+        double bumpDb = 0.0;     // P6-SATURE-S4: Tape's head bump at 60 Hz, 0 to 3 dB
+        double dynamic = 0.0;    // P6-SATURE-S3: Tube's bias follows the signal, 0 to 1
+        double drift = 0.0;      // P6-SATURE-6: Drive and bias wander, 0 to 1
     };
+
+    static constexpr int latestDspRevision = 1;
 
     SatureDsp();
 
@@ -84,6 +99,10 @@ public:
 
     // Auto gain in dB from the build-time table, for one Type, Drive and Character.
     static double tableGainDb (int type, double driveDb, double character) noexcept;
+
+    // Phase 6 round 2: with Response and, from revision 1, Tape's emphasis. Response 0 without the
+    // emphasis is tableGainDb, to the bit.
+    static double tableGainDb (int type, double driveDb, double character, double response, bool tapeEmphasis) noexcept;
     static double toneGainDb (double toneDb) noexcept;
 
     // The 8th-order Butterworth band edges (Decision 1) and the octave High keeps above Low
@@ -96,6 +115,30 @@ private:
     static constexpr int numSections = 4;
     static constexpr int maxTaps = 8;
 
+    // Phase 6 round 2 (docs/phase6-design/sature.md): one band's emphasis around the curve
+    // (E before, E^-1 after, each Response's tilt and Tape's shelf), Dynamic's envelope (S3) and
+    // the head bump's band-pass (S4).
+    struct Extras
+    {
+        fancy::dsp::saturation::Tilt tiltIn, tapeIn, tapeOut, tiltOut;
+        double envelope = 0.0;
+        fancy::dsp::Svf bump;
+
+        void reset() noexcept
+        {
+            tiltIn.reset(); tapeIn.reset(); tapeOut.reset(); tiltOut.reset();
+            envelope = 0.0;
+            bump.reset();
+        }
+    };
+
+    // One sample's emphasis: E's two sections and their inverses.
+    struct EmphasisSet
+    {
+        fancy::dsp::saturation::TiltCoefficients tilt, tape, tiltBack, tapeBack;
+        bool flat = true;
+    };
+
     struct ChannelState
     {
         std::array<fancy::dsp::Svf, numSections> lowCut, highCut;
@@ -107,6 +150,7 @@ private:
         std::array<double, 4> addedDelay {};          // aligns the saturated path with it
         double dcIn = 0.0, dcOut = 0.0;
         std::vector<float> dryDelay;
+        Extras extras;   // Phase 6 round 2
     };
 
     // Phase 4 Wave 2: one outer band's saturator state, per channel.
@@ -118,6 +162,7 @@ private:
         fancy::dsp::saturation::Tilt tilt;
         double previousIn = 0.0;
         std::array<double, 4> addedDelay {};
+        Extras extras;   // Phase 6 round 2
     };
 
     enum Outer { lowBand, highBand };
@@ -161,6 +206,20 @@ private:
         double addedTimesClean = 0.0, cleanSquared = 0.0;
         void reset() noexcept { a.reset(); b.reset(); aDelay = addedTimesClean = cleanSquared = 0.0; }
     };
+
+    // Phase 6 round 2: what runs in this chunk beyond the v1.7.5 path, and the saturating step
+    // with those extras (`extended`), shared by the mid band and the outer bands.
+    struct ChunkExtras
+    {
+        bool emphasis = false, dynamic = false, bump = false, drift = false;
+        bool any() const noexcept { return dynamic || bump || drift; }
+    };
+
+    double saturateExtended (Extras& extras, int ch, int i, double in, double reference, double driveGain, bool shapeChanged,
+                             fancy::dsp::saturation::Adaa* adaa, double tapeAmount, fancy::dsp::saturation::TapeLoss& loss,
+                             fancy::dsp::saturation::Tilt& tilt, double gain) noexcept;
+    void updateDrift (int i);
+    void resetDrift();
 
     void resetOuter (int band);
     void saturateOuterBaseRate (int band, int numSamples);
@@ -253,4 +312,39 @@ private:
     int activeChannels = stereo;
     fancy::dsp::Smoother channelsFade;
     int channelsHold = 0;
+
+    // Phase 6 round 2 (docs/phase6-design/sature.md).
+    fancy::dsp::Smoother response, bump, dynamicAmount, driftAmount;
+    ChunkExtras extrasNow;
+    std::array<EmphasisSet, maxChunk> chunkEmphasis;
+    EmphasisSet cachedEmphasis;
+    double cachedEmphasisTape = -1.0, cachedEmphasisResponse = 0.0;   // what cachedEmphasis was worked out for
+    std::array<double, maxChunk> chunkBump {}, chunkDynamic {};        // per input sample
+    double envelopeAttack = 0.0, envelopeRelease = 0.0;                // S3: 5 and 100 ms at the process rate
+    fancy::dsp::SvfCoefficients bumpCoefficients;                      // S4: 60 Hz, Q 1, at the process rate
+
+    // P6-SATURE-6: each channel's walk, stepped every 32 samples, and what it gives each sample:
+    // Drive's gain, the bias, and auto gain's answer to the moved Drive (mid band, then each outer band).
+    struct DriftWalk
+    {
+        double first = 0.0, second = 0.0, value = 0.0;
+    };
+
+    std::array<DriftWalk, 2> driftWalks;
+    std::uint32_t driftSeed = 1;
+    int driftCountdown = 0;
+    double driftCoefficient = 0.0, driftScale = 1.0;
+    std::array<double, 2> driftDb {}, driftBias {};
+    std::array<std::array<double, maxChunk>, 2> chunkDriftDrive {}, chunkDriftBias {}, chunkDriftGain {};
+    std::array<std::array<std::array<double, maxChunk>, 2>, 2> chunkOuterDriftGain {};   // [band][channel]
+    std::array<double, 2> lastOuterDriveDb {};
+    std::array<double, 2> heldDriftDrive { 1.0, 1.0 }, heldDriftGain { 1.0, 1.0 };
+    std::array<std::array<double, 2>, 2> heldOuterDriftGain {};   // [band][channel]
+
+    // The mid band's last Drive and Response, for Drift's auto gain and the outer bands' tables;
+    // the head bump's last gain.
+    double lastDriveDb = 0.0, lastResponse = 0.0;
+    double lastBumpDb = 0.0, lastBumpGain = 0.0;
+
+    double driftTableDb (double driveDb) const noexcept;
 };

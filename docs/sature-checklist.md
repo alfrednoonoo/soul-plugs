@@ -61,3 +61,15 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [ ] Tone and stereo: on a full mix, Low cut 200 Hz **Pre** cleans up the mud a loud bass adds at high Drive, and the bass is still there. **Post** keeps the drive and only thins the added part. High cut 8 kHz Post takes the fizz off.
 - [ ] **Spread** 50 % on a mono source widens the saturation while the note stays in the centre; in mono it's only a little thinner.
 - [ ] **Channels** Mid only on a mix with a centre bass and wide pads: the bass is driven, the pads stay clean. Switching while playing fades, no click.
+
+## Phase 6 round 2: Tape's emphasis and the Response page (v1.7.6)
+
+- [ ] A project saved with v1.7.5 sounds exactly as it did, Tape included.
+- [ ] New instance, Tape, Drive 12 on a drum bus: the cymbals saturate before the kick does, and quiet passages keep their top end. Against v1.7.5's Tape (the A/B) the loudness is about the same.
+- [ ] The drawer's tabs read **Shape | Tone and stereo | Response**, each tab the same width. Response shows four knobs in a row, Response, Head bump, Dynamic, Drift, each with a three-line note, and a line at the foot.
+- [ ] Response at -100 on a bass DI at Drive 12: the low notes get gritty, the top stays clean; at +100 the reverse. Quiet notes don't change tone.
+- [ ] Head bump is bright only on Tape and Dynamic only on Tube; the other is dimmed. Head bump +3 dB on a bass lifts the low end at every level.
+- [ ] Tube, Dynamic 100 % on a piano or a snare at Drive 12: held notes thicken as they sustain; no thump when a note starts.
+- [ ] Drift 100 % on a sustained pad: a slow, slight movement, left and right a little apart, the level steady. Bouncing twice gives the same file.
+- [ ] Each new knob types a value (click its value, or Ctrl-click it), and double-click resets it.
+- [ ] The Shape page's outer-bands note reads "Type, Character, Tone and Response are the mid band's." on a new instance.

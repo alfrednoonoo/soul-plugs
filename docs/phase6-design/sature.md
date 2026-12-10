@@ -129,3 +129,20 @@ The Shape tab's outer-bands note ("Type, Character, Tone and Tape HF loss are th
 ## 9. Order of work and release
 
 One push: the emphasis stage and `Emphasis.h` (Comp bit-exact), revision 1's Tape, the four parameters, the tab, the two new auto-gain tables, tests, manual, checklist. Then the A/B on your clips: S1 against today's Tape, D3's Dynamic, D4's bump.
+
+## As built (10 December 2026, branch `p6-sature-rev2`)
+
+One push, as section 9 says: the emphasis stage, revision 1's Tape, the four parameters, the Response tab, the new auto-gain tables, tests, manual, checklist, and an A/B file for S1 (`docs/research/phase6/ab/sature-round2.json`, `"old": 0`). Code: `plugins/sature/src/SatureDsp.*`, `SatureProcessor.cpp`, `SatureEditor.*`; helpers in `fancy-core/include/fancy/dsp/Saturation.h`; tables in `tools/sature-gaintable/Main.cpp`. Tests: `tests/SatureRound2Tests.cpp`.
+
+- **Section 1's move of Comp's emphasis** wasn't needed: Comp's emphasis is already `fancy::dsp::saturation::Tilt` in `Saturation.h`, which Sature now uses too. Comp is untouched.
+- **E and E^-1** run at the base rate per band and channel, worked out again only when Response or the Tape weight moves (each sample while either moves, not every 16 samples: cheaper to keep exact than to interpolate). Flat, `Tilt` passes the sample through, so the defaults render to the bit.
+- **Head bump** is `(G - 1) x k x band-pass (reference)` added to the difference, where the reference is the curve's linear reference (the ADAA's two-sample average), so it lines up with the curve's output. It's also scaled by the path's linear gain (auto gain times Drive): unscaled, at Drive 12 with auto gain it measured short of its dB, since the wet path's linear gain isn't 1. Scaled, the wet path at low level is gain x Drive x P (x), exactly the bump's dB.
+- **Dynamic and Drift** shift the curve's argument and take the moved bias's DC, `shape (bias + shift)`, off each sample. Drift steps every 32 samples: two one-poles at 0.5 Hz on a seeded xorshift, scaled to a spread of 0.5 and through tanh, so it stays inside +-0.5 dB and +-0.02. Auto gain follows each channel's moved Drive through the table, for the mid band and each running outer band.
+- **Auto gain's new tables** cover every Type at Response -1, -0.5, +0.5 and +1, and Tape with its emphasis at all five points. Between points the gain is interpolated. Response 0 without the emphasis reads the v1.7.5 table through the same arithmetic.
+- **Tests, checked against the model at the plugin's rates first** (E at 48 kHz, the curve at 4x; the design's figures were at 192 kHz):
+  - At -6 dBFS and Drive 12, 10 kHz loses 6.7 dB more than 100 Hz (the test asks 5.5).
+  - Tape at -40 dBFS is flat to 0.12 dB at 15 kHz. The 20 kHz point runs at 96 kHz, since at 48 kHz it sits on the oversampler's band edge.
+  - Response at +-100 stays within 0.15 dB.
+  - Response -100 at -24 dBFS lifts 80 Hz's H2 by 14.4 dB and H3 by 18.5 dB. At -12 dBFS the curve is saturated and the rise collapses, so the test runs at -24.
+  - Drive 0's flatness runs at -40 dBFS: at -20 dBFS, Tape's shelf alone rounds 16 kHz by about 0.5 dB.
+- **CPU:** `sature round2 cpu measurement`. Figures to come from the run.

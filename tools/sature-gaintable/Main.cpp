@@ -12,16 +12,24 @@
 // docs/research/sature-w2b-build-check.py). The first four Types are measured as they always were,
 // so their values don't change.
 //
+// Phase 6 round 2 (docs/phase6-design/sature.md): the same measurement through the emphasis E
+// before the curve and its inverse after it, as the plugin runs them: Tape with its IEC emphasis
+// and no HF loss (revision 1), and every Type at Response -1, -0.5, +0.5 and +1 (Response 0 is the
+// main table, which is measured exactly as before). These run on worker threads.
+//
 // Usage: sature-gaintable <output header>
 
 #include <fancy/dsp/LoudnessMeter.h>
 #include <fancy/dsp/Saturation.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace sat = fancy::dsp::saturation;
@@ -117,6 +125,23 @@ std::vector<double> upsample (const std::vector<float>& x, const std::vector<dou
     return y;
 }
 
+std::vector<double> upsample (const std::vector<double>& x, const std::vector<double>& h)
+{
+    std::vector<double> y (x.size() * factor, 0.0);
+
+    for (size_t j = 0; j < y.size(); ++j)
+    {
+        auto sum = 0.0;
+
+        for (int k = (int) (j % factor); k < taps && (int) j - k >= 0; k += factor)
+            sum += h[(size_t) k] * x[(j - (size_t) k) / factor];
+
+        y[j] = factor * sum;
+    }
+
+    return y;
+}
+
 double loudness (const std::vector<float>& signal)
 {
     fancy::dsp::LoudnessMeter meter;
@@ -130,6 +155,114 @@ std::string number (double value)
     char text[32];
     std::snprintf (text, sizeof (text), "%.4ff", value);
     return text;
+}
+
+// Phase 6 round 2: the emphasis E of one setting, Response's tilt then Tape's shelf, and its inverse.
+struct Emphasis
+{
+    sat::TiltCoefficients tilt, tape;
+
+    Emphasis (double response, bool tapeEmphasis)
+    {
+        tilt.set (sat::responseTotalDb * response, rate);
+        tape = sat::tapeEmphasis (tapeEmphasis ? 1.0 : 0.0, rate);
+    }
+
+    std::vector<double> apply (const std::vector<float>& x) const
+    {
+        sat::Tilt a, b;
+        std::vector<double> y (x.size());
+
+        for (size_t i = 0; i < x.size(); ++i)
+            y[i] = b.process (tape, a.process (tilt, (double) x[i]));
+
+        return y;
+    }
+
+    void undo (std::vector<double>& y) const
+    {
+        const auto tapeBack = sat::inverse (tape), tiltBack = sat::inverse (tilt);
+        sat::Tilt a, b;
+
+        for (auto& v : y)
+            v = b.process (tiltBack, a.process (tapeBack, v));
+    }
+};
+
+// One Type's rows (Drive by Character) through an emphasis: E on the noise, the curve (Tape's
+// HF loss only where the plugin still has it), then E's inverse, at 4x for Diode and Fold.
+std::vector<float> measureRows (int type, double response, bool tapeEmphasis, const std::vector<float>& noise, double inputLufs,
+                                const std::vector<double>& h)
+{
+    const Emphasis emphasis (response, tapeEmphasis);
+    const auto driven = emphasis.apply (noise);
+    const auto driven4 = type >= sat::diode ? upsample (driven, h) : std::vector<double> {};
+    const auto tapeCoefficient = sat::TapeLoss::coefficientFor (rate);
+
+    std::vector<double> shaped4 (driven4.size()), heard (noise.size());
+    std::vector<float> heardFloat (noise.size());
+    std::vector<float> rows;
+
+    for (int drive = 0; drive < sat::tableDrives; ++drive)
+    {
+        const auto driveGain = std::pow (10.0, (double) drive / 20.0);
+        const auto tapeAmount = tapeEmphasis ? 0.0 : sat::TapeLoss::amountFor ((double) drive, type == sat::tape ? 1.0 : 0.0);
+
+        for (int step = 0; step < sat::tableCharacters; ++step)
+        {
+            const auto curve = sat::makeCurve (type, (double) (step - 10) / 10.0);
+            const auto dc = curve.shape (curve.bias);
+            sat::TapeLoss loss;
+
+            if (type >= sat::diode)
+            {
+                for (size_t j = 0; j < driven4.size(); ++j)
+                    shaped4[j] = curve.shape (driveGain * driven4[j] + curve.bias) - dc;
+
+                for (size_t i = 0; i < heard.size(); ++i)
+                {
+                    auto sum = 0.0;
+                    const auto j = i * factor;
+
+                    for (int k = 0; k < taps && (int) j - k >= 0; ++k)
+                        sum += h[(size_t) k] * shaped4[j - (size_t) k];
+
+                    heard[i] = sum;
+                }
+            }
+            else
+            {
+                for (size_t i = 0; i < heard.size(); ++i)
+                    heard[i] = loss.process (curve.shape (driveGain * driven[i] + curve.bias) - dc, tapeCoefficient, tapeAmount);
+            }
+
+            emphasis.undo (heard);
+
+            for (size_t i = 0; i < heard.size(); ++i)
+                heardFloat[i] = (float) heard[i];
+
+            rows.push_back ((float) (inputLufs - loudness (heardFloat)));
+        }
+    }
+
+    return rows;
+}
+
+void appendRows (std::string& text, const std::vector<float>& rows, const char* indent)
+{
+    for (int drive = 0; drive < sat::tableDrives; ++drive)
+    {
+        text += indent;
+        text += "{ ";
+
+        for (int step = 0; step < sat::tableCharacters; ++step)
+        {
+            text += number ((double) rows[(size_t) (drive * sat::tableCharacters + step)]);
+            text += step + 1 < sat::tableCharacters ? ", " : " ";
+        }
+
+        text += drive + 1 < sat::tableDrives ? "},\n" : "}\n";
+    }
 }
 } // namespace
 
@@ -224,6 +357,81 @@ int main (int argc, char** argv)
 
         text += number (inputLufs - loudness (shaped));
         text += tone + 1 < sat::tableTones ? ", " : " ";
+    }
+
+    text += "};\n\n";
+
+    // Phase 6 round 2: the emphasised tables, measured on worker threads. Task t < 4 * numTypes is
+    // Response value t / numTypes for Type t % numTypes; the last five are Tape with its emphasis,
+    // at Response 0 and then the four values.
+    struct Task
+    {
+        int type;
+        double response;
+        bool tapeEmphasis;
+        std::vector<float> rows;
+    };
+
+    std::vector<Task> tasks;
+
+    for (int r = 0; r < sat::tableResponses; ++r)
+        for (int type = 0; type < sat::numTypes; ++type)
+            tasks.push_back ({ type, sat::tableResponseValues[r], false, {} });
+
+    tasks.push_back ({ sat::tape, 0.0, true, {} });
+
+    for (int r = 0; r < sat::tableResponses; ++r)
+        tasks.push_back ({ sat::tape, sat::tableResponseValues[r], true, {} });
+
+    std::atomic<size_t> next { 0 };
+    std::vector<std::thread> workers;
+    const auto numWorkers = std::max (1u, std::min (std::thread::hardware_concurrency(), (unsigned) tasks.size()));
+
+    for (unsigned w = 0; w < numWorkers; ++w)
+        workers.emplace_back ([&]
+                              {
+                                  for (auto t = next++; t < tasks.size(); t = next++)
+                                      tasks[t].rows = measureRows (tasks[t].type, tasks[t].response, tasks[t].tapeEmphasis, noise, inputLufs, h);
+                              });
+
+    for (auto& worker : workers)
+        worker.join();
+
+    const auto drives = std::to_string (sat::tableDrives), characters = std::to_string (sat::tableCharacters);
+    const auto responses = std::to_string (sat::tableResponses), types = std::to_string ((int) sat::numTypes);
+
+    text += "// Phase 6, P6-SATURE-S1 (revision 1): Tape with its emphasis and no HF loss, by [Drive][Character].\n";
+    text += "inline constexpr float tapeEmphasisGainDb[" + drives + "][" + characters + "] = {\n";
+    appendRows (text, tasks[(size_t) (sat::tableResponses * sat::numTypes)].rows, "    ");
+    text += "};\n\n";
+
+    text += "// Phase 6, P6-SATURE-S2: by [Response -1, -0.5, +0.5, +1][Type][Drive][Character], Tape with its HF loss.\n";
+    text += "inline constexpr float responseGainDb[" + responses + "][" + types + "][" + drives + "][" + characters + "] = {\n";
+
+    for (int r = 0; r < sat::tableResponses; ++r)
+    {
+        text += "    {\n";
+
+        for (int type = 0; type < sat::numTypes; ++type)
+        {
+            text += "        {\n";
+            appendRows (text, tasks[(size_t) (r * sat::numTypes + type)].rows, "            ");
+            text += type + 1 < sat::numTypes ? "        },\n" : "        }\n";
+        }
+
+        text += r + 1 < sat::tableResponses ? "    },\n" : "    }\n";
+    }
+
+    text += "};\n\n";
+
+    text += "// Phase 6: Tape with its emphasis (revision 1), by [Response -1, -0.5, +0.5, +1][Drive][Character].\n";
+    text += "inline constexpr float tapeEmphasisResponseGainDb[" + responses + "][" + drives + "][" + characters + "] = {\n";
+
+    for (int r = 0; r < sat::tableResponses; ++r)
+    {
+        text += "    {\n";
+        appendRows (text, tasks[(size_t) (sat::tableResponses * sat::numTypes + 1 + r)].rows, "        ");
+        text += r + 1 < sat::tableResponses ? "    },\n" : "    }\n";
     }
 
     text += "};\n\n} // namespace fancy::sature\n";

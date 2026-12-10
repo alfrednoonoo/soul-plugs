@@ -300,11 +300,66 @@ struct Tilt
     }
 };
 
+// Phase 6 round 2 (docs/phase6-design/sature.md, section 1): the emphasis around the curve. E
+// acts on what's driven and its exact inverse on what the curve adds, so quiet material keeps its
+// tone and only the saturation is shaped. Both are first-order sections in TiltCoefficients' form.
+
+// The section that undoes c: its zero and pole swapped. c's zero must be inside the unit circle,
+// which every minimum-phase shelf here has.
+inline TiltCoefficients inverse (const TiltCoefficients& c) noexcept
+{
+    TiltCoefficients r;
+    r.flat = c.flat;
+    r.b0 = 1.0 / c.b0;
+    r.b1 = c.a1 / c.b0;
+    r.a1 = c.b1 / c.b0;
+    return r;
+}
+
+// P6-SATURE-S1 (Tape, revision 1): the IEC 15 ips record curve, a shelf with its zero at 35 us
+// (4.55 kHz) and its pole at 20 kHz, +12.9 dB at the top, by bilinear transform without warping
+// (docs/phase6-design/sature-model.py, part 1). weight 0 to 1 is the curve's Tape weight: the pole
+// moves towards the zero, so 0 is flat.
+constexpr double tapeEmphasisZeroHz = 1.0e6 / (2.0 * std::numbers::pi * 35.0);
+constexpr double tapeEmphasisPoleHz = 20000.0;
+
+inline TiltCoefficients tapeEmphasis (double weight, double sampleRate) noexcept
+{
+    TiltCoefficients c;
+
+    if (weight <= 0.0)
+        return c;
+
+    const auto poleHz = tapeEmphasisZeroHz * std::pow (tapeEmphasisPoleHz / tapeEmphasisZeroHz, std::min (weight, 1.0));
+    const auto k = 2.0 * sampleRate;
+    const auto toZero = k / (2.0 * std::numbers::pi * tapeEmphasisZeroHz);
+    const auto toPole = k / (2.0 * std::numbers::pi * poleHz);
+    const auto a0 = toPole + 1.0;
+
+    c.flat = false;
+    c.b0 = (toZero + 1.0) / a0;
+    c.b1 = (1.0 - toZero) / a0;
+    c.a1 = (1.0 - toPole) / a0;
+    return c;
+}
+
+// P6-SATURE-S2: Response, -1 to +1, is a tilt at 1 kHz of up to 12 dB each way: -1 drives the
+// lows 12 dB harder and the highs 12 dB softer.
+constexpr double responseTotalDb = 24.0;
+
+// P6-SATURE-S3: how much of a curve is Tube's, from its negative limit (1 at 1.4, 0 at 1.0).
+inline double tubeWeight (const Curve& curve) noexcept
+{
+    return std::clamp ((curve.negativeLimit - 1.0) / (tubeNegativeLimit - 1.0), 0.0, 1.0);
+}
+
 // The auto-gain table's grid (Decision 6).
 constexpr int tableDrives = 37;      // 0 to 36 dB in 1 dB steps
 constexpr int tableCharacters = 21;  // -100 to +100 % in steps of 10
 constexpr int tableTones = 13;       // -6 to +6 dB in 1 dB steps
 constexpr double tableNoiseRms = 0.125892541179416721; // -18 dBFS
 constexpr double tableRate = 48000.0;
+constexpr int tableResponses = 4;    // Phase 6, P6-SATURE-S2: Response -1, -0.5, +0.5 and +1 (0 is the main table)
+inline constexpr double tableResponseValues[tableResponses] { -1.0, -0.5, 0.5, 1.0 };
 
 } // namespace fancy::dsp::saturation

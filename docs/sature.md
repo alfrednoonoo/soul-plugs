@@ -355,3 +355,15 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Not in step 3:** P6-SATURE-4 (step 5), P6-SATURE-5 (with CORE-11), P6-SATURE-6 (step 6).
 - **State:** unchanged. **Tests:** `tests/SatureP6Tests.cpp` against `tests/LegacySatureV174Dsp.*`.
 - **CPU** (`sature p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), 4x), Windows / Mac: defaults +2 % (within spread) / +2 %; a mono bus 1.509 % to 1.090 % (−28 %) / 2.090 % to 1.799 % (−14 %); Spread 50 % −1 % / −5 %.
+
+## Phase 6 round 2: DSP revision 1 and the Response page
+
+Approved with the design batch (`docs/phase6-design/sature.md`, user, 8 December 2026), where the design, the model and the *As built* are.
+
+- **Emphasis (P6-SATURE-S1, S2).** E, Response's 1 kHz tilt (up to 12 dB each way) and, in revision 1, Tape's IEC 35 us shelf by its weight, runs at the base rate on what's driven (the mid band and each outer band); its exact inverse runs on each band's `added` after the down-sampler. Flat, neither runs. Helpers in `fancy/dsp/Saturation.h`: `tapeEmphasis`, `inverse`, `responseTotalDb`, `tubeWeight`.
+- **DSP revision 1, new instances only** (`SatureDsp::latestDspRevision`; Sature had no revision before): Tape's HF loss is gone and its emphasis takes its place. Revision 0 renders as v1.7.5 to the bit.
+- **Parameters, appended:** `response` (-100 to +100, 0), `bump` (0 to 3 dB, 0), `dynamic` (0 to 100 %, 0), `drift` (0 to 100 %, 0). Each default renders without it, to the bit; no `stateVersion` change.
+- **Dynamic (S3), Head bump (S4), Drift (SATURE-6)** run in `SatureDsp::saturateExtended` while on or moving; otherwise the v1.7.5 loops run.
+- **Auto gain:** `tools/sature-gaintable` also writes `tapeEmphasisGainDb`, `responseGainDb` and `tapeEmphasisResponseGainDb` (Response -1, -0.5, +0.5, +1; 0 is the main table, measured as before), on worker threads.
+- **Layout:** the drawer's third tab, Response (mockup 80); the tab group is 315 px.
+- **Tests:** `tests/SatureRound2Tests.cpp`.
