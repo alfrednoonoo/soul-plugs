@@ -133,8 +133,14 @@ double t30 (const std::vector<double>& x)
         edc[i] = sum;
     }
 
+    // The total first: converting edc[0] in place would divide every later value by 0 dB's 0.
+    const auto total = edc.empty() ? 0.0 : edc[0];
+
+    if (total <= 0.0)
+        return 0.0;
+
     for (auto& value : edc)
-        value = 10.0 * std::log10 (value / edc[0] + 1.0e-300);
+        value = 10.0 * std::log10 (value / total + 1.0e-300);
 
     const auto first = (size_t) (std::find_if (edc.begin(), edc.end(), [] (double v) { return v <= -5.0; }) - edc.begin());
     const auto last = (size_t) (std::find_if (edc.begin(), edc.end(), [] (double v) { return v <= -35.0; }) - edc.begin());
@@ -369,6 +375,51 @@ std::vector<double> thirdOctaves (const std::vector<float>& x, size_t from, size
 
             if (hz >= centre * std::exp2 (-1.0 / 6.0) && hz < centre * std::exp2 (1.0 / 6.0))
                 sum += (double) data[2 * k] * data[2 * k] + (double) data[2 * k + 1] * data[2 * k + 1];
+        }
+
+        bands.push_back (10.0 * std::log10 (std::max (sum, 1.0e-30)));
+    }
+
+    return bands;
+}
+
+// The spectrum revision 2's Freeze holds, in the same third octaves: the mean power of its eight
+// 16384-point Hann frames a quarter apart, ending at `end` (at 48 kHz).
+std::vector<double> capturedThirdOctaves (const std::vector<float>& x, size_t end)
+{
+    constexpr size_t frameSize = 16384, frameHop = frameSize / 4;
+    constexpr int frames = 8;
+    juce::dsp::FFT fft (14);
+    std::vector<double> power (frameSize / 2 + 1, 0.0);
+    std::vector<float> data (2 * frameSize);
+
+    for (int f = 0; f < frames; ++f)
+    {
+        const auto from = end - frameSize - (size_t) (frames - 1 - f) * frameHop;
+        std::fill (data.begin(), data.end(), 0.0f);
+
+        for (size_t i = 0; i < frameSize; ++i)
+            data[i] = x[from + i] * (float) (0.5 - 0.5 * std::cos (2.0 * pi * (double) i / (double) frameSize));
+
+        fft.performRealOnlyForwardTransform (data.data(), true);
+
+        for (size_t k = 0; k <= frameSize / 2; ++k)
+            power[k] += (double) data[2 * k] * data[2 * k] + (double) data[2 * k + 1] * data[2 * k + 1];
+    }
+
+    std::vector<double> bands;
+
+    for (int b = -15; b <= 12; ++b)
+    {
+        const auto centre = 1000.0 * std::exp2 ((double) b / 3.0);
+        auto sum = 0.0;
+
+        for (size_t k = 0; k <= frameSize / 2; ++k)
+        {
+            const auto hz = (double) k * rate / (double) frameSize;
+
+            if (hz >= centre * std::exp2 (-1.0 / 6.0) && hz < centre * std::exp2 (1.0 / 6.0))
+                sum += power[k];
         }
 
         bands.push_back (10.0 * std::log10 (std::max (sum, 1.0e-30)));
@@ -736,15 +787,17 @@ TEST_CASE ("Verb S2: Freeze captures the same spectrum at any block size, withou
 
 TEST_CASE ("Verb S2: revision 2's Freeze holds the captured spectrum", "[verb][p6r2]")
 {
-    // Verb W3's test of revision 0, with its limits.
+    // Verb W3's test of revision 0, with its limits, against what revision 2 captures: its eight
+    // long frames, 0.94 s. Against the last 0.25 s, as revision 0's test measures, each low third
+    // octave holds one partial whose level wanders through a noise IR, so the two windows differ
+    // by 5 to 12.7 dB over ten IRs in the model; against the frames, 0.7 to 1.6 dB.
     const auto input = chord (12 * second);
     const auto at = (int) (1.5 * rate) / 1024 * 1024;
     const auto out = render (input, 2, 512, at);
 
-    const auto captureFrom = (size_t) (at - (int) (0.25 * rate));
     const auto frozenFrom = (size_t) (at + second / 2), frozenTo = frozenFrom + (size_t) (10 * second);
     const auto frozen = thirdOctaves (out.left, frozenFrom, frozenTo);
-    const auto captured = thirdOctaves (out.left, captureFrom, (size_t) at);
+    const auto captured = capturedThirdOctaves (out.left, (size_t) at);
 
     // Each set as a share of its own total.
     const auto normalised = [] (std::vector<double> bands)

@@ -161,5 +161,6 @@ One push, as section 7 says: Air (the pass, the setting, the recipes' values, bo
 - **Tests, checked against the model first:**
   - Air's T30 at 100 % against 0 % follows the model at 1, 4, 8 and 16 kHz (0.943, 0.78, 0.61, 0.35; seed to seed within 0.03), within 6 % and 10 %. This replaces section 1's ratios against 1 kHz: the C++ generator's noise isn't the model's, and Air's own effect varies far less from draw to draw.
   - Freeze roughness: under 6 %, against over 15 % in short frames. Section 2 said 3 %, but the model's 1.3 % was one draw. Over 20 draws long frames give 0.9 to 4.6 % (median 2.4) and short ones 18.0 to 26.5 %.
+  - Freeze's held spectrum is compared with what revision 2 captures (its eight long frames), not the last 0.25 s as revision 0's test does. Each low third octave of the test chord holds one partial whose level wanders through a noise IR, so those two windows differ by 5 to 12.7 dB over ten IRs in the model. Against the frames the worst band is 0.7 to 1.6 dB; the limit stays 4 dB.
   - The S3 noise ripple test runs on 8 s of noise: on 2 s, the estimate's own noise is a large part of 0.5 dB.
 - **CPU:** to come from the run (the existing `verb w3 cpu measurement` covers Freeze and Shimmer).
