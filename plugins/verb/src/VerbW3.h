@@ -51,6 +51,20 @@ public:
     // The frozen sound, one sample per channel.
     void next (double& left, double& right) noexcept;
 
+    // Phase 6 round 2 (P6-VERB-S2, revision 2; docs/phase6-design/verb.md section 2): frames of
+    // longSize points (16384 at 48 kHz, scaled with the rate), hop a quarter of that, analysed a
+    // few at a time: beginCapture() fixes the frames' positions at the history's present end,
+    // analyse() takes up to maxFrames more of them (both channels in one complex transform each),
+    // and finishCapture() starts the frozen sound from them, as capture() does. The capture has its
+    // own buffers, so a frozen sound still releasing plays on meanwhile. None of them allocates.
+    static constexpr int longBaseSize = 16384;
+
+    void beginCapture() noexcept;
+    bool analyse (int maxFrames) noexcept;   // true once all numFrames frames are in
+    void finishCapture() noexcept;
+    bool isCapturing() const noexcept { return capturing; }
+    void cancelCapture() noexcept { capturing = false; }
+
     int getSize() const noexcept { return size; }
     int getHop() const noexcept { return hop; }
 
@@ -80,6 +94,16 @@ private:
     // P6-VERB-5.
     bool pairedCapture = false;
     std::vector<float> captureRe, captureIm, captureOutRe, captureOutIm;
+
+    // P6-VERB-S2. useLong: the frozen sound now playing is in long frames.
+    int shortSize = baseSize, longSize = longBaseSize;
+    bool useLong = false, capturing = false;
+    int captureWrite = 0, framesDone = 0;
+    double longCorrection = 1.0;
+    fancy::dsp::ComplexFft longFft;
+    std::vector<float> longWindow;
+    std::array<std::vector<float>, 2> longPower;
+    std::array<std::vector<double>, 2> longPhaseRe, longPhaseIm;
 };
 
 // Phase 4 Wave 3: Shimmer's loop, wet = IR * (input + f), f = g x Shift(HP(wet)) (docs/verb.md,
@@ -112,6 +136,20 @@ public:
     // How much the guard is pulling down now (1: not at all), for tests.
     double getGuardGain() const noexcept { return guardGain; }
 
+    // Phase 6 round 2 (P6-VERB-S3, revision 2): the shifter's correlated crossfade, which keeps
+    // the power flat, and the loop scaled by -1.27 dB, the plain shifter's average loss on a
+    // diffuse tail, so a Shimmer setting feeds back what it did. Off: as before, to the bit.
+    static constexpr double correlatedTrim = 0.86383; // 10^(-1.27 / 20)
+    void setCorrelated (bool on) noexcept
+    {
+        if (on == correlated)
+            return;
+
+        correlated = on;
+        shifter.setMode (on ? fancy::dsp::PitchShifter::Mode::correlated : fancy::dsp::PitchShifter::Mode::plain);
+        trim = on ? correlatedTrim : 1.0;
+    }
+
 private:
     double rate = 48000.0;
     int loopDelay = 1024, ringSize = 1, ringMask = 0, position = 0;
@@ -126,6 +164,8 @@ private:
     double rmsCoefficient = 0.0, attackCoefficient = 0.0, releaseCoefficient = 0.0;
     double inputEnvelope = 0.0, feedbackEnvelope = 0.0, peak = 0.0, guardGain = 1.0;
     int holdLeft = 0;
+    bool correlated = false;
+    double trim = 1.0;
 };
 
 } // namespace verb

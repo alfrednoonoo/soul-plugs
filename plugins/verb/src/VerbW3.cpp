@@ -20,10 +20,16 @@ void SpectralFreeze::prepare (double sampleRate)
     size = baseSize * factor;
     hop = size / 4;
     bins = size / 2 + 1;
+    shortSize = size;
+    longSize = longBaseSize * factor;
+    useLong = capturing = false;
 
+    // P6-VERB-S2: room for revision 2's eight long frames, and for the samples written while
+    // they're analysed over a few chunks (at most eight chunks of under 512 samples, as a chunk of
+    // 512 or more takes two frames or more), so none of theirs is overwritten before it's read.
     historySize = 1;
 
-    while (historySize < size + (numFrames - 1) * hop + 1)
+    while (historySize < longSize + (numFrames - 1) * (longSize / 4) + 8192 + 1)
         historySize <<= 1;
 
     historyMask = historySize - 1;
@@ -55,7 +61,28 @@ void SpectralFreeze::prepare (double sampleRate)
     complexCorrection = std::abs (unpacked[0].real()) > 1.0e-12f ? 1.0 / (double) unpacked[0].real() : 1.0;
 
     for (auto* buffer : { &captureRe, &captureIm, &captureOutRe, &captureOutIm })
-        buffer->assign ((size_t) size, 0.0f);
+        buffer->assign ((size_t) longSize, 0.0f);
+
+    // P6-VERB-S2: the long frames' transform, window and correction, and room for their spectra.
+    {
+        auto longOrder = order;
+
+        while ((1 << longOrder) < longSize)
+            ++longOrder;
+
+        longFft.prepare (longOrder);
+        packed.assign ((size_t) longSize, { 1.0f, 0.0f });
+        unpacked.assign ((size_t) longSize, { 0.0f, 0.0f });
+        longFft.perform (packed.data(), unpacked.data(), true);
+        longCorrection = std::abs (unpacked[0].real()) > 1.0e-12f ? 1.0 / (double) unpacked[0].real() : 1.0;
+        std::fill (packed.begin(), packed.end(), juce::dsp::Complex<float> { 0.0f, 0.0f });
+        std::fill (unpacked.begin(), unpacked.end(), juce::dsp::Complex<float> { 0.0f, 0.0f });
+
+        longWindow.resize ((size_t) longSize);
+
+        for (int n = 0; n < longSize; ++n)
+            longWindow[(size_t) n] = (float) (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * (double) n / (double) longSize));
+    }
 
     stepCos.resize ((size_t) stepCount);
     stepSin.resize ((size_t) stepCount);
@@ -70,13 +97,18 @@ void SpectralFreeze::prepare (double sampleRate)
     // overlapping at a quarter hop sum to 3/2 in power.
     scale = 1.0 / std::sqrt (0.375 * 1.5);
 
+    const auto longBins = longSize / 2 + 1;
+
     for (int ch = 0; ch < 2; ++ch)
     {
         history[(size_t) ch].assign ((size_t) historySize, 0.0f);
-        accumulator[(size_t) ch].assign ((size_t) size, 0.0f);
-        magnitude[(size_t) ch].assign ((size_t) bins, 0.0f);
-        phaseRe[(size_t) ch].assign ((size_t) bins, 1.0);
-        phaseIm[(size_t) ch].assign ((size_t) bins, 0.0);
+        accumulator[(size_t) ch].assign ((size_t) longSize, 0.0f);
+        magnitude[(size_t) ch].assign ((size_t) longBins, 0.0f);
+        phaseRe[(size_t) ch].assign ((size_t) longBins, 1.0);
+        phaseIm[(size_t) ch].assign ((size_t) longBins, 0.0);
+        longPower[(size_t) ch].assign ((size_t) longBins, 0.0f);
+        longPhaseRe[(size_t) ch].assign ((size_t) longBins, 1.0);
+        longPhaseIm[(size_t) ch].assign ((size_t) longBins, 0.0);
     }
 
     reset();
@@ -97,6 +129,13 @@ void SpectralFreeze::reset() noexcept
     position = 0;
     accumulatorStart = 0;
     seed = 0x9e3779b9u;
+
+    // Back to the short frames, as prepare() leaves them.
+    size = shortSize;
+    hop = size / 4;
+    bins = size / 2 + 1;
+    useLong = capturing = false;
+    framesDone = 0;
 }
 
 void SpectralFreeze::push (double left, double right) noexcept
@@ -117,6 +156,12 @@ int SpectralFreeze::nextStep() noexcept
 
 void SpectralFreeze::capture() noexcept
 {
+    // Revisions 0 and 1 always freeze in short frames (P6-VERB-S2 is revision 2's).
+    size = shortSize;
+    hop = size / 4;
+    bins = size / 2 + 1;
+    useLong = capturing = false;
+
     if (pairedCapture)
     {
         analysePaired();
@@ -249,7 +294,8 @@ void SpectralFreeze::addFrame (int offset) noexcept
     }
 
     const auto skip = offset * hop;
-    const auto gain = (float) (complexCorrection * scale);
+    const auto gain = (float) ((useLong ? longCorrection : complexCorrection) * scale);
+    const auto& frameWindow = useLong ? longWindow : window;
 
     // Z = L + i R over the whole circle: L and R are each conjugate-symmetric, so the inverse is
     // left in the real part and right in the imaginary part.
@@ -266,7 +312,7 @@ void SpectralFreeze::addFrame (int offset) noexcept
             packed[(size_t) (size - k)] = { (float) (lr + ri), (float) (rr - li) };
     }
 
-    pairFft.perform (packed.data(), unpacked.data(), true);
+    (useLong ? longFft : pairFft).perform (packed.data(), unpacked.data(), true);
 
     auto& left = accumulator[0];
     auto& right = accumulator[1];
@@ -278,14 +324,14 @@ void SpectralFreeze::addFrame (int offset) noexcept
 
     for (int n = skip; n < split; ++n)
     {
-        const auto w = window[(size_t) n] * gain;
+        const auto w = frameWindow[(size_t) n] * gain;
         left[(size_t) (first + n)] += unpacked[(size_t) n].real() * w;
         right[(size_t) (first + n)] += unpacked[(size_t) n].imag() * w;
     }
 
     for (int n = split; n < size; ++n)
     {
-        const auto w = window[(size_t) n] * gain;
+        const auto w = frameWindow[(size_t) n] * gain;
         left[(size_t) (first + n - size)] += unpacked[(size_t) n].real() * w;
         right[(size_t) (first + n - size)] += unpacked[(size_t) n].imag() * w;
     }
@@ -309,6 +355,96 @@ void SpectralFreeze::next (double& left, double& right) noexcept
     addFrame (0);
 }
 
+// P6-VERB-S2 (revision 2): long frames, analysed over a few chunks ------------------------------
+
+void SpectralFreeze::beginCapture() noexcept
+{
+    captureWrite = historyWrite;
+    framesDone = 0;
+    capturing = true;
+
+    for (auto& power : longPower)
+        std::fill (power.begin(), power.end(), 0.0f);
+}
+
+bool SpectralFreeze::analyse (int maxFrames) noexcept
+{
+    if (! capturing)
+        return false;
+
+    const auto longHop = longSize / 4, longBins = longSize / 2 + 1;
+    const auto last = std::min (numFrames, framesDone + std::max (1, maxFrames));
+
+    for (; framesDone < last; ++framesDone)
+    {
+        const auto start = captureWrite - longSize - (numFrames - 1 - framesDone) * longHop;
+
+        for (int n = 0; n < longSize; ++n)
+        {
+            const auto at = (size_t) ((start + n) & historyMask);
+            captureRe[(size_t) n] = longWindow[(size_t) n] * history[0][at];
+            captureIm[(size_t) n] = longWindow[(size_t) n] * history[1][at];
+        }
+
+        longFft.performSplit (captureRe.data(), captureIm.data(), captureOutRe.data(), captureOutIm.data(), false);
+
+        const auto lastFrame = framesDone == numFrames - 1;
+
+        for (int k = 0; k < longBins; ++k)
+        {
+            const auto j = (size_t) ((longSize - k) & (longSize - 1));
+            const auto zr = captureOutRe[(size_t) k], zi = captureOutIm[(size_t) k];
+            const auto wr = captureOutRe[j], wi = captureOutIm[j];
+
+            const double parts[2][2] { { 0.5 * ((double) zr + (double) wr), 0.5 * ((double) zi - (double) wi) },
+                                       { 0.5 * ((double) zi + (double) wi), 0.5 * ((double) wr - (double) zr) } };
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto re = parts[ch][0], im = parts[ch][1];
+                const auto squared = re * re + im * im;
+                longPower[(size_t) ch][(size_t) k] += (float) squared;
+
+                if (lastFrame)
+                {
+                    const auto length = std::sqrt (squared);
+                    longPhaseRe[(size_t) ch][(size_t) k] = length > 1.0e-20 ? re / length : 1.0;
+                    longPhaseIm[(size_t) ch][(size_t) k] = length > 1.0e-20 ? im / length : 0.0;
+                }
+            }
+        }
+    }
+
+    return framesDone >= numFrames;
+}
+
+void SpectralFreeze::finishCapture() noexcept
+{
+    capturing = false;
+    useLong = true;
+    size = longSize;
+    hop = size / 4;
+    bins = size / 2 + 1;
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        for (int k = 0; k < bins; ++k)
+        {
+            magnitude[(size_t) ch][(size_t) k] = std::sqrt (longPower[(size_t) ch][(size_t) k] / (float) numFrames);
+            phaseRe[(size_t) ch][(size_t) k] = longPhaseRe[(size_t) ch][(size_t) k];
+            phaseIm[(size_t) ch][(size_t) k] = longPhaseIm[(size_t) ch][(size_t) k];
+        }
+
+        std::fill (accumulator[(size_t) ch].begin(), accumulator[(size_t) ch].end(), 0.0f);
+    }
+
+    position = 0;
+    accumulatorStart = 0;
+
+    for (int offset = 3; offset >= 0; --offset)
+        addFrame (offset);
+}
+
 // ShimmerLoop --------------------------------------------------------------------------------
 
 void ShimmerLoop::prepare (double sampleRate, int maxPiece)
@@ -330,7 +466,7 @@ void ShimmerLoop::prepare (double sampleRate, int maxPiece)
 
     highpass.set (highpassHz, 0.70710678118654752, rate);
     shifter.prepare (rate);
-    shifter.setMode (fancy::dsp::PitchShifter::Mode::plain);
+    shifter.setMode (correlated ? fancy::dsp::PitchShifter::Mode::correlated : fancy::dsp::PitchShifter::Mode::plain);
 
     rmsCoefficient = 1.0 - std::exp (-1.0 / (rmsMs * 0.001 * rate));
     attackCoefficient = 1.0 - std::exp (-1.0 / (attackMs * 0.001 * rate));
@@ -394,7 +530,7 @@ void ShimmerLoop::feed (double left, double right, int index, double ratio, doub
     double shifted[2];
     shifter.process (in, shifted, 2, ratio);
 
-    const auto l = gain * shifted[0], r = gain * shifted[1];
+    const auto l = gain * trim * shifted[0], r = gain * trim * shifted[1];
     feedbackEnvelope += (0.5 * (l * l + r * r) - feedbackEnvelope) * rmsCoefficient;
 
     const auto reference = (double) inputPeak[(size_t) index];

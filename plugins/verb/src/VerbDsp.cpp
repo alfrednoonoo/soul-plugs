@@ -149,7 +149,13 @@ void VerbDsp::startFreeze() noexcept
 {
     freezer.setPairedCapture (current.dspRevision >= 1);   // P6-VERB-5
     freezer.capture();
+    enterHolding();
+}
 
+// The frozen sound starts: at once in revisions 0 and 1, and once its eight frames are in in
+// revision 2 (P6-VERB-S2).
+void VerbDsp::enterHolding() noexcept
+{
     if (freezeState == FreezeState::releasing)
         freezeIn = std::asin (std::clamp (std::sin (freezeIn * juce::MathConstants<double>::halfPi) * freezeLevel, 0.0, 1.0))
                  / juce::MathConstants<double>::halfPi;
@@ -242,15 +248,41 @@ void VerbDsp::processChunk (float* const* channels, int numChannels, const float
 
     const auto loopOn = loopWanted();
 
+    loop.setCorrelated (current.dspRevision >= 2);   // P6-VERB-S3
+
     if (loopOn && ! loopRunning)
         loop.reset();
 
     loopRunning = loopOn;
 
     if (current.freeze && freezeState != FreezeState::holding)
-        startFreeze();
-    else if (! current.freeze && freezeState == FreezeState::holding)
-        freezeState = FreezeState::releasing;
+    {
+        // P6-VERB-S2 (revision 2): long frames, read from where the history stood when Freeze was
+        // pressed, one per 256 samples of each chunk (at least one). The live wet plays on, and a
+        // sound still releasing carries on, until all eight are in.
+        if (current.dspRevision >= 2)
+        {
+            if (! freezer.isCapturing())
+                freezer.beginCapture();
+
+            if (freezer.analyse (std::max (1, numSamples / 256)))
+            {
+                freezer.finishCapture();
+                enterHolding();
+            }
+        }
+        else
+        {
+            startFreeze();
+        }
+    }
+    else if (! current.freeze)
+    {
+        freezer.cancelCapture();
+
+        if (freezeState == FreezeState::holding)
+            freezeState = FreezeState::releasing;
+    }
 
     // Phase 4 Wave 2: Ducking and the Gate run only while on, or still letting go.
     const auto dynamics = current.ducking > 0.0 || ! duckAmount.isSettled() || duckAmount.getCurrent() > 0.0 || ! ducker.isIdle()

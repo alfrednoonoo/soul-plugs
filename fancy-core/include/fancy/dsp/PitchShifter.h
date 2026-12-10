@@ -28,11 +28,21 @@ namespace fancy::dsp
 // the best, and prefers the middle of the search among equal matches. Both channels share one
 // match, on their sum, so the stereo image holds still. Plain mode skips it.
 //
+// Correlated mode (Phase 6 round 2, P6-VERB-S3, Verb's revision 2; docs/phase6-design/verb.md
+// section 3) starts grains as plain mode does, and while both heads sound, sets their gains by how
+// alike they are, so the output's power stays the input's whatever the material. 5 ms averages of
+// the heads' product and squares (on the channels' sum, so both channels share one fade) give their
+// correlation rho, held to -0.9 to 1. Each head's gain is e - c / 2, c the cosine of its grain's
+// phase (the raised cosine is 1/2 - c / 2) and e = sqrt ((1 - c^2 (1 - rho) / 2) / (2 (1 + rho))),
+// the even part that keeps g1^2 + g2^2 + 2 rho g1 g2 = 1 (the two heads' c are opposite). rho = 1
+// gives plain mode's raised cosines, rho = 0 an equal-power fade; a new head still starts at 0
+// and an ending one at 1, so nothing clicks.
+//
 // Buffers are allocated in prepare(); process() allocates nothing.
 class PitchShifter
 {
 public:
-    enum class Mode { plain, aligned };
+    enum class Mode { plain, aligned, correlated };
 
     static constexpr int maxChannels = 2;
     static constexpr double windowMs = 40.0, searchMs = 10.0, minimumMs = 1.0, maxGrainMs = 400.0, matchMs = 10.0;
@@ -72,6 +82,7 @@ public:
 
         sumLine.assign ((size_t) size, 0.0f);
         target.assign ((size_t) std::max (matchCount, fineCount) + 1, 0.0);
+        correlationCoefficient = 1.0 - std::exp (-1.0 / (correlationMs * 0.001 * rate));
         reset();
     }
 
@@ -101,6 +112,7 @@ public:
         started = false;
         filterRatio = -1.0;
         filterCountdown = 0;
+        productAverage = firstAverage = secondAverage = 0.0;
     }
 
     // One sample of each channel in, one out. ratio is 2^(semitones / 12), 0.25 to 4.
@@ -146,6 +158,12 @@ public:
         if (--countdown <= 0)
             startGrain (ratio);
 
+        if (mode == Mode::correlated && heads[0].active && heads[1].active)
+        {
+            mixCorrelated (out, numChannels, ratio);
+            return;
+        }
+
         double mixed[maxChannels] {};
         auto gainSum = 0.0;
 
@@ -183,6 +201,8 @@ public:
     }
 
 private:
+    static constexpr double correlationMs = 5.0, lowestCorrelation = -0.9;
+
     struct Head
     {
         bool active = false;
@@ -198,6 +218,63 @@ private:
         const auto c3 = 0.5 * (older - newer) + 1.5 * (near - far);
 
         return ((c3 * fraction + c2) * fraction + c1) * fraction + near;
+    }
+
+    // Correlated mode with both heads sounding (see the class comment).
+    void mixCorrelated (double* out, int numChannels, double ratio) noexcept
+    {
+        double reads[2][maxChannels] {};
+        double sums[2] {};
+
+        for (size_t h = 0; h < 2; ++h)
+        {
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                reads[h][ch] = read (ch, heads[h].delay);
+                sums[h] += reads[h][ch];
+            }
+        }
+
+        productAverage += (sums[0] * sums[1] - productAverage) * correlationCoefficient;
+        firstAverage += (sums[0] * sums[0] - firstAverage) * correlationCoefficient;
+        secondAverage += (sums[1] * sums[1] - secondAverage) * correlationCoefficient;
+
+        const auto rho = std::clamp (productAverage / std::sqrt (firstAverage * secondAverage + 1.0e-30), lowestCorrelation, 1.0);
+
+        // The incoming head is the one less far through its grain.
+        const auto incoming = (double) heads[0].k * (double) heads[1].length < (double) heads[1].k * (double) heads[0].length ? 0 : 1;
+        const auto c = heads[(size_t) incoming].phaseCos;
+        const auto even = std::sqrt (std::max (0.0, 1.0 - 0.5 * c * c * (1.0 - rho)) / (2.0 * (1.0 + rho)));
+
+        for (int ch = 0; ch < numChannels; ++ch)
+            out[ch] = 0.0;
+
+        for (size_t h = 0; h < 2; ++h)
+        {
+            auto& head = heads[h];
+            const auto gain = even - 0.5 * head.phaseCos;
+
+            for (int ch = 0; ch < numChannels; ++ch)
+                out[ch] += gain * reads[h][ch];
+
+            advance (head, ratio);
+        }
+    }
+
+    // A head's next sample in correlated mode: its delay and its raised cosine's phase move on, as
+    // process() moves them.
+    void advance (Head& head, double ratio) noexcept
+    {
+        head.delay = std::clamp (head.delay - (ratio - 1.0), 2.0, maxDelay);
+
+        const auto c = head.phaseCos * head.stepCos - head.phaseSin * head.stepSin;
+        const auto s = head.phaseSin * head.stepCos + head.phaseCos * head.stepSin;
+        const auto norm = 1.5 - 0.5 * (c * c + s * s);
+        head.phaseCos = c * norm;
+        head.phaseSin = s * norm;
+
+        if (++head.k >= head.length)
+            head.active = false;
     }
 
     // The newest sample is at delay 1.
@@ -353,6 +430,7 @@ private:
     bool started = false;
     double filterRatio = -1.0;
     Mode mode = Mode::aligned;
+    double correlationCoefficient = 0.0, productAverage = 0.0, firstAverage = 0.0, secondAverage = 0.0;
 
     std::array<std::vector<float>, maxChannels> line;
     std::vector<float> sumLine;

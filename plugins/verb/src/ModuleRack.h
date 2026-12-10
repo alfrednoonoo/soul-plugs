@@ -108,6 +108,9 @@ private:
     const verb::ModuleType type;
     const int uid;
 
+    // Phase 6 round 2 (P6-VERB-S1, mockup 83): the File card's Air checkbox, shown for a library IR.
+    Control* airControl = nullptr;
+
     bool isOn = true;
     bool draggingCard = false;
     int dragStartX = 0;

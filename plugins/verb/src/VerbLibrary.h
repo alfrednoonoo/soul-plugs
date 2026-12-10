@@ -21,6 +21,10 @@ struct Recipe
 {
     juce::String category, name;
     ChainSpec chain;
+
+    // Phase 6 round 2 (P6-VERB-S1): the Air a File module takes when this IR is chosen, 0 or 100.
+    // Not part of the render, so the library's audio is as it was.
+    int air = 0;
 };
 
 // Reads the recipes file. Unknown modules and settings are ignored; a broken file gives none.
@@ -43,6 +47,7 @@ public:
     {
         juce::String category, name;
         int numChannels = 2;
+        int air = 0;   // P6-VERB-S1: the recipe's Air
         juce::MemoryBlock flac;
 
         juce::String key() const { return category + "/" + name; }

@@ -49,6 +49,7 @@ Projects saved before 1.5 that used a four-channel file keep playing its first t
 | Control | What it does |
 |---|---|
 | Mix to mono | Sums the file's channels; a true-stereo IR becomes one mono IR |
+| Air | Library IRs only (hidden for your own files, which already hold their room's air). Lets the highs die away as air absorbs them in a real space; the IR keeps the library's loudness. Choosing a library IR sets it: on for rooms, halls, chambers and most specials, off for the plates, Metal Ping and Reverse Swell. Off plays the IR as before 1.7.6 |
 | Gain dropdown | Trims the file by 0 to -18 dB. SRC-gain also keeps the level the same when the file's sample rate differs from the session's, which no SRC-gain doesn't |
 
 **LP/HP** is a 24 dB/oct filter. Lowpass at the top of its range and Highpass at the bottom are off.
@@ -93,8 +94,11 @@ Projects saved before 1.5 that used a four-channel file keep playing its first t
 | Early | Off, Room, Hall, Plate | Room and Hall add discrete early reflections from a simple box model (Room has more, closer together); Plate makes the tail dense from the first sample, with no reflections |
 | True stereo | off/on | Makes a true-stereo IR, with its own cross paths |
 | Attack | 0–500 ms | Fades the whole tail in over this time, early reflections included, so the reverb swells in (a bloom hall, a pad) instead of starting at full level. 0 by default |
+| Air | 0–100 % | High frequencies die away faster, as air absorbs them in a real space: at 100 % about 10 dB a second more at 4 kHz, 36 at 8 kHz and 125 at 16 kHz, on top of Decay, Damping and High RT. A new module starts at 100 %; 0 % is the brighter tail of older versions. Choosing Early Plate sets it to 0 (a plate has no air), and leaving Plate sets it back to 100. It costs nothing while playing |
 
-With Low RT, High RT, Size, Build-up, Early and True stereo at their defaults, the generator makes exactly the IR it did before 1.5. At Attack 0 it makes exactly the IR it did before 1.7.1.
+With Low RT, High RT, Size, Build-up, Early and True stereo at their defaults, the generator makes exactly the IR it did before 1.5. At Attack 0 it makes exactly the IR it did before 1.7.1, and at Air 0 the one it did before 1.7.6. A generator in a project saved before 1.7.6 opens with Air at 0.
+
+Air makes a long reverb a little quieter, as real air does: about 0.5 dB on a hall, up to 1 dB on a bright one, all of it in the top octaves.
 
 Attack and Build-up are different: Build-up sets how long the tail takes to become dense, Attack how long it takes to become loud. Attack takes the tail's start away, so a long one makes the reverb quieter as well as less clear: about 1 dB at 50 ms and 3 dB at 150 ms with Decay 1.8 s. Turn on **Equal loudness** in SETUP to even that out, or raise Wet. Changing Attack rebuilds the IR with the usual crossfade.
 
@@ -189,7 +193,7 @@ Both wait for Low CPU mode's latency, so they act on the wet sound you hear, not
 
 ## Freeze and Shimmer
 
-**Freeze**, the button at the top right of the display, holds what the reverb is playing for as long as it's on: a pad from the last chord, a held swell under a quiet passage. New playing no longer enters the reverb (the dry signal still plays). It lights purple and the display takes a purple tint while it's on. It fades in over a fifth of a second and never repeats or loops, because it replays the reverb's sound of the last quarter second as a spectrum, not as a recording, and it keeps its stereo width. Turned off, the held sound dies away as the reverb would have, at the IR's own decay time, and the reverb takes new playing again. Freeze can be automated.
+**Freeze**, the button at the top right of the display, holds what the reverb is playing for as long as it's on: a pad from the last chord, a held swell under a quiet passage. New playing no longer enters the reverb (the dry signal still plays). It lights purple and the display takes a purple tint while it's on. It fades in over a fifth of a second and never repeats or loops, because it replays the reverb's sound of the last quarter second (in an instance inserted from 1.7.6 on, the last 1.2 seconds, which holds a note smoother) as a spectrum, not as a recording, and it keeps its stereo width. Turned off, the held sound dies away as the reverb would have, at the IR's own decay time, and the reverb takes new playing again. Freeze can be automated.
 
 **Shimmer** and **Interval**, in **SETUP > After the reverb** under the Gate, feed the reverb's output back into it through a pitch shifter, so each pass comes back an interval higher: the classic shimmer, a choir of octaves rising out of the tail.
 
@@ -198,6 +202,20 @@ Both wait for Low CPU mode's latency, so they act on the wet sound you hear, not
 - Only what's above 200 Hz goes round, so the low end doesn't pile up mud, and a guard stops a ringing IR (Metal Ping, for one) from building up louder than your playing.
 
 Freeze and Shimmer together: freezing stops the loop along with the input, and the held sound keeps the octaves that were sounding. While SETUP is open its panel covers the module strip too; the strip comes back when you close it.
+
+## New in 1.7.6
+
+From the second, sound-first review (docs/phase6-design/verb.md). A project saved before 1.7.6 keeps its engine and sounds as it did; a Soul Verb you insert from 1.7.6 on gets the first three items.
+
+**New instances only:**
+
+- **Freeze** captures the last 1.2 seconds in longer pieces, so a held note or chord comes out smooth instead of slightly rough. The frozen sound starts about 20 to 40 ms after you press the button (the live reverb plays on until then).
+- **Shimmer** keeps an even level as its pitch shifter hands over from one piece to the next, so the shimmer no longer flutters on dense tails and doesn't waver on held notes. Its amount at each setting is the same as before.
+- **Early reflections** of a Reverb Generator set to Room or Hall are softer: each wall takes a little more of the highs, and part of each reflection is scattered. The early level is the same. Library IRs keep the reflections they were made with.
+
+**Every project:**
+
+- **Air** on the Reverb Generator, and on a File module playing a library IR. A new generator, and a library IR you choose, get it; a project saved before keeps its sound.
 
 ## New in 1.7.5
 

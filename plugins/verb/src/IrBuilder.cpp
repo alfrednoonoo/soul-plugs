@@ -1,5 +1,7 @@
 #include "IrBuilder.h"
+#include "VerbLibrary.h"
 
+#include <fancy/dsp/ComplexFft.h>
 #include <fancy/dsp/MatchedFilters.h>
 
 #include <juce_core/juce_core.h>
@@ -112,9 +114,8 @@ std::vector<double> convertChannel (const juce::AudioBuffer<float>& source, int 
 
 // True stereo (Phase 3 Q2.8): a four-channel file is LL, LR, RL, RR; a pair is the left
 // input's file (LL, LR) and the right input's (RL, RR), each mono or stereo.
-void addTrueStereoFile (Channels& ir, const ModuleSpec& module, double sampleRate, double gain)
+void addTrueStereoFile (Channels& ir, const ModuleSpec& module, const juce::AudioBuffer<float>& first, double sampleRate, double gain)
 {
-    const auto& first = module.file->audio;
     const auto* second = module.pairFile != nullptr ? &module.pairFile->audio : nullptr;
     const auto firstRatio = sampleRate / module.file->sampleRate;
     const auto secondRatio = second != nullptr ? sampleRate / module.pairFile->sampleRate : firstRatio;
@@ -175,12 +176,50 @@ void addTrueStereoFile (Channels& ir, const ModuleSpec& module, double sampleRat
     }
 }
 
+// P6-VERB-S1: a library IR with Air, as the same pass on its audio at the library's rate, then
+// brought back to its loudness (VerbLibrary's measure), so the library stays level-matched.
+juce::AudioBuffer<float> withAir (const juce::AudioBuffer<float>& audio, double amount, double rate)
+{
+    std::vector<std::vector<double>> channels ((size_t) audio.getNumChannels());
+    std::vector<std::vector<double>*> pointers;
+
+    for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+    {
+        const auto* samples = audio.getReadPointer (ch);
+        channels[(size_t) ch].assign (samples, samples + audio.getNumSamples());
+        pointers.push_back (&channels[(size_t) ch]);
+    }
+
+    applyAir (pointers, amount, rate);
+
+    juce::AudioBuffer<float> result (audio.getNumChannels(), audio.getNumSamples());
+
+    for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            result.setSample (ch, i, (float) channels[(size_t) ch][(size_t) i]);
+
+    const auto before = outputEnergy (audio, rate, libraryLoudnessSeconds);
+    const auto after = outputEnergy (result, rate, libraryLoudnessSeconds);
+
+    if (before > 0.0 && after > 0.0)
+        result.applyGain ((float) std::sqrt (before / after));
+
+    return result;
+}
+
 void addFile (Channels& ir, const ModuleSpec& module, double sampleRate)
 {
     if (module.file == nullptr || module.file->audio.getNumSamples() == 0)
         return;
 
-    const auto& source = module.file->audio;
+    // P6-VERB-S1: Air reaches library IRs only; at 0 the file's own audio is used, as before.
+    juce::AudioBuffer<float> aired;
+    const auto airOn = module.factory.isNotEmpty() && module.air > 0.0f;
+
+    if (airOn)
+        aired = withAir (module.file->audio, (double) module.air * 0.01, module.file->sampleRate);
+
+    const auto& source = airOn ? aired : module.file->audio;
     const auto ratio = sampleRate / module.file->sampleRate;
     const auto sourceChannels = std::min (source.getNumChannels(), 2);
     const auto maxLength = (size_t) (maxIrSeconds * sampleRate);
@@ -194,7 +233,7 @@ void addFile (Channels& ir, const ModuleSpec& module, double sampleRate)
 
     if (module.trueStereo && (pairReady || source.getNumChannels() >= 4))
     {
-        addTrueStereoFile (ir, module, sampleRate, gain);
+        addTrueStereoFile (ir, module, source, sampleRate, gain);
         return;
     }
 
@@ -523,6 +562,38 @@ Butterworth4 butterworth4 (double hz, double sampleRate, bool highpass) noexcept
              butterworthSection (limited, sampleRate, 1.3065629648763766, highpass) };
 }
 
+// P6-VERB-S4: a first-order high shelf by the bilinear transform, unity below the corner.
+struct Shelf
+{
+    double b0 = 1.0, b1 = 0.0, a1 = 0.0;
+
+    void run (std::vector<double>& x) const noexcept
+    {
+        auto lastIn = 0.0, lastOut = 0.0;
+
+        for (auto& sample : x)
+        {
+            const auto in = sample;
+            sample = b0 * in + b1 * lastIn - a1 * lastOut;
+            lastIn = in;
+            lastOut = sample;
+        }
+    }
+};
+
+// Corner 2 kHz; the high gain is chosen so the analogue shelf is -3 dB at 8 kHz (0.6 against 0.85,
+// a wall's reflection at 8 kHz against 1 kHz): 16 G^2 + 1 = 8.5.
+constexpr double wallShelfHz = 2000.0;
+constexpr double wallShelfGain = 0.68465319688145765; // sqrt (7.5 / 16)
+constexpr double scatterMs = 1.5, reflectionTailMs = 6.0;
+
+Shelf wallShelf (double sampleRate) noexcept
+{
+    const auto k = std::tan (pi * std::min (wallShelfHz, 0.45 * sampleRate) / sampleRate);
+    const auto g = wallShelfGain;
+    return { (g + k) / (1.0 + k), (k - g) / (1.0 + k), (k - 1.0) / (1.0 + k) };
+}
+
 // Phase 4 Wave 2 (docs/verb.md, item 17): Attack is the Reverb generator's twelfth setting, after
 // True stereo. It fades the generated tail in (raised cosine) after the tail's level is set, so a
 // long Attack costs level, as the design note's Decision 2 A has it.
@@ -536,7 +607,22 @@ double attackGain (size_t index, double attackSamples) noexcept
     return 0.5 - 0.5 * std::cos (pi * (double) index / attackSamples);
 }
 
-void addReverbExtended (Channels& ir, const ModuleSpec& module, double sampleRate)
+void applyGeneratorAir (Channels& wet, int paths, const ModuleSpec& module, double sampleRate)
+{
+    const auto amount = (double) module.values[reverbAirIndex] * 0.01;
+
+    if (amount <= 0.0)
+        return;
+
+    std::vector<std::vector<double>*> channels;
+
+    for (int p = 0; p < paths; ++p)
+        channels.push_back (&wet[(size_t) p]);
+
+    applyAir (channels, amount, sampleRate);
+}
+
+void addReverbExtended (Channels& ir, const ModuleSpec& module, double sampleRate, int revision)
 {
     const auto lengthSeconds = (double) module.values[0];
     const auto decaySeconds = (double) module.values[1];
@@ -573,17 +659,28 @@ void addReverbExtended (Channels& ir, const ModuleSpec& module, double sampleRat
     for (int p = 0; p < paths; ++p)
         wet[(size_t) p].assign (length, 0.0);
 
-    // Early reflections, as impulses ahead of the damping filter.
+    // Early reflections, ahead of the damping filter: impulses, or revision 2's filtered bursts.
     if (ramps)
     {
-        for (int p = 0; p < paths; ++p)
+        if (revision >= 2)
         {
-            for (const auto& reflection : earlyPattern (early, size, sourceOf[p], earOf[p]))
-            {
-                const auto index = (size_t) std::llround (reflection.seconds * sampleRate);
+            const auto reflections = earlyReflections (early, size, paths, length, sampleRate, module.seed, revision);
 
-                if (index < length)
-                    wet[(size_t) p][index] += earlyLevel * reflection.gain;
+            for (int p = 0; p < paths; ++p)
+                for (size_t i = 0; i < length; ++i)
+                    wet[(size_t) p][i] += reflections[(size_t) p][i];
+        }
+        else
+        {
+            for (int p = 0; p < paths; ++p)
+            {
+                for (const auto& reflection : earlyPattern (early, size, sourceOf[p], earOf[p]))
+                {
+                    const auto index = (size_t) std::llround (reflection.seconds * sampleRate);
+
+                    if (index < length)
+                        wet[(size_t) p][index] += earlyLevel * reflection.gain;
+                }
             }
         }
     }
@@ -675,6 +772,9 @@ void addReverbExtended (Channels& ir, const ModuleSpec& module, double sampleRat
             for (size_t i = 0; i < length; ++i)
                 wet[(size_t) p][i] *= attackGain (i, attackSamples);
 
+    // P6-VERB-S1: after the level is set, so Air costs what air takes.
+    applyGeneratorAir (wet, paths, module, sampleRate);
+
     for (int p = 0; p < paths; ++p)
         for (size_t i = 0; i < length; ++i)
             ir[(size_t) p][i] += wet[(size_t) p][i] * gain;
@@ -692,11 +792,11 @@ bool usesNewReverbSettings (const ModuleSpec& module) noexcept
     return false;
 }
 
-void addReverb (Channels& ir, const ModuleSpec& module, double sampleRate)
+void addReverb (Channels& ir, const ModuleSpec& module, double sampleRate, int revision)
 {
     if (usesNewReverbSettings (module))
     {
-        addReverbExtended (ir, module, sampleRate);
+        addReverbExtended (ir, module, sampleRate, revision);
         return;
     }
 
@@ -763,6 +863,8 @@ void addReverb (Channels& ir, const ModuleSpec& module, double sampleRate)
             for (size_t i = 0; i < length; ++i)
                 wet[ch][i] *= attackGain (i, attackSamples);
 
+    applyGeneratorAir (wet, 2, module, sampleRate);   // P6-VERB-S1
+
     growTo (ir, length);
 
     for (size_t ch = 0; ch < 2; ++ch)
@@ -828,13 +930,241 @@ std::vector<Reflection> earlyPattern (EarlyType type, double sizeMetres, int sou
                     continue;
 
                 const auto d = distance (imageOf (nx, box.length, source[0]), imageOf (ny, box.width, source[1]), imageOf (nz, box.height, source[2]));
-                reflections.push_back ({ (d - direct) / speedOfSound, std::pow (box.absorption, bounces) * direct / d });
+                reflections.push_back ({ (d - direct) / speedOfSound, std::pow (box.absorption, bounces) * direct / d, bounces });
             }
         }
     }
 
     std::sort (reflections.begin(), reflections.end(), [] (const auto& a, const auto& b) { return a.seconds < b.seconds; });
     return reflections;
+}
+
+std::vector<double> softReflection (double amplitude, int bounces, double sampleRate, juce::Random& random)
+{
+    const auto burst = std::max (1, (int) std::lround (scatterMs * 0.001 * sampleRate));
+    const auto tail = std::max (1, (int) std::lround (reflectionTailMs * 0.001 * sampleRate));
+    std::vector<double> part ((size_t) (burst + tail), 0.0);
+
+    // The scattered share: noise falling 60 dB over the burst, scaled to its energy.
+    auto energy = 0.0;
+
+    for (int i = 0; i < burst; ++i)
+    {
+        part[(size_t) i] = ((double) random.nextFloat() * 2.0 - 1.0) * std::exp (-sixtyDbInNepers * (double) i / (double) burst);
+        energy += part[(size_t) i] * part[(size_t) i];
+    }
+
+    const auto scatterGain = energy > 0.0 ? std::abs (amplitude) * std::sqrt (scatterShare / energy) : 0.0;
+
+    for (int i = 0; i < burst; ++i)
+        part[(size_t) i] *= scatterGain;
+
+    part[0] += amplitude * std::sqrt (1.0 - scatterShare);
+
+    const auto shelf = wallShelf (sampleRate);
+
+    for (int b = 0; b < bounces; ++b)
+        shelf.run (part);
+
+    return part;
+}
+
+std::vector<std::vector<double>> earlyReflections (EarlyType type, double sizeMetres, int paths, size_t length, double sampleRate,
+                                                   int seed, int revision)
+{
+    constexpr int sourceOf[] { 0, 1, 1, 0 };
+    constexpr int earOf[] { 0, 1, 0, 1 };
+
+    paths = std::clamp (paths, 1, 4);
+    std::vector<std::vector<double>> result ((size_t) paths, std::vector<double> (length, 0.0));
+
+    // Its own generator, so the tail's noise is drawn as before.
+    juce::Random random ((juce::int64) seed * 7 + 104729);
+    auto todayEnergy = 0.0;
+
+    for (int p = 0; p < paths; ++p)
+    {
+        auto& out = result[(size_t) p];
+        std::vector<std::pair<size_t, double>> impulses;
+
+        for (const auto& reflection : earlyPattern (type, sizeMetres, sourceOf[p], earOf[p]))
+        {
+            const auto index = (size_t) std::llround (reflection.seconds * sampleRate);
+
+            if (index >= length)
+                continue;
+
+            const auto amplitude = earlyLevel * reflection.gain;
+            impulses.emplace_back (index, amplitude);
+
+            if (revision < 2)
+            {
+                out[index] += amplitude;
+                continue;
+            }
+
+            const auto part = softReflection (amplitude, reflection.bounces, sampleRate, random);
+
+            for (size_t i = 0; i < part.size() && index + i < length; ++i)
+                out[index + i] += part[i];
+        }
+
+        // Today's energy, with reflections landing on the same sample summed as they were.
+        std::sort (impulses.begin(), impulses.end());
+
+        for (size_t i = 0; i < impulses.size();)
+        {
+            auto sum = 0.0;
+            const auto index = impulses[i].first;
+
+            for (; i < impulses.size() && impulses[i].first == index; ++i)
+                sum += impulses[i].second;
+
+            todayEnergy += sum * sum;
+        }
+    }
+
+    if (revision >= 2)
+    {
+        auto energy = 0.0;
+
+        for (const auto& path : result)
+            for (const auto sample : path)
+                energy += sample * sample;
+
+        if (energy > 0.0)
+            for (auto& path : result)
+                for (auto& sample : path)
+                    sample *= std::sqrt (todayEnergy / energy);
+    }
+
+    return result;
+}
+
+double airDbPerMetre (double hz) noexcept
+{
+    // ISO 9613-1 at T = 293.15 K, 50 % relative humidity, one atmosphere (the model's air_db_per_m).
+    constexpr double temperature = 293.15, reference = 293.15, triplePoint = 273.16, humidity = 50.0;
+    const auto saturation = std::pow (10.0, -6.8346 * std::pow (triplePoint / temperature, 1.261) + 4.6151);
+    const auto h = humidity * saturation;
+    const auto oxygen = 24.0 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+    const auto relative = temperature / reference;
+    const auto nitrogen = std::pow (relative, -0.5) * (9.0 + 280.0 * h * std::exp (-4.170 * (std::pow (relative, -1.0 / 3.0) - 1.0)));
+    const auto f2 = hz * hz;
+
+    return 8.686 * f2 * (1.84e-11 * std::sqrt (relative)
+                         + std::pow (relative, -2.5) * (0.01275 * std::exp (-2239.1 / temperature) / (oxygen + f2 / oxygen)
+                                                        + 0.1068 * std::exp (-3352.0 / temperature) / (nitrogen + f2 / nitrogen)));
+}
+
+void applyAir (std::vector<std::vector<double>*> channels, double amount, double sampleRate)
+{
+    if (amount <= 0.0 || channels.empty())
+        return;
+
+    // 1024 points at 44.1 and 48 kHz, twice that at 88.2 and 96, and so on.
+    auto factor = 1;
+
+    while (sampleRate / 48000.0 >= 1.5 * (double) factor)
+        factor *= 2;
+
+    const auto size = 1024 * factor, hop = size / 4;
+    auto order = 0;
+
+    while ((1 << order) < size)
+        ++order;
+
+    size_t length = 0;
+
+    for (const auto* channel : channels)
+        length = std::max (length, channel->size());
+
+    if (length == 0)
+        return;
+
+    fancy::dsp::ComplexFft fft;
+    fft.prepare (order);
+
+    std::vector<double> window ((size_t) size), dbPerSecond ((size_t) (size / 2 + 1));
+
+    for (int n = 0; n < size; ++n)
+        window[(size_t) n] = 0.5 - 0.5 * std::cos (2.0 * pi * (double) n / (double) size);
+
+    for (int k = 0; k <= size / 2; ++k)
+        dbPerSecond[(size_t) k] = amount * speedOfSound * airDbPerMetre ((double) k * sampleRate / (double) size);
+
+    // In padded time: `size` zeros before the signal and after it, as the model pads.
+    const auto padded = length + 2 * (size_t) size;
+    std::vector<double> norm (padded, 0.0);
+
+    for (size_t start = 0; start + (size_t) size < padded; start += (size_t) hop)
+        for (int n = 0; n < size; ++n)
+            norm[start + (size_t) n] += window[(size_t) n] * window[(size_t) n];
+
+    std::vector<float> inRe ((size_t) size), inIm ((size_t) size), re ((size_t) size), im ((size_t) size);
+    std::vector<double> gains ((size_t) (size / 2 + 1));
+
+    // Two channels at a time, as L + iR: the gains are real and the same at +f and -f.
+    for (size_t first = 0; first < channels.size(); first += 2)
+    {
+        auto& a = *channels[first];
+        auto* b = first + 1 < channels.size() ? channels[first + 1] : nullptr;
+        std::vector<double> outA (padded, 0.0), outB (b != nullptr ? padded : 0, 0.0);
+
+        const auto at = [] (const std::vector<double>& x, size_t paddedIndex, size_t pad)
+        {
+            return paddedIndex >= pad && paddedIndex - pad < x.size() ? x[paddedIndex - pad] : 0.0;
+        };
+
+        for (size_t start = 0; start + (size_t) size < padded; start += (size_t) hop)
+        {
+            const auto centre = ((double) start + 0.5 * (double) size - (double) size) / sampleRate;
+            const auto seconds = std::max (0.0, centre);
+
+            for (int n = 0; n < size; ++n)
+            {
+                const auto index = start + (size_t) n;
+                inRe[(size_t) n] = (float) (window[(size_t) n] * at (a, index, (size_t) size));
+                inIm[(size_t) n] = b != nullptr ? (float) (window[(size_t) n] * at (*b, index, (size_t) size)) : 0.0f;
+            }
+
+            fft.performSplit (inRe.data(), inIm.data(), re.data(), im.data(), false);
+
+            for (int k = 0; k <= size / 2; ++k)
+                gains[(size_t) k] = std::pow (10.0, -dbPerSecond[(size_t) k] * seconds / 20.0) / (double) size; // the inverse is unscaled
+
+            for (int k = 0; k < size; ++k)
+            {
+                const auto gain = (float) gains[(size_t) std::min (k, size - k)];
+                re[(size_t) k] *= gain;
+                im[(size_t) k] *= gain;
+            }
+
+            fft.performSplit (re.data(), im.data(), inRe.data(), inIm.data(), true);
+
+            for (int n = 0; n < size; ++n)
+            {
+                outA[start + (size_t) n] += (double) inRe[(size_t) n] * window[(size_t) n];
+
+                if (b != nullptr)
+                    outB[start + (size_t) n] += (double) inIm[(size_t) n] * window[(size_t) n];
+            }
+        }
+
+        const auto finish = [&] (std::vector<double>& x, const std::vector<double>& out)
+        {
+            for (size_t i = 0; i < x.size(); ++i)
+            {
+                const auto weight = norm[i + (size_t) size];
+                x[i] = weight > 1.0e-9 ? out[i + (size_t) size] / weight : 0.0;
+            }
+        };
+
+        finish (a, outA);
+
+        if (b != nullptr)
+            finish (*b, outB);
+    }
 }
 
 std::vector<double> resample (const double* source, int numSamples, double ratio)
@@ -1441,7 +1771,7 @@ BuiltIr buildIr (const ChainSpec& chain, double sampleRate)
             case ModuleType::normalize: applyNormalize (ir, module); break;
             case ModuleType::trim:      applyTrim (ir, module, sampleRate); break;
             case ModuleType::reverse:   applyReverse (ir); break;
-            case ModuleType::reverb:    addReverb (ir, module, sampleRate); break;
+            case ModuleType::reverb:    addReverb (ir, module, sampleRate, chain.revision); break;
             case ModuleType::eq:        applyEq (ir, module, sampleRate); break;
 
             case ModuleType::decay:

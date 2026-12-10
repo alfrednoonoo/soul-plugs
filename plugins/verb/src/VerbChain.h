@@ -24,7 +24,7 @@ inline constexpr std::array<ModuleType, 10> allModuleTypes {
 };
 
 inline constexpr int maxModules = 16;
-inline constexpr int maxSettings = 12;
+inline constexpr int maxSettings = 13;
 inline constexpr int numGainModes = 8;
 
 struct Setting
@@ -67,7 +67,10 @@ inline const juce::Identifier chain ("CHAIN"), module ("MODULE"), type ("type"),
     // A library IR, as "Category/Name" (Phase 3 Q2.8).
     factory ("factory"),
     // Phase 4 Wave 1: Equal loudness, on the chain. Absent or false keeps the wet level as it was.
-    equalLoudness ("eqLoud");
+    equalLoudness ("eqLoud"),
+    // Phase 6 round 2 (P6-VERB-S1): a File module's Air, 0 or 100, written when a library IR is
+    // chosen. Absent reads 0: the IR as it was.
+    air ("air");
 }
 
 struct IrAudio
@@ -102,6 +105,9 @@ struct ModuleSpec
 
     // A library IR, as "Category/Name"; it takes the place of path, hash and the embedded copy.
     juce::String factory;
+
+    // Phase 6 round 2 (P6-VERB-S1): a library IR's Air, 0 to 100. A user's own file never takes it.
+    float air = 0.0f;
 };
 
 struct ChainSpec
@@ -112,7 +118,17 @@ struct ChainSpec
 
     // Phase 4 Wave 1 (docs/verb.md): the finished IR is scaled to the reference loudness.
     bool equalLoudness = false;
+
+    // Phase 6 (P6-CORE-1): the instance's DSP revision, set by the processor for its build. 2 makes
+    // the Reverb generator's early reflections softer (P6-VERB-S4). The library and readChain()
+    // leave it at 0.
+    int revision = 0;
 };
+
+// Phase 6 round 2 (P6-VERB-S1): the Reverb generator's Air setting, its thirteenth. A module saved
+// without it reads 0 (no air); a new one is made at 100.
+inline constexpr size_t reverbAirIndex = 12;
+inline constexpr float newModuleAir = 100.0f;
 
 juce::ValueTree makeModule (ModuleType type, int uid);
 

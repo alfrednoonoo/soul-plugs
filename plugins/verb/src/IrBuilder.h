@@ -74,11 +74,35 @@ std::vector<double> decorrelate (const std::vector<double>& signal, int seed);
 struct Reflection
 {
     double seconds = 0.0, gain = 0.0;
+    int bounces = 0; // its order: how many walls it met
 };
 
 // The reflections from one input side to one output side (0 left, 1 right) for Early Room or
 // Hall, in order of arrival. Empty for Off and Plate.
 std::vector<Reflection> earlyPattern (EarlyType type, double sizeMetres, int sourceSide, int earSide);
+
+// Phase 6 round 2 (P6-VERB-S4, revision 2; docs/phase6-design/verb.md section 4): one early
+// reflection as revision 2 renders it, from its start: a spike carrying 1 - scatterShare of its
+// energy and a 1.5 ms burst of decaying noise (from `random`) carrying the rest, through one
+// first-order high shelf per bounce (flat below 2 kHz, -3 dB by 8 kHz). amplitude is today's
+// single sample's.
+inline constexpr double scatterShare = 0.25;
+std::vector<double> softReflection (double amplitude, int bounces, double sampleRate, juce::Random& random);
+
+// The Reverb generator's early reflections for Early Room or Hall, one buffer of `length` per path
+// (LL, RR, then RL, LR for true stereo), as impulses (revision 0 and 1) or as softReflection()s
+// scaled so the whole set has the impulses' energy (revision 2). Before the generator's damping.
+std::vector<std::vector<double>> earlyReflections (EarlyType type, double sizeMetres, int paths, size_t length, double sampleRate,
+                                                   int seed, int revision);
+
+// Phase 6 round 2 (P6-VERB-S1, docs/phase6-design/verb.md section 1): air's absorption in dB per
+// metre at 20 C and 50 % RH (ISO 9613-1), and the Air pass: a short-time FFT (1024 points at
+// 48 kHz, scaled with the rate as Freeze's frames are; hop a quarter; Hann analysis and synthesis,
+// normalised overlap-add) that turns down each bin of the frame centred at t seconds by
+// amount x 343 x airDbPerMetre (f) x t dB. amount is 0 to 1; at 0 nothing changes. Off the audio
+// thread.
+double airDbPerMetre (double hz) noexcept;
+void applyAir (std::vector<std::vector<double>*> channels, double amount, double sampleRate);
 
 // Windowed-sinc rate change, in double precision. Runs off the audio thread.
 std::vector<double> resample (const double* source, int numSamples, double ratio);

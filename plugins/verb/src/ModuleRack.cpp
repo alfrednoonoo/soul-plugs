@@ -170,6 +170,7 @@ int ModuleCard::widthOf (ModuleType type)
         case ModuleType::modulate:  return 247;
         case ModuleType::eq:        return 207; // Phase 4 Wave 1 (reference/phase4/36__verb_w1_mockup.png)
         case ModuleType::decay:     return 207; // Phase 4 Wave 2 (reference/phase4/47__verb_w2_decay_mockup.png)
+        case ModuleType::reverb:    return 422; // Phase 6 round 2: one more column, for Air (reference/phase6/82__verb_p6_air_generator_mockup.png)
         default:                    return 356;
     }
 }
@@ -219,7 +220,21 @@ void ModuleCard::addSettingKnobs()
 
             control.link = std::make_unique<Link> (*control.parameter, [this, id = juce::Identifier (setting.id)] (float value)
             {
+                // P6-VERB-S1 (D2): a plate has no air path, so choosing Early = Plate sets Air to 0,
+                // and leaving Plate sets it back to 100. Air can still be set to anything after.
+                const auto plate = (int) verb::EarlyType::plate;
+                const auto was = juce::roundToInt ((float) tree.getProperty (id, 0.0f));
+                const auto now = juce::roundToInt (value);
+
                 processor.setModuleValue (uid, id, value);
+
+                if (type == ModuleType::reverb && id == juce::Identifier ("early") && (was == plate) != (now == plate)
+                    && controls.size() > verb::reverbAirIndex)
+                {
+                    auto& air = *controls[verb::reverbAirIndex].parameter;
+                    air.setValueNotifyingHost (air.convertTo0to1 (now == plate ? 0.0f : verb::newModuleAir));
+                }
+
                 updateDimming();
             });
 
@@ -233,12 +248,19 @@ void ModuleCard::addSettingKnobs()
             continue;
         }
 
+        // P6-VERB-S1: Air resets to a new module's 100, not to what the module was opened with.
+        const auto isAir = type == ModuleType::reverb && juce::String (setting.id) == "air";
+        const auto current = (float) tree.getProperty (setting.id, setting.defaultValue);
+
         control.parameter = std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { setting.id, 1 }, setting.label, rangeOf (setting),
-            (float) tree.getProperty (setting.id, setting.defaultValue),
+            isAir ? verb::newModuleAir : current,
             juce::AudioParameterFloatAttributes {}
                 .withStringFromValueFunction ([unit] (float value, int) { return valueText (unit, value); })
                 .withValueFromStringFunction ([unit] (const juce::String& text) { return parseValue (unit, text); }));
+
+        if (isAir)
+            control.parameter->setValueNotifyingHost (control.parameter->convertTo0to1 (current)); // before the link, so nothing is written
 
         control.link = std::make_unique<Link> (*control.parameter, [this, id = juce::Identifier (setting.id)] (float value)
         {
@@ -260,6 +282,10 @@ void ModuleCard::addSettingKnobs()
         if (type == ModuleType::reverb && juce::String (setting.id) == "attack")
             knob->setTooltip ("Fades the reverb in over this time, early reflections included: a bloom instead of a start at full level. "
                               "A long Attack makes the reverb quieter; Equal loudness in SETUP evens that out.");
+
+        if (isAir)
+            knob->setTooltip ("High frequencies die away faster, as air absorbs them in a real space. 100 % is real air; "
+                              "0 % is the brighter tail of older Verb versions. A plate has none.");
         addAndMakeVisible (*knob);
         control.component = std::move (knob);
 
@@ -284,6 +310,26 @@ void ModuleCard::addFileControls()
     addAndMakeVisible (*checkbox);
     control.component = std::move (checkbox);
     controls.push_back (std::move (control));
+
+    // Phase 6 round 2 (P6-VERB-S1, mockup 83): Air, for a library IR only; refresh() shows it.
+    {
+        Control air;
+        air.parameter = std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "air", 1 }, "Air",
+                                                                    (float) tree.getProperty (verb::ids::air, 0.0f) >= 50.0f);
+
+        air.link = std::make_unique<Link> (*air.parameter, [this] (float value)
+        {
+            processor.setModuleValue (uid, verb::ids::air, value >= 0.5f ? verb::newModuleAir : 0.0f);
+        });
+
+        auto box = std::make_unique<ParamCheckbox> (*air.parameter, "Air", colours::uiPurple);
+        box->setBounds (152, 225, 80, 17);
+        box->setTooltip ("Lets the highs die away as air absorbs them. Off is the IR as older Verb versions played it.");
+        addChildComponent (*box);
+        air.component = std::move (box);
+        controls.push_back (std::move (air));
+        airControl = &controls.back();
+    }
 
     for (juce::Component* item : std::initializer_list<juce::Component*> { &fileDropdown, &previousButton, &nextButton, &browseButton, &gainDropdown })
         addAndMakeVisible (item);
@@ -337,6 +383,10 @@ void ModuleCard::placeKnobs()
         // Phase 4 Wave 2 (reference/phase4/64__verb_w2_attack_width_mockup.png): Attack takes
         // the grid's free tenth place, after Build-up.
         place (11, { 12 + 66 * 4, 158, 66, 99 });
+
+        // Phase 6 round 2 (reference/phase6/82__verb_p6_air_generator_mockup.png): Air takes row
+        // 1's new sixth place, beside Spread.
+        place (verb::reverbAirIndex, { 12 + 66 * 5, 56, 66, 99 });
         updateDimming();
     }
     else if (type == ModuleType::modulate)
@@ -427,6 +477,18 @@ void ModuleCard::refresh()
         fileDropdown.setText (name.isEmpty() ? juce::String ("Choose a file...") : name, colours::textPrimary);
 
     gainDropdown.setText (verb::gainModeName (tree.getProperty (verb::ids::gainMode, 3)), colours::textPrimary);
+
+    // P6-VERB-S1: Air for a library IR only, showing what the module holds (choosing an IR sets it).
+    if (airControl != nullptr)
+    {
+        airControl->component->setVisible (factory.isNotEmpty());
+
+        const auto on = (float) tree.getProperty (verb::ids::air, 0.0f) >= 50.0f;
+        auto& parameter = *airControl->parameter;
+
+        if ((parameter.getValue() >= 0.5f) != on)
+            parameter.setValueNotifyingHost (on ? 1.0f : 0.0f); // the link writes the same value back
+    }
 }
 
 void ModuleCard::browse()

@@ -191,12 +191,15 @@ void addFactoryModule (juce::ValueTree& chain, ModuleType type, std::initializer
     chain.appendChild (module, nullptr);
 }
 
-// A File module playing a library IR (Phase 3 Q2.8).
+// A File module playing a library IR (Phase 3 Q2.8), with the recipe's Air (P6-VERB-S1).
 void addLibraryModule (juce::ValueTree& chain, const juce::String& libraryKey, bool trueStereo)
 {
     auto module = verb::makeModule (ModuleType::file, chain.getNumChildren() + 1);
     module.setProperty (verb::ids::factory, libraryKey, nullptr);
     module.setProperty (verb::ids::mono, false, nullptr);
+
+    if (const auto* entry = verb::Library::builtIn().find (libraryKey))
+        module.setProperty (verb::ids::air, (float) entry->air, nullptr);
 
     if (trueStereo)
         module.setProperty (verb::ids::trueStereo, true, nullptr);
@@ -239,7 +242,8 @@ juce::ValueTree factoryChain (const juce::String& key)
     }
     else if (key == "plate")
     {
-        addFactoryModule (chain, ModuleType::reverb, { { "length", 2.5f }, { "decay", 1.6f }, { "density", 100.0f }, { "damping", 20.0f } });
+        // P6-VERB-S1: a plate has no air path.
+        addFactoryModule (chain, ModuleType::reverb, { { "length", 2.5f }, { "decay", 1.6f }, { "density", 100.0f }, { "damping", 20.0f }, { "air", 0.0f } });
         addFactoryModule (chain, ModuleType::lpHp, { { "highpass", 180.0f } });
     }
     else if (key == "hall")
@@ -379,6 +383,7 @@ void VerbProcessor::buildNow()
     const auto maxBlock = readMaxBlock();
     const auto revision = getDspRevision();
     const auto notFound = resolver.resolve (chain, folder);
+    chain.revision = revision;   // P6-VERB-S4: revision 2's early reflections
 
     auto built = verb::buildIr (chain, buildRate.load());
 
@@ -690,6 +695,7 @@ bool VerbProcessor::loadFile (int uid, const juce::File& file)
     module.setProperty (verb::ids::rate, embed ? audio->sampleRate : 0.0, nullptr);
 
     module.removeProperty (verb::ids::factory, nullptr);
+    module.removeProperty (verb::ids::air, nullptr);   // P6-VERB-S1: a user's own file has its room's air
 
     // Phase 3 Q2.8: a new file ends any pair. A four-channel file is true stereo, so it's not
     // mixed to mono; the property is only written when it's on, so other modules are unchanged.
@@ -746,6 +752,7 @@ bool VerbProcessor::loadLibrary (int uid, const juce::String& key)
 
     module.setProperty (verb::ids::factory, key, nullptr);
     module.setProperty (verb::ids::mono, false, nullptr);
+    module.setProperty (verb::ids::air, (float) entry->air, nullptr);   // P6-VERB-S1: the recipe's Air
 
     if (entry->isTrueStereo())
         module.setProperty (verb::ids::trueStereo, true, nullptr);
