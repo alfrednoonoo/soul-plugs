@@ -1,0 +1,33 @@
+{
+  "name": "Sature revision 1 (P6-SATURE-S1, Tape's emphasis)",
+  "notes": "Revision 0 (what v1.7.5 saves) against 1: Tape's IEC emphasis in place of its HF loss, auto gain measured again. Clips: a drum bus and a bright acoustic guitar (the design note's), and a mix. The design expects loud highs (cymbals, sibilance) to saturate first while quiet passages and a whole mix keep their top end. Dynamic (D3: a snare and a piano, Tube, Drive 12) and Head bump (D4: a bass DI and a kick, Tape, Drive 12, 1.5 dB against 0) are settings, not engines: judge them in REAPER by turning the knob.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Sature",
+      "path": "%FANCY_VST3%/Soul Sature.vst3",
+      "params": {
+        "Type": "Tape",
+        "Auto gain": "On"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 0,
+      "settings": {
+        "s1-tape-drive12": {
+          "Drive": "12"
+        },
+        "s1-tape-drive24": {
+          "Drive": "24"
+        },
+        "s1-tape-drive24-neutral": {
+          "Drive": "24",
+          "Character": "0"
+        }
+      }
+    }
+  }
+}

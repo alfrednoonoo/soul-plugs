@@ -134,6 +134,21 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (std::make_unique<Choice> (juce::ParameterID { "channels", 1 }, "Channels", juce::StringArray { "Stereo", "Mid only", "Side only" }, 0,
                                           ChoiceAttributes {}.withAutomatable (false)));
 
+    // Phase 6 round 2 (docs/phase6-design/sature.md), appended. Every default is the sound
+    // without it: a state saved before reads them, and renders as it did.
+    layout.add (fancy::floatParameter (
+        "response", "Response", juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f,
+        juce::AudioParameterFloatAttributes {}
+            .withStringFromValueFunction ([] (float value, int)
+                                          {
+                                              const auto rounded = juce::roundToInt (value);
+                                              return (rounded > 0 ? "+" : "") + juce::String (rounded);
+                                          })
+            .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseNumber (text); })));
+    layout.add (dbParameter ("bump", "Head bump", 0.0f, 3.0f, 0.0f));
+    layout.add (fancy::percentParameter ("dynamic", "Dynamic", 0.0f));
+    layout.add (fancy::percentParameter ("drift", "Drift", 0.0f));
+
     return layout;
 }
 
@@ -199,7 +214,7 @@ SatureProcessor::SatureProcessor()
                       BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), SatureDsp::latestDspRevision)
 {
 }
 
@@ -260,6 +275,13 @@ SatureDsp::Targets SatureProcessor::readTargets() const
     targets.highCutPost = isOn ("highCutPos");
     targets.spread = (double) read ("spread") * 0.01;
     targets.channels = juce::jlimit (0, 2, juce::roundToInt (read ("channels")));
+
+    // Phase 6 (P6-CORE-1) and round 2.
+    targets.dspRevision = getDspRevision();
+    targets.response = (double) read ("response") * 0.01;
+    targets.bumpDb = (double) read ("bump");
+    targets.dynamic = (double) read ("dynamic") * 0.01;
+    targets.drift = (double) read ("drift") * 0.01;
 
     return targets;
 }

@@ -449,7 +449,11 @@ SatureEditor::SatureEditor (SatureProcessor& processor)
       highSlopeDropdown (parameter ("highCutSlope")),
       channelsDropdown (parameter ("channels")),
       lowPosSegments (parameter ("lowCutPos"), orange, colours::bgWell),
-      highPosSegments (parameter ("highCutPos"), orange, colours::bgWell)
+      highPosSegments (parameter ("highCutPos"), orange, colours::bgWell),
+      responseKnob (parameter ("response"), "Response", orange, Knob::smallStyle, true),
+      bumpKnob (parameter ("bump"), "Head bump", orange, Knob::smallStyle),
+      dynamicKnob (parameter ("dynamic"), "Dynamic", orange, Knob::smallStyle),
+      driftKnob (parameter ("drift"), "Drift", orange, Knob::smallStyle)
 {
     auto& body = getBody();
 
@@ -572,7 +576,7 @@ SatureEditor::SatureEditor (SatureProcessor& processor)
 
     // Phase 4 Wave 2, items 35 to 39 (mockup 61; drawer coordinates are the mockup's window
     // coordinates less 113). The page switch beside the drawer's title, as Comp's.
-    drawerTabs.setBounds (120, 13, 210, 22);
+    drawerTabs.setBounds (120, 13, 315, 22); // Phase 6 round 2: three tabs of 105 (mockup 80)
     drawerTabs.onChange = [this] (int page) { showDrawerPage (page); };
     drawer.addAndMakeVisible (drawerTabs);
 
@@ -637,10 +641,45 @@ SatureEditor::SatureEditor (SatureProcessor& processor)
                         &highCutTitle, &highCutKnob, &highSlopeLabel, &highSlopeDropdown, &highPosSegments,
                         &cutNote, &stereoTitle, &spreadKnob, &spreadNote, &channelsLabel, &channelsDropdown, &channelsNote };
 
+    // Phase 6 round 2, Response (mockup 80): four of the drawer's 70 x 99 knobs, centres 150 apart
+    // from 75, each in a box wide enough for its label; a three-line note under each, and one at
+    // the foot.
+    {
+        const std::pair<fancy::ui::Knob*, juce::Label*> row[] { { &responseKnob, &responseNote }, { &bumpKnob, &bumpNote },
+                                                                 { &dynamicKnob, &dynamicNote }, { &driftKnob, &driftNote } };
+        const char* notes[] { "Lows (-) or highs (+) saturate first; quiet material keeps its tone.",
+                              "Tape: the low bump of a tape machine, around 60 Hz.",
+                              "Tube: the bias moves with the signal, so hits distort unlike sustains.",
+                              "Every Type: Drive and bias wander slowly, as analog gear does." };
+
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto centre = 75 + 150 * k;
+            row[k].first->setBounds (centre - 55, 60, 110, 99);
+            setUpLabel (*row[k].second, notes[k], juce::Justification::centredTop, 11.0f);
+            row[k].second->setBounds (centre - 75, 164, 150, 44);
+            responseItems.push_back (row[k].first);
+            responseItems.push_back (row[k].second);
+        }
+
+        setUpLabel (responsePageNote, "Response, Head bump and Dynamic act on the mid band and the outer bands.", juce::Justification::topLeft, 11.0f);
+        responsePageNote.setBounds (24, 270, 600, 16);
+        responseItems.push_back (&responsePageNote);
+
+        responseKnob.setTooltip ("Tilts what's driven at 1 kHz and back after the curve: negative saturates the lows first, positive the highs. "
+                                 "Quiet material keeps its tone.");
+        bumpKnob.setTooltip ("Tape only: the low-frequency bump of a tape machine's playback head, at 60 Hz, heard at every level.");
+        dynamicKnob.setTooltip ("Tube only: the bias follows the signal, so a held note grows more even harmonics than its attack.");
+        driftKnob.setTooltip ("Drive and bias wander slowly, left and right a little apart. Auto gain keeps the level steady.");
+    }
+
     for (auto* item : shapeItems)
         drawer.addAndMakeVisible (item);
 
     for (auto* item : toneStereoItems)
+        drawer.addChildComponent (item);
+
+    for (auto* item : responseItems)
         drawer.addChildComponent (item);
 
     showDrawerPage (shapePage);
@@ -693,6 +732,26 @@ void SatureEditor::showDrawerPage (int page)
 
     for (auto* item : toneStereoItems)
         item->setVisible (page == toneStereoPage);
+
+    for (auto* item : responseItems)
+        item->setVisible (page == responsePage);
+}
+
+// Phase 6 round 2: Head bump is Tape's and Dynamic is Tube's, so each dims, with its note, while
+// the Type is another. In revision 1 Tape has no HF loss, so the outer bands' note names Response.
+void SatureEditor::updateResponsePage()
+{
+    const auto type = juce::roundToInt (parameter ("type").convertFrom0to1 (parameter ("type").getValue()));
+
+    for (auto* item : std::initializer_list<juce::Component*> { &bumpKnob, &bumpNote })
+        item->setAlpha (type == fancy::dsp::saturation::tape ? 1.0f : 0.4f);
+
+    for (auto* item : std::initializer_list<juce::Component*> { &dynamicKnob, &dynamicNote })
+        item->setAlpha (type == fancy::dsp::saturation::tube ? 1.0f : 0.4f);
+
+    outerNote.setText (satureProcessor().getDspRevision() >= 1 ? "Type, Character, Tone and Response are the mid band's."
+                                                               : "Type, Character, Tone and Tape HF loss are the mid band's.",
+                       juce::dontSendNotification);
 }
 
 void SatureEditor::onTick (float seconds)
@@ -700,6 +759,7 @@ void SatureEditor::onTick (float seconds)
     auto& processor = satureProcessor();
 
     updateOuter(); // Phase 4 Wave 2
+    updateResponsePage(); // Phase 6 round 2
 
     // Item 37: a cut's slope and position dim while it's Off.
     {
@@ -781,6 +841,15 @@ void SatureEditor::showToneStereoPagePreview()
     setValue (parameter ("channels"), 1.0f);
     drawer.setVisible (true);
     showDrawerPage (toneStereoPage);
+}
+
+void SatureEditor::showResponsePagePreview()
+{
+    setValue (parameter ("type"), (float) fancy::dsp::saturation::tape);
+    transferCurve.update();
+    drawer.setVisible (true);
+    showDrawerPage (responsePage);
+    updateResponsePage();
 }
 
 void SatureEditor::showFoldPreview()

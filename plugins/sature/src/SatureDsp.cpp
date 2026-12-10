@@ -40,6 +40,40 @@ constexpr std::array<double, 4> hilbertB { 0.4021921162426 * 0.4021921162426, 0.
 
 constexpr double spreadFitMs = 50.0;     // the added part's linear fit to the clean signal
 constexpr double channelsFadeMs = 5.0;   // Channels' fade out and in
+
+// Phase 6 round 2 (docs/phase6-design/sature.md).
+constexpr double dynamicShift = 0.4;                         // S3: the bias shift at Dynamic 100 % (D3)
+constexpr double dynamicAttackMs = 5.0, dynamicReleaseMs = 100.0;
+constexpr double dynamicHighPassHz = 50.0;                   // S3 as built: Dynamic's own part above this (user, 10 December 2026)
+constexpr double bumpHz = 60.0, bumpQ = 1.0, maxBumpDb = 3.0;  // S4: the Neve 542's 15 ips bump
+constexpr int driftStep = 32;                                // SATURE-6: the walk steps every 32 samples
+constexpr double driftHz = 0.5, driftCorrelation = 0.7;
+constexpr double driftDriveDb = 0.5, driftMaxBias = 0.02;
+
+using DriveCharacterTable = float[sat::tableDrives][sat::tableCharacters];
+
+// The table at one Drive and Character, interpolated: tableGainDb's arithmetic, unchanged.
+double lookup (const DriveCharacterTable& table, double driveDb, double characterValue) noexcept
+{
+    const auto d = std::clamp (driveDb, 0.0, (double) (sat::tableDrives - 1));
+    const auto c = std::clamp ((characterValue + 1.0) * 10.0, 0.0, (double) (sat::tableCharacters - 1));
+    const auto d0 = std::min ((int) d, sat::tableDrives - 2);
+    const auto c0 = std::min ((int) c, sat::tableCharacters - 2);
+    const auto fd = d - d0, fc = c - c0;
+
+    const auto low = (double) table[d0][c0] + fc * ((double) table[d0][c0 + 1] - (double) table[d0][c0]);
+    const auto high = (double) table[d0 + 1][c0] + fc * ((double) table[d0 + 1][c0 + 1] - (double) table[d0 + 1][c0]);
+    return low + fd * (high - low);
+}
+
+// A small, seeded generator for Drift: the same render every time.
+double nextUniform (std::uint32_t& state) noexcept
+{
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return (double) state / 2147483648.0 - 1.0;
+}
 } // namespace
 
 // Phase 4 Wave 2, items 37 and 38 -------------------------------------------------------------
@@ -99,16 +133,51 @@ SatureDsp::SatureDsp()
 
 double SatureDsp::tableGainDb (int type, double driveDb, double characterValue) noexcept
 {
-    const auto d = std::clamp (driveDb, 0.0, (double) (sat::tableDrives - 1));
-    const auto c = std::clamp ((characterValue + 1.0) * 10.0, 0.0, (double) (sat::tableCharacters - 1));
-    const auto d0 = std::min ((int) d, sat::tableDrives - 2);
-    const auto c0 = std::min ((int) c, sat::tableCharacters - 2);
-    const auto fd = d - d0, fc = c - c0;
-    const auto& table = fancy::sature::autoGainDb[std::clamp (type, 0, (int) sat::numTypes - 1)];
+    return lookup (fancy::sature::autoGainDb[std::clamp (type, 0, (int) sat::numTypes - 1)], driveDb, characterValue);
+}
 
-    const auto low = (double) table[d0][c0] + fc * ((double) table[d0][c0 + 1] - (double) table[d0][c0]);
-    const auto high = (double) table[d0 + 1][c0] + fc * ((double) table[d0 + 1][c0 + 1] - (double) table[d0 + 1][c0]);
-    return low + fd * (high - low);
+// Phase 6 round 2: Response's axis has five points, -1, -0.5, 0 (the main table), +0.5 and +1,
+// interpolated; Tape with its emphasis (revision 1) has its own set.
+double SatureDsp::tableGainDb (int type, double driveDb, double characterValue, double responseValue, bool tapeEmphasis) noexcept
+{
+    const auto t = std::clamp (type, 0, (int) sat::numTypes - 1);
+    const auto emphasised = tapeEmphasis && t == sat::tape;
+
+    if (responseValue == 0.0 && ! emphasised)
+        return tableGainDb (type, driveDb, characterValue);
+
+    const auto at = [&] (int point) -> double
+    {
+        if (point == 2)
+        {
+            if (emphasised)
+                return lookup (fancy::sature::tapeEmphasisGainDb, driveDb, characterValue);
+
+            return lookup (fancy::sature::autoGainDb[t], driveDb, characterValue);
+        }
+
+        const auto k = point < 2 ? point : point - 1;
+
+        if (emphasised)
+            return lookup (fancy::sature::tapeEmphasisResponseGainDb[k], driveDb, characterValue);
+
+        return lookup (fancy::sature::responseGainDb[k][t], driveDb, characterValue);
+    };
+
+    const auto position = std::clamp ((responseValue + 1.0) * 2.0, 0.0, 4.0);
+    const auto p0 = std::min ((int) position, 3);
+    const auto f = position - p0;
+    const auto first = at (p0);
+    return f == 0.0 ? first : first + f * (at (p0 + 1) - first);
+}
+
+// P6-SATURE-6: auto gain's answer to a Drive, for the Type, Character and Response in use.
+double SatureDsp::driftTableDb (double driveDb) const noexcept
+{
+    const auto emphasised = targets.dspRevision >= 1;
+    const auto now = tableGainDb (activeType, driveDb, lastCharacter, lastResponse, emphasised);
+
+    return lastT >= 1.0 ? now : tableGainDb (previousType, driveDb, lastCharacter, lastResponse, emphasised) * (1.0 - lastT) + now * lastT;
 }
 
 double SatureDsp::toneGainDb (double toneDb) noexcept
@@ -163,6 +232,19 @@ void SatureDsp::prepare (double newSampleRate)
         for (auto* smoother : { &cut.logHz, &cut.on, &cut.steep, &cut.postAmount })
             smoother->setTime (smoothingMs, sampleRate);
 
+    // Phase 6 round 2.
+    for (auto* smoother : { &response, &bump, &dynamicAmount, &driftAmount })
+        smoother->setTime (smoothingMs, sampleRate);
+
+    {
+        // P6-SATURE-6: two one-poles at 0.5 Hz on uniform noise (variance 1/3), stepped every 32
+        // samples; driftScale makes the walk's spread 0.5 before tanh, so it rarely nears the limit.
+        driftCoefficient = 1.0 - std::exp (-2.0 * std::numbers::pi * driftHz * driftStep / sampleRate);
+        const auto p2 = (1.0 - driftCoefficient) * (1.0 - driftCoefficient);
+        const auto variance = (1.0 / 3.0) * std::pow (driftCoefficient, 4.0) * (1.0 + p2) / std::pow (1.0 - p2, 3.0);
+        driftScale = 0.5 / std::sqrt (variance);
+    }
+
     dcCoefficient = std::exp (-2.0 * std::numbers::pi * dcCutHz / sampleRate);
 
     snapToTargets (targets);
@@ -185,7 +267,10 @@ void SatureDsp::resetCore()
         state.addedDelay.fill (0.0);
         state.dcIn = state.dcOut = 0.0;
         std::fill (state.dryDelay.begin(), state.dryDelay.end(), 0.0f);
+        state.extras.reset();
     }
+
+    resetDrift();
 
     delayWritePosition = 0;
     lastCurve = sat::makeCurve (activeType, character.getCurrent());
@@ -216,6 +301,7 @@ void SatureDsp::resetOuter (int band)
         state.tilt.reset();
         state.previousIn = 0.0;
         state.addedDelay.fill (0.0);
+        state.extras.reset();
     }
 
     if (prepared && oversampling.getFactor() != off)
@@ -242,10 +328,149 @@ void SatureDsp::updateRateDependent()
 
     for (int k = 0; k < numTaps; ++k)
         halfDelayTaps[(size_t) k] = numTaps == 8 ? lagrange8[(size_t) k] : lagrange4[(size_t) k];
+
+    // Phase 6 round 2: Dynamic's envelope and the head bump run at the process rate.
+    envelopeAttack = 1.0 - std::exp (-1.0 / (dynamicAttackMs * 0.001 * processRate));
+    envelopeRelease = 1.0 - std::exp (-1.0 / (dynamicReleaseMs * 0.001 * processRate));
+    bumpCoefficients.set (bumpHz, bumpQ, processRate);
+    dynamicHighPassCoefficients.set (dynamicHighPassHz, 0.70710678118654752, processRate);
+    cachedEmphasisTape = -1.0;   // the emphasis is worked out again
+}
+
+void SatureDsp::resetDrift()
+{
+    driftWalks = {};
+    driftSeed = 0x5a7e2b1du;
+    driftCountdown = 0;
+    driftDb = {};
+    driftBias = {};
+    heldDriftDrive = { 1.0, 1.0 };
+    heldDriftGain = { 1.0, 1.0 };
+    heldOuterDriftGain = { { { 1.0, 1.0 }, { 1.0, 1.0 } } };
+}
+
+// P6-SATURE-6: every 32 samples each channel's walk takes a step (the two correlated by 0.7),
+// and Drive, the bias and auto gain's answer are worked out; between steps they hold.
+void SatureDsp::updateDrift (int i)
+{
+    const auto amount = driftAmount.next();
+
+    if (--driftCountdown <= 0)
+    {
+        driftCountdown = driftStep;
+
+        const auto a = nextUniform (driftSeed), b = nextUniform (driftSeed);
+        const double noise[] { a, driftCorrelation * a + std::sqrt (1.0 - driftCorrelation * driftCorrelation) * b };
+
+        for (size_t ch = 0; ch < 2; ++ch)
+        {
+            auto& walk = driftWalks[ch];
+            walk.first += driftCoefficient * (noise[ch] - walk.first);
+            walk.second += driftCoefficient * (walk.first - walk.second);
+            walk.value = std::tanh (driftScale * walk.second);
+
+            driftDb[ch] = driftDriveDb * amount * walk.value;
+            driftBias[ch] = driftMaxBias * amount * walk.value;
+            heldDriftDrive[ch] = dbToGain (driftDb[ch]);
+
+            // Auto gain follows the moved Drive, so the loudness doesn't drift with it.
+            heldDriftGain[ch] = lastAuto > 0.0 ? dbToGain (lastAuto * (driftTableDb (lastDriveDb + driftDb[ch]) - driftTableDb (lastDriveDb))) : 1.0;
+
+            for (size_t band = 0; band < 2; ++band)
+                heldOuterDriftGain[band][ch] = lastAuto > 0.0 && outerRunning[band]
+                                                   ? dbToGain (lastAuto * (driftTableDb (lastOuterDriveDb[band] + driftDb[ch]) - driftTableDb (lastOuterDriveDb[band])))
+                                                   : 1.0;
+        }
+    }
+
+    for (size_t ch = 0; ch < 2; ++ch)
+    {
+        chunkDriftDrive[ch][(size_t) i] = heldDriftDrive[ch];
+        chunkDriftBias[ch][(size_t) i] = driftBias[ch];
+        chunkDriftGain[ch][(size_t) i] = heldDriftGain[ch];
+
+        for (size_t band = 0; band < 2; ++band)
+            chunkOuterDriftGain[band][ch][(size_t) i] = heldOuterDriftGain[band][ch];
+    }
+}
+
+// Phase 6 round 2: one saturating step with Dynamic, Drift and the head bump (S3, SATURE-6, S4),
+// for the mid band or an outer band, at either rate. Without them the v1.7.5 loops run instead.
+// `reference` is the curve's linear reference (the ADAA's two-sample average, or the input at the
+// base rate); the bump adds (P (reference) - reference) times the path's linear gain, which the
+// de-emphasis leaves exact.
+double SatureDsp::saturateExtended (Extras& extras, int ch, int i, double in, double reference, double driveGain, bool shapeChanged,
+                                    sat::Adaa* adaa, double tapeAmount, sat::TapeLoss& loss, sat::Tilt& toneTilt, double gain) noexcept
+{
+    const auto& curve = chunkCurve[(size_t) i];
+    const auto u = driveGain * in;
+    auto shift = 0.0;
+
+    if (extrasNow.dynamic)
+    {
+        // S3: grid conduction charging the coupling capacitor; the DC of the moved bias comes off.
+        const auto level = std::abs (u);
+        extras.envelope += (level > extras.envelope ? envelopeAttack : envelopeRelease) * (level - extras.envelope);
+        shift = -chunkDynamic[(size_t) i] * extras.envelope;
+    }
+
+    if (extrasNow.drift)
+        shift += chunkDriftBias[(size_t) ch][(size_t) i];
+
+    const auto dc = shift == 0.0 ? chunkDc[(size_t) i] : curve.shape (curve.bias + shift);
+    double y;
+
+    if (extrasNow.dynamic && chunkDynamic[(size_t) i] != 0.0)
+    {
+        // S3 as built (docs/phase6-design/sature.md): the moving bias changes the curve's asymmetry,
+        // so the DC it makes rises with a note, which shape (bias + shift) alone doesn't take off.
+        // Dynamic's own part, the curve at the moved bias less the curve without Dynamic's shift,
+        // passes a 50 Hz high-pass, so that rise can't thump. The second curve starts from the
+        // first's state, which it shares while Dynamic's shift is 0.
+        if (! extras.dynamicRunning)
+        {
+            if (adaa != nullptr)
+                extras.plainAdaa = *adaa;
+
+            extras.dynamicHighPass.reset();
+            extras.dynamicRunning = true;
+        }
+
+        const auto plainShift = extrasNow.drift ? chunkDriftBias[(size_t) ch][(size_t) i] : 0.0;
+        const auto plainDc = plainShift == 0.0 ? chunkDc[(size_t) i] : curve.shape (curve.bias + plainShift);
+        const auto plain = adaa != nullptr ? extras.plainAdaa.process (curve, u + plainShift, shapeChanged, plainDc)
+                                           : curve.shape (u + plainShift + curve.bias) - plainDc;
+        const auto moved = adaa != nullptr ? adaa->process (curve, u + shift, shapeChanged, dc) : curve.shape (u + shift + curve.bias) - dc;
+        y = plain + extras.dynamicHighPass.tick (dynamicHighPassCoefficients, moved - plain).high;
+    }
+    else
+    {
+        extras.dynamicRunning = false;
+        y = adaa != nullptr ? adaa->process (curve, u + shift, shapeChanged, dc) : curve.shape (u + shift + curve.bias) - dc;
+    }
+
+    y = loss.process (y, tapeCoefficient, tapeAmount);
+    y = toneTilt.process (chunkTilt[(size_t) i], y) * gain;
+
+    auto difference = y - reference;
+
+    // S4: by the path's linear gain (auto gain times Drive), so the bump is its dB on what's heard:
+    // at low level the wet path is gain x Drive x P (x).
+    if (extrasNow.bump)
+        difference += chunkBump[(size_t) i] * gain * driveGain * bumpCoefficients.k * extras.bump.tick (bumpCoefficients, reference).band;
+
+    return difference;
 }
 
 void SatureDsp::setTargets (const Targets& newTargets)
 {
+    // Phase 6: a project load can change the revision; the cached settings belong to the old one.
+    if (newTargets.dspRevision != targets.dspRevision)
+    {
+        settingsCached = false;
+        cachedEmphasisTape = -1.0;
+    }
+
     targets = newTargets;
 
     trim.setTarget (targets.trimGain);
@@ -341,6 +566,12 @@ void SatureDsp::setTargets (const Targets& newTargets)
     spreadAmount.setTarget (spreadTarget);
     spreadOn.setTarget (spreadTarget > 0.0 ? 1.0 : 0.0);
 
+    // Phase 6 round 2.
+    response.setTarget (std::clamp (targets.response, -1.0, 1.0));
+    bump.setTarget (std::clamp (targets.bumpDb, 0.0, maxBumpDb));
+    dynamicAmount.setTarget (std::clamp (targets.dynamic, 0.0, 1.0));
+    driftAmount.setTarget (std::clamp (targets.drift, 0.0, 1.0));
+
     autoGain.setTarget (targets.autoGain ? 1.0 : 0.0);
     wet.setTarget (targets.wetGain);
     dry.setTarget (targets.dryGain);
@@ -384,6 +615,10 @@ void SatureDsp::snapToTargets (const Targets& newTargets)
             smoother->snapToTarget();
 
     typeFade.snapTo (1.0);
+
+    // Phase 6 round 2.
+    for (auto* smoother : { &response, &bump, &dynamicAmount, &driftAmount })
+        smoother->snapToTarget();
 
     // Phase 4 Wave 2, items 35 to 39.
     biasOffset.snapToTarget();
@@ -511,10 +746,37 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
     const auto anyCut = cuts[0].running || cuts[1].running;
     spreadRunning = spreadOn.getCurrent() != 0.0 || ! spreadOn.isSettled();
 
+    // Phase 6 round 2: Dynamic, the head bump and Drift run while on or moving. Off and settled,
+    // the v1.7.5 loops run, and each starts from rest when it comes back.
+    extrasNow.dynamic = dynamicAmount.getCurrent() != 0.0 || ! dynamicAmount.isSettled();
+    extrasNow.bump = bump.getCurrent() != 0.0 || ! bump.isSettled();
+    extrasNow.drift = driftAmount.getCurrent() != 0.0 || ! driftAmount.isSettled();
+
+    if (! extrasNow.dynamic || ! extrasNow.bump)
+    {
+        for (auto& state : channelStates)
+        {
+            if (! extrasNow.dynamic) state.extras.envelope = 0.0;
+            if (! extrasNow.bump) state.extras.bump.reset();
+        }
+
+        for (auto& band : outerStates)
+            for (auto& state : band)
+            {
+                if (! extrasNow.dynamic) state.extras.envelope = 0.0;
+                if (! extrasNow.bump) state.extras.bump.reset();
+            }
+    }
+
+    if (! extrasNow.drift && driftCountdown != 0)
+        resetDrift();
+
+    const auto revised = targets.dspRevision >= 1;
+
     // P6-SATURE-2: smoothers settled at the chunk's start stay so through it (targets change only
     // between blocks), so they're checked once.
     const auto settledAtStart = typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
-                             && biasOffset.isSettled();
+                             && biasOffset.isSettled() && response.isSettled();
 
     // Settings for each input sample, and the band split.
     for (int i = 0; i < numSamples; ++i)
@@ -523,7 +785,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
         const auto settled = settledAtStart
                           || (typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
-                              && biasOffset.isSettled());
+                              && biasOffset.isSettled() && response.isSettled());
 
         if (settled && settingsCached)
         {
@@ -534,6 +796,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             chunkGain[(size_t) i] = cachedGain;
             chunkTape[(size_t) i] = cachedTape;
             chunkTilt[(size_t) i] = tiltCoefficients;
+            chunkEmphasis[(size_t) i] = cachedEmphasis;
         }
         else
         {
@@ -543,6 +806,7 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             const auto toneDb = tone.next();
             const auto autoAmount = autoGain.next();
             const auto offsetValue = biasOffset.next();
+            const auto responseValue = response.next();
 
             auto curve = t >= 1.0 ? sat::makeCurve (activeType, characterValue)
                                   : sat::blend (sat::makeCurve (previousType, characterValue), sat::makeCurve (activeType, characterValue), t);
@@ -558,7 +822,25 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             lastCurve = curve;
 
             chunkDrive[(size_t) i] = dbToGain (driveDb);
-            chunkTape[(size_t) i] = sat::TapeLoss::amountFor (driveDb, curve.tape);
+
+            // P6-SATURE-S1: revision 1 has no HF loss; Tape's emphasis takes its place.
+            chunkTape[(size_t) i] = revised ? 0.0 : sat::TapeLoss::amountFor (driveDb, curve.tape);
+
+            // The emphasis E: Response's tilt (S2) and, from revision 1, Tape's shelf by its weight.
+            const auto emphasisTape = revised ? curve.tape : 0.0;
+
+            if (emphasisTape != cachedEmphasisTape || responseValue != cachedEmphasisResponse)
+            {
+                cachedEmphasis.tilt.set (sat::responseTotalDb * responseValue, sampleRate);
+                cachedEmphasis.tape = sat::tapeEmphasis (emphasisTape, sampleRate);
+                cachedEmphasis.tiltBack = sat::inverse (cachedEmphasis.tilt);
+                cachedEmphasis.tapeBack = sat::inverse (cachedEmphasis.tape);
+                cachedEmphasis.flat = cachedEmphasis.tilt.flat && cachedEmphasis.tape.flat;
+                cachedEmphasisTape = emphasisTape;
+                cachedEmphasisResponse = responseValue;
+            }
+
+            chunkEmphasis[(size_t) i] = cachedEmphasis;
 
             if (toneDb != lastToneDb)
             {
@@ -572,9 +854,11 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
             if (autoAmount > 0.0)
             {
-                const auto table = t >= 1.0 ? tableGainDb (activeType, driveDb, characterValue)
-                                            : tableGainDb (previousType, driveDb, characterValue) * (1.0 - t)
-                                                  + tableGainDb (activeType, driveDb, characterValue) * t;
+                // Phase 6 round 2: with Response, and Tape's emphasised table from revision 1. At
+                // Response 0 in revision 0 these are the v1.7.5 tables, to the bit.
+                const auto table = t >= 1.0 ? tableGainDb (activeType, driveDb, characterValue, responseValue, revised)
+                                            : tableGainDb (previousType, driveDb, characterValue, responseValue, revised) * (1.0 - t)
+                                                  + tableGainDb (activeType, driveDb, characterValue, responseValue, revised) * t;
                 gainDb = autoAmount * (table + toneGainDb (toneDb));
             }
 
@@ -585,16 +869,36 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
             lastCharacter = characterValue;
             lastTone = toneDb;
             lastAuto = autoAmount;
+            lastDriveDb = driveDb;
+            lastResponse = responseValue;
 
             // Cached only once the smoothers have landed, so it is what every later sample would compute.
             settingsCached = typeFade.isSettled() && character.isSettled() && drive.isSettled() && tone.isSettled() && autoGain.isSettled()
-                          && biasOffset.isSettled();
+                          && biasOffset.isSettled() && response.isSettled();
             cachedCurve = curve;
             cachedDc = chunkDc[(size_t) i];
             cachedDrive = chunkDrive[(size_t) i];
             cachedGain = chunkGain[(size_t) i];
             cachedTape = chunkTape[(size_t) i];
         }
+
+        // Phase 6 round 2: the head bump's gain by the Tape weight (S4), Dynamic's shift by the
+        // Tube weight (S3).
+        if (extrasNow.bump)
+        {
+            const auto bumpDb = bump.next();
+
+            if (bumpDb != lastBumpDb)
+            {
+                lastBumpDb = bumpDb;
+                lastBumpGain = dbToGain (bumpDb) - 1.0;
+            }
+
+            chunkBump[(size_t) i] = chunkCurve[(size_t) i].tape * lastBumpGain;
+        }
+
+        if (extrasNow.dynamic)
+            chunkDynamic[(size_t) i] = dynamicShift * dynamicAmount.next() * sat::tubeWeight (chunkCurve[(size_t) i]);
 
         const auto trimGain = trim.next();
         const auto lowAmount = lowOn.next();
@@ -610,20 +914,24 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
                 continue;
 
             outerDrive[(size_t) band][(size_t) i] = dbToGain (driveDb);
-            outerTape[(size_t) band][(size_t) i] = sat::TapeLoss::amountFor (driveDb, chunkCurve[(size_t) i].tape);
+            outerTape[(size_t) band][(size_t) i] = revised ? 0.0 : sat::TapeLoss::amountFor (driveDb, chunkCurve[(size_t) i].tape);
+            lastOuterDriveDb[(size_t) band] = driveDb;
 
             auto gainDb = 0.0;
 
             if (lastAuto > 0.0)
             {
-                const auto table = lastT >= 1.0 ? tableGainDb (activeType, driveDb, lastCharacter)
-                                                : tableGainDb (previousType, driveDb, lastCharacter) * (1.0 - lastT)
-                                                      + tableGainDb (activeType, driveDb, lastCharacter) * lastT;
+                const auto table = lastT >= 1.0 ? tableGainDb (activeType, driveDb, lastCharacter, lastResponse, revised)
+                                                : tableGainDb (previousType, driveDb, lastCharacter, lastResponse, revised) * (1.0 - lastT)
+                                                      + tableGainDb (activeType, driveDb, lastCharacter, lastResponse, revised) * lastT;
                 gainDb = lastAuto * (table + toneGainDb (lastTone));
             }
 
             outerGain[(size_t) band][(size_t) i] = gainDb == 0.0 ? 1.0 : dbToGain (gainDb);
         }
+
+        if (extrasNow.drift)
+            updateDrift (i);
 
         // P6-SATURE-3: no %; i is under maxChunk, which is under delayLength.
         auto writePosition = delayWritePosition + i;
@@ -707,6 +1015,10 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
                 mid += highAmount * (top - mid);
             }
 
+            // Phase 6 round 2: the emphasis E on what's driven; flat, it's the band itself.
+            const auto& emphasis = chunkEmphasis[(size_t) i];
+            mid = state.extras.tapeIn.process (emphasis.tape, state.extras.tiltIn.process (emphasis.tilt, mid));
+
             matchedBuffer.setSample (ch, i, (float) x);
             midBuffer.setSample (ch, i, (float) mid);
 
@@ -725,6 +1037,8 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
                     for (int k = 0; k < numSections; ++k)
                         y = band == lowBand ? outer.split[(size_t) k].tick (lowCoefficients[(size_t) k], y).low
                                             : outer.split[(size_t) k].tick (highCoefficients[(size_t) k], y).high;
+
+                    y = outer.extras.tapeIn.process (emphasis.tape, outer.extras.tiltIn.process (emphasis.tilt, y));
 
                     outerBuffers[(size_t) band].setSample (ch, i, (float) y);
                 }
@@ -774,15 +1088,24 @@ void SatureDsp::processChunk (float* const* channels, int numChannels, int offse
 
         std::array<double, 2> addedParts {};
 
+        const auto& emphasis = chunkEmphasis[(size_t) i];
+
         for (int ch = 0; ch < runChannels; ++ch)
         {
-            auto added = (double) midBuffer.getSample (ch, i);
+            // Phase 6 round 2: E's inverse on what the curve added; flat, it's the added part itself.
+            auto& extras = channelStates[(size_t) ch].extras;
+            auto added = extras.tiltOut.process (emphasis.tiltBack, extras.tapeOut.process (emphasis.tapeBack, (double) midBuffer.getSample (ch, i)));
 
             // Phase 4 Wave 2: each outer band's own difference, by its Mix.
             if (anyOuter)
                 for (int band = 0; band < 2; ++band)
                     if (outerRunning[(size_t) band])
-                        added += outerAmount[band] * (double) outerBuffers[(size_t) band].getSample (ch, i);
+                    {
+                        auto& outerExtras = outerStates[(size_t) band][(size_t) ch].extras;
+                        const auto bandAdded = outerExtras.tiltOut.process (
+                            emphasis.tiltBack, outerExtras.tapeOut.process (emphasis.tapeBack, (double) outerBuffers[(size_t) band].getSample (ch, i)));
+                        added += outerAmount[band] * bandAdded;
+                    }
 
             addedParts[(size_t) ch] = added;
         }
@@ -899,6 +1222,15 @@ void SatureDsp::processBaseRate (int numSamples)
             const auto& curve = chunkCurve[(size_t) i];
             const auto in = (double) mid[i];
 
+            if (extrasNow.any())
+            {
+                const auto driveGain = chunkDrive[(size_t) i] * (extrasNow.drift ? chunkDriftDrive[(size_t) ch][(size_t) i] : 1.0);
+                const auto gain = chunkGain[(size_t) i] * (extrasNow.drift ? chunkDriftGain[(size_t) ch][(size_t) i] : 1.0);
+                mid[i] = (float) saturateExtended (state.extras, ch, i, in, in, driveGain, false, nullptr, chunkTape[(size_t) i], state.tapeLoss,
+                                                   state.tilt, gain);
+                continue;
+            }
+
             auto y = curve.shape (chunkDrive[(size_t) i] * in + curve.bias) - chunkDc[(size_t) i];
             y = state.tapeLoss.process (y, tapeCoefficient, chunkTape[(size_t) i]);
             y = state.tilt.process (chunkTilt[(size_t) i], y) * chunkGain[(size_t) i];
@@ -955,15 +1287,30 @@ void SatureDsp::processOversampled (int numSamples)
             const auto i = std::min (numSamples - 1, j / ratio);
             const auto& curve = chunkCurve[(size_t) i];
             const auto in = (double) s[j];
+            double difference;
 
-            auto y = state.adaa.process (curve, chunkDrive[(size_t) i] * in, chunkShapeChanged[(size_t) i] && j % ratio == 0, chunkDc[(size_t) i]);
-            y = state.tapeLoss.process (y, tapeCoefficient, chunkTape[(size_t) i]);
-            y = state.tilt.process (chunkTilt[(size_t) i], y) * chunkGain[(size_t) i];
+            if (extrasNow.any())
+            {
+                // Phase 6 round 2: Dynamic, Drift and the head bump.
+                const auto reference = 0.5 * (in + state.previousMid);
+                state.previousMid = in;
 
-            const auto reference = 0.5 * (in + state.previousMid);
-            state.previousMid = in;
+                const auto driveGain = chunkDrive[(size_t) i] * (extrasNow.drift ? chunkDriftDrive[(size_t) ch][(size_t) i] : 1.0);
+                const auto gain = chunkGain[(size_t) i] * (extrasNow.drift ? chunkDriftGain[(size_t) ch][(size_t) i] : 1.0);
+                difference = saturateExtended (state.extras, ch, i, in, reference, driveGain, chunkShapeChanged[(size_t) i] && j % ratio == 0,
+                                               &state.adaa, chunkTape[(size_t) i], state.tapeLoss, state.tilt, gain);
+            }
+            else
+            {
+                auto y = state.adaa.process (curve, chunkDrive[(size_t) i] * in, chunkShapeChanged[(size_t) i] && j % ratio == 0, chunkDc[(size_t) i]);
+                y = state.tapeLoss.process (y, tapeCoefficient, chunkTape[(size_t) i]);
+                y = state.tilt.process (chunkTilt[(size_t) i], y) * chunkGain[(size_t) i];
 
-            auto difference = y - reference;
+                const auto reference = 0.5 * (in + state.previousMid);
+                state.previousMid = in;
+
+                difference = y - reference;
+            }
 
             // Delay by the half-sample filter's whole samples, so both paths line up.
             for (int k = 0; k < addedDelaySamples; ++k)
@@ -990,6 +1337,16 @@ void SatureDsp::saturateOuterBaseRate (int band, int numSamples)
         {
             const auto& curve = chunkCurve[(size_t) i];
             const auto in = (double) x[i];
+
+            if (extrasNow.any())
+            {
+                const auto driveGain = outerDrive[(size_t) band][(size_t) i] * (extrasNow.drift ? chunkDriftDrive[(size_t) ch][(size_t) i] : 1.0);
+                const auto gain = outerGain[(size_t) band][(size_t) i]
+                                * (extrasNow.drift ? chunkOuterDriftGain[(size_t) band][(size_t) ch][(size_t) i] : 1.0);
+                x[i] = (float) saturateExtended (state.extras, ch, i, in, in, driveGain, false, nullptr, outerTape[(size_t) band][(size_t) i],
+                                                 state.tapeLoss, state.tilt, gain);
+                continue;
+            }
 
             auto y = curve.shape (outerDrive[(size_t) band][(size_t) i] * in + curve.bias) - chunkDc[(size_t) i];
             y = state.tapeLoss.process (y, tapeCoefficient, outerTape[(size_t) band][(size_t) i]);
@@ -1021,15 +1378,32 @@ void SatureDsp::saturateOuterOversampled (int band, int numSamples)
             const auto i = std::min (numSamples - 1, j / ratio);
             const auto& curve = chunkCurve[(size_t) i];
             const auto in = (double) s[j];
+            double difference;
 
-            auto y = state.adaa.process (curve, outerDrive[(size_t) band][(size_t) i] * in, chunkShapeChanged[(size_t) i] && j % ratio == 0, chunkDc[(size_t) i]);
-            y = state.tapeLoss.process (y, tapeCoefficient, outerTape[(size_t) band][(size_t) i]);
-            y = state.tilt.process (chunkTilt[(size_t) i], y) * outerGain[(size_t) band][(size_t) i];
+            if (extrasNow.any())
+            {
+                // Phase 6 round 2: Dynamic, Drift and the head bump.
+                const auto reference = 0.5 * (in + state.previousIn);
+                state.previousIn = in;
 
-            const auto reference = 0.5 * (in + state.previousIn);
-            state.previousIn = in;
+                const auto driveGain = outerDrive[(size_t) band][(size_t) i] * (extrasNow.drift ? chunkDriftDrive[(size_t) ch][(size_t) i] : 1.0);
+                const auto gain = outerGain[(size_t) band][(size_t) i]
+                                * (extrasNow.drift ? chunkOuterDriftGain[(size_t) band][(size_t) ch][(size_t) i] : 1.0);
+                difference = saturateExtended (state.extras, ch, i, in, reference, driveGain, chunkShapeChanged[(size_t) i] && j % ratio == 0,
+                                               &state.adaa, outerTape[(size_t) band][(size_t) i], state.tapeLoss, state.tilt, gain);
+            }
+            else
+            {
+                auto y = state.adaa.process (curve, outerDrive[(size_t) band][(size_t) i] * in, chunkShapeChanged[(size_t) i] && j % ratio == 0,
+                                             chunkDc[(size_t) i]);
+                y = state.tapeLoss.process (y, tapeCoefficient, outerTape[(size_t) band][(size_t) i]);
+                y = state.tilt.process (chunkTilt[(size_t) i], y) * outerGain[(size_t) band][(size_t) i];
 
-            auto difference = y - reference;
+                const auto reference = 0.5 * (in + state.previousIn);
+                state.previousIn = in;
+
+                difference = y - reference;
+            }
 
             for (int k = 0; k < addedDelaySamples; ++k)
                 std::swap (difference, state.addedDelay[(size_t) k]);
