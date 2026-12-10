@@ -722,3 +722,13 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **DSP revision 1, new instances only** (`CompDsp::latestDspRevision`; the processor passes `getDspRevision()` in `Targets::dspRevision`): P6-COMP-5, feedback detection hears the output before make-up and Character Post, so neither moves where compression starts; P6-CORE-8, a detector cut that is off doesn't run, and starts from rest when switched on. A project saved before keeps revision 0 and its sound. For the v1.7.5 manual: these two are the fixes only new instances get.
 - **State:** unchanged apart from the suite's `dspRevision` attribute (P6-CORE-1). No parameter, latency or layout change.
 - **Tests:** `tests/CompP6Tests.cpp` against `tests/LegacyCompV174Dsp.*`, a frozen v1.7.4 copy. The suite's CPU reference (`tests/CompCpuReference.h`) now times a new instance's engine, as FancyBench and the workflow test always did, so "x Comp" figures from this run on divide by a faster Comp.
+
+## Phase 6 round 2: DSP revision 2 and Follow GR
+
+Approved with the design batch (`docs/phase6-design/comp.md`, user, 8 December 2026), where the design, the model and the *As built* are.
+
+- **DSP revision 2, new instances only** (`CompDsp::latestDspRevision` 2): P6-COMP-S1, feedback from a main detector input adds a feed-forward term (the input through a second detector path at the slope squared), so the loop settles at the ratio shown with today's timing, Upward included; P6-COMP-S2, Auto release holds at least 16 ms (`Ballistics::setAutoReleaseHold`, 0 for MultiComp and older revisions); P6-COMP-S4, Auto's fast stage runs at Release x 10^-w, w from the detector's crest over a 300 ms mean. Revisions 0 and 1 keep their paths to the bit.
+- **Hold's default** is 10 ms for new instances (P6-COMP-S3); `CompProcessor::valueForMissingParameter` gives a state without `hold` (before v1.7.0) 0.
+- **Follow GR** (`charFollow`, appended, 0 to 100 %, default 0; P6-COMP-S5): Character's drive plus Follow x the channel's reduction, to 36 dB. In the EDIT drawer's Character tab at (140, 146, 90, 123), right of Drive (mockup 79).
+- **Tests:** `tests/CompRound2Tests.cpp`; `tests/CompW1Tests.cpp`'s v1.6.0 state test now sets Hold 0 on the instance that stands for v1.6.0.
+

@@ -903,6 +903,8 @@ int main (int argc, char** argv)
             ok = writeBothScales (*editor, "sature-page-tone", outputDir) && ok;
             editor->showFoldPreview();
             ok = writeBothScales (*editor, "sature-type-fold", outputDir) && ok;
+            editor->showResponsePagePreview(); // Phase 6 round 2, mockup 80
+            ok = writeBothScales (*editor, "sature-page-response", outputDir) && ok;
         }
     }
    #endif

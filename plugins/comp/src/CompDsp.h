@@ -118,10 +118,19 @@ public:
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
         // engine; 1 adds P6-COMP-5 (feedback detection before make-up and Character) and
         // P6-CORE-8 (the detector's cuts rest while off and start from rest when switched on).
+        // 2 adds Phase 6 round 2 (docs/phase6-design/comp.md): P6-COMP-S1 (feedback reaches the
+        // ratio shown), S2 (Auto release holds 16 ms) and S4 (Auto's fast stage chosen by crest).
         int dspRevision = 0;
+
+        // Phase 6, P6-COMP-S5: "Follow GR", 0 to 1. Character's drive rises by this many dB per
+        // dB of the channel's reduction, to 36 dB in all. 0 is the path without it, to the bit.
+        double characterFollow = 0.0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // P6-COMP-S5: the most drive Follow GR can reach, Drive included.
+    static constexpr double maxFollowDriveDb = 36.0;
 
     // The host's transport, for the history's beat and bar lines. Set once per block.
     struct Transport
@@ -207,6 +216,19 @@ private:
         double z1 = 0.0, z2 = 0.0;
     };
 
+    // P6-COMP-S1 (revision 2): in feedback mode, a second detector path reads the input, through
+    // copies of the cuts, EQ and RMS, for the feed-forward term. The names match ChannelState's,
+    // so the filter functions serve both.
+    struct InputPath
+    {
+        fancy::dsp::DetectorFilter detector;
+        std::array<EqState, numDetectorBands> eq {};
+        std::array<fancy::dsp::Svf, 3> highPassExtra, lowPassExtra;
+        fancy::dsp::EnvelopeFollower follower; // Classic smooths this level too
+
+        void reset() noexcept;
+    };
+
     struct ChannelState
     {
         fancy::dsp::DetectorFilter detector;
@@ -217,6 +239,14 @@ private:
         CharacterStage character;
         std::array<EqState, numDetectorBands> eq {};
         std::array<fancy::dsp::Svf, 3> highPassExtra, lowPassExtra; // Phase 4 Wave 2: steeper cuts
+
+        // Phase 6 round 2 (revision 2).
+        InputPath input;                    // P6-COMP-S1
+        double crestMeanSquare = 0.0;       // P6-COMP-S4: the 300 ms mean square of the detector signal
+        double crestWeight = 1.0;           // its weight w, held at its peak; 1 is today's Release / 10
+        double crestWeightUsed = -1.0;      // the w the fast coefficient was worked out for
+        fancy::dsp::Ballistics crestTimes;  // the ballistics with that fast coefficient
+        double lastReduction = 0.0;         // P6-COMP-S5: for Character Pre, which runs before the detector
     };
 
     struct EqSmoothers
@@ -240,9 +270,13 @@ private:
     void setNewSmootherTimes() noexcept;
     void setNewTargets (const Targets& targets) noexcept;
     void updateEqCoefficients() noexcept;
-    double filterEq (ChannelState& state, double x) noexcept;
-    double filterCuts (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept;
-    double filterCutsResting (ChannelState& state, double x, double highPassBlend, double lowPassBlend) noexcept;
+    // On a ChannelState or (P6-COMP-S1) an InputPath: anything with the same detector members.
+    template <typename Path>
+    double filterEq (Path& state, double x) noexcept;
+    template <typename Path>
+    double filterCuts (Path& state, double x, double highPassBlend, double lowPassBlend) noexcept;
+    template <typename Path>
+    double filterCutsResting (Path& state, double x, double highPassBlend, double lowPassBlend) noexcept;
     void setCutCoefficients (bool highPass, double frequencyHz) noexcept;
     void setCutSlopes (int highPassSlope, int lowPassSlope) noexcept;
     void activateCharacter() noexcept;
@@ -294,6 +328,11 @@ private:
 
     // P6-CORE-8 (revision 1): a cut that is fully off stops; it starts from rest when switched on.
     bool highPassResting = true, lowPassResting = true;
+
+    // Phase 6 round 2 (revision 2).
+    bool inputPathRunning = false;        // P6-COMP-S1: the feed-forward term's path ran last sample
+    double crestCoefficient = 0.0;        // P6-COMP-S4: 300 ms
+    fancy::dsp::Smoother follow;          // P6-COMP-S5
 
     int activeCharacter = characterOff;
     bool activeCharacterPost = true;

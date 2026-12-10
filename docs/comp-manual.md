@@ -25,7 +25,7 @@ Soul Comp is a compressor with a sidechain input, detector filters, lookahead an
 |---|---|---|
 | Weird | off | An alternative knee that starts at Threshold, so compression arrives later and then catches up |
 | Classic | off | Puts attack and release on the detector, as older compressors do. Short peaks then get less reduction with a long attack. With it off, attack doesn't change the maximum reduction |
-| Auto | off | Program-dependent release: fast after transients, slower after sustained compression |
+| Auto | off | Program-dependent release: fast after transients, slower after sustained compression. From 1.7.6 a new instance judges what caused the reduction: after a hit it releases at a tenth of Release, as before, but after a sustained level it releases at Release itself, so steady material pumps less. It also waits 16 ms before releasing (longer if Hold is longer), so bass doesn't distort |
 | Link channels | on | Both channels share gain reduction, which keeps the stereo image steady |
 | Auto make-up | off | Adds back half of the gain reduction a full-scale signal would get |
 | Preview filter | off | Lets you hear the filtered detector signal, to set Lowpass and Highpass. It's temporary: it turns off when you close the window, it's never saved in a project or preset, and it isn't automatable. While it's on, the title strip shows **LISTENING**. A project saved with it on in v1.2.0 or earlier opens with it off |
@@ -66,12 +66,12 @@ Click **EDIT** at the right of the Detector input row to open it, and **Done** t
 | Oversampling | Off | 2x, 4x or 8x reduces aliasing at very fast settings and from Character, at the cost of CPU and latency. With it on, the detector always averages over at least 0.1 ms |
 | Oversampling filter | Linear | Linear keeps wet and dry phase-aligned. Minimum has less pre-ringing |
 | Release curve | Exponential | Linear falls at a constant dB rate, like older compressors |
-| Feedback detection | off | The detector listens to the compressor's own output, for a gentler, more program-dependent response |
+| Feedback detection | off | The detector listens to the compressor's own output, for a gentler, more program-dependent response. From 1.7.6 a new instance reaches the ratio on the knob: 4:1 compresses 4:1, where a feedback compressor on its own only reaches 2 - 1/R (4:1 gave 1.75:1). Part of the reduction then comes from the input, so at high ratios feedback sounds closer to the plain mode. With a sidechain or Host sync input it has no effect |
 | Attack = 90 % rise | off | See below |
 | Link amount | 100 % | How strongly linked channels follow the louder one |
 | Link mode | Stereo | **Stereo** compresses left and right. **Mid/Side** splits the input into mid and side and compresses each on its own, so a loud vocal in the middle no longer turns the sides down with it; Link channels and Link amount then act between mid and side. **M>S** turns down only the side, by the mid's level: the stereo image narrows while the centre is loud, so a vocal steps forward. **S>M** turns down only the mid, by the side's level. The other channel isn't compressed, but Auto make-up and Character apply to both channels. While the mode isn't Stereo, the GR meter's read-outs are labelled M and S. The Detector inputs keep their meaning: Main and Sidechain L+R are heard as mid and side, and a one-channel input (L, R, Mid, Side, Host sync) drives whichever channels the mode compresses. Changing the mode fades out and back in |
 | Output | 0.0 dB | The same control as the header knob |
-| Hold | 0.0 ms | The release waits this long after the last peak. With fast settings and peak detection, the gain otherwise follows each cycle of a low note, which is distortion: a Hold a little longer than the note's period (20 ms for 50 Hz) keeps it steady. The upward lift doesn't hold |
+| Hold | 10.0 ms | The release waits this long after the last peak. A new instance starts at 10 ms (from 1.7.6), which keeps bass from distorting; a project saved before Hold existed (before 1.7.0) opens at 0. With fast settings and peak detection, the gain otherwise follows each cycle of a low note, which is distortion: a Hold a little longer than the note's period (20 ms for 50 Hz) keeps it steady. The upward lift doesn't hold |
 | Range | Off | The most gain reduction Comp will apply, 1 to 40 dB; Off is the top of the knob. With Auto threshold it makes a level rider that never pulls a passage down by more than Range. Auto make-up then adds back half of what Range allows, not half of what the curve would take |
 
 Aliasing only matters with very fast settings on bright material. In a harsh test (15 kHz sine, attack 0.1 ms, release 1 ms), the worst alias is -56.8 dBFS with oversampling off, -79.2 dBFS at 2x and -100.9 dBFS at 4x.
@@ -98,6 +98,7 @@ A saturation stage inside the compressor, using Soul Sature's curves.
 | Type | Off | **Warm**: a soft, asymmetric curve with the lows tilted into it, so even harmonics and a thicker low end. **Bright**: a harder, symmetric knee with the highs tilted into it, so odd harmonics and edge |
 | Position | Post | **Pre** saturates before the compressor, so the compressor hears the rounded peaks and reacts a little less. **Post** saturates after make-up gain |
 | Drive | 6.0 dB | How hard the curve is driven. Quiet material passes untouched, so turning Drive up rounds the peaks rather than making everything louder: at Drive 12 dB, peaks above about -12 dBFS are rounded and held near that level. Lower Threshold or raise Wet if the result is quieter than you want |
+| Follow GR | 0 % | Raises Drive by the gain reduction: at 100 %, each dB Comp takes off adds a dB of drive, so the harmonics grow only where it squeezes, as on a hard-pushed hardware compressor; quiet passages stay clean. The total drive stops at 36 dB. At 0 % the stage is exactly as before. It dims with Drive while Type is Off |
 
 The graph shows the curve for the current Type and Drive, input against output. Changing Type or Position while playing fades the stage out and back in over 20 ms, without a click. Use 4x or 8x oversampling with high Drive on bright material, to keep aliasing down.
 
@@ -202,6 +203,20 @@ UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://
 - **Memory:** after long, heavy compression (more than 3 dB for seconds) the slow stage recovers up to four times more slowly, as a cell does, and the effect fades over a few seconds.
 
 While it's on, Classic and Auto release dim and don't apply. Weird knee, Hold and Range still work.
+
+## New in 1.7.6
+
+From the second, sound-first review of every plugin (docs/phase6-design/comp.md). A project saved before 1.7.6 keeps its engine and sounds exactly as it did; a Soul Comp you insert from 1.7.6 on gets the first list.
+
+**New instances only:**
+
+- **Feedback detection** reaches the ratio on the knob (4:1 is 4:1, not 1.75:1), with the same timing as before. With Upward on, the lift reaches its ratio too.
+- **Auto release** waits 16 ms before releasing, so the gain no longer follows each cycle of a bass note, and judges what caused the reduction: after a hit it releases fast, as before; after a sustained level it releases at Release, so steady material pumps less and a quieter passage comes back at Release's own pace.
+- **Hold** starts at 10 ms, which keeps bass from distorting at the default settings. Every release starts 10 ms later; set it to 0 for the old behaviour.
+
+**Every project:**
+
+- **Follow GR** (EDIT > Character), a new knob: Character's drive rises with the gain reduction. At its default, 0 %, nothing changes.
 
 ## New in 1.7.5
 

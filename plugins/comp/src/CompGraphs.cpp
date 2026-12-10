@@ -490,6 +490,15 @@ void UpwardCurve::setCurrent (float levelDb, float liftDb, float autoOffsetDb)
     }
 }
 
+void UpwardCurve::setDspRevision (int revision)
+{
+    if (revision != dspRevision)
+    {
+        dspRevision = revision;
+        repaint();
+    }
+}
+
 void UpwardCurve::paint (juce::Graphics& g)
 {
     constexpr float margin = 18.0f;
@@ -525,9 +534,33 @@ void UpwardCurve::paint (juce::Graphics& g)
     const fancy::dsp::upward::Settings settings { (double) params.get ("upThr") + shift, (double) params.get ("upRatio"),
                                                   (double) params.get ("upLift"), (double) params.get ("upFloor") };
 
+    // P6-COMP-S1 (revision 2): feedback from a main input (Main L+R, L, R, Mid, Side) settles where
+    // out = in - R (out, slope) - R (in, slope squared). Above the knee that's the ratio shown;
+    // inside it, a blend of the two curves. Solved by bisection: out + R (out) rises with out.
+    const auto detectorInput = juce::roundToInt (params.get ("detector"));
+    const auto feedbackSolved = dspRevision >= 2 && params.get ("feedback") >= 0.5f
+                                && (detectorInput <= 2 || detectorInput == 6 || detectorInput == 7);
+
+    const auto downward = [&] (double in)
+    {
+        if (! feedbackSolved)
+            return in - fancy::dsp::computeReduction (in, threshold, slope, knee, weird);
+
+        const auto goal = in - fancy::dsp::computeReduction (in, threshold, slope * slope, knee, weird);
+        auto lowOut = in - 200.0, highOut = in;
+
+        for (int iteration = 0; iteration < 48; ++iteration)
+        {
+            const auto middle = 0.5 * (lowOut + highOut);
+            (middle + fancy::dsp::computeReduction (middle, threshold, slope, knee, weird) < goal ? lowOut : highOut) = middle;
+        }
+
+        return 0.5 * (lowOut + highOut);
+    };
+
     const auto out = [&] (double in)
     {
-        auto result = in - fancy::dsp::computeReduction (in, threshold, slope, knee, weird);
+        auto result = downward (in);
 
         if (upward)
             result += fancy::dsp::upward::liftFor (in, threshold, settings);

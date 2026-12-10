@@ -18,7 +18,7 @@ A saturator with six curves. It adds harmonics, the warmth or grit of driving ta
 | Wet | −inf to +12 dB | 0 dB | The saturated signal |
 | Dry | −inf to +12 dB | −inf | The clean signal, for parallel saturation |
 
-**Types.** Tape is soft and warm, and loses a little top end above Drive 12 dB, as tape does. Tube is soft and uneven, so it makes even harmonics even with Character neutral. Transistor has a harder knee. Clip is hard clipping with a small rounded corner.
+**Types.** Tape is soft and warm. Its loud highs saturate first, as on tape (from 1.7.6; before, it lost a little top end above Drive 12 dB at every level). Tube is soft and uneven, so it makes even harmonics even with Character neutral. Transistor has a harder knee. Clip is hard clipping with a small rounded corner.
 
 **Auto gain** doesn't follow the music, so it can't pump: it's a fixed correction for each Type, Drive, Character and Tone, measured on pink noise when the plugin is built. With Low or High set, it still assumes the whole signal is saturated, so it may turn down a little too much. Raising Input trim (EDIT) drives harder without its correction.
 
@@ -51,7 +51,7 @@ Low and High set the band Sature saturates; below Low and above High pass clean.
 - **Drive** (below Low, and above High): 0 to 36 dB. 0 leaves the band clean, as before.
 - **Mix**: how much of that band's added harmonics you hear, 0 to 100 %.
 
-The outer bands use the same Type, Character, Tone and Tape HF loss as the main band, and Auto gain keeps each at its level. Their edges are the same steep 48 dB/oct filters, so no frequency is driven twice. An outer band exists only while its edge is set: with Low at Off, the low pair dims. While either is driven, the BAND card takes a light tint and names it. Each driven outer band costs about as much CPU again as the main band.
+The outer bands use the same Type, Character, Tone and Response (Tape HF loss in projects from before 1.7.6) as the main band, and Auto gain keeps each at its level. Their edges are the same steep 48 dB/oct filters, so no frequency is driven twice. An outer band exists only while its edge is set: with Low at Off, the low pair dims. While either is driven, the BAND card takes a light tint and names it. Each driven outer band costs about as much CPU again as the main band.
 
 ## Diode and Fold
 
@@ -62,9 +62,9 @@ Two more Types, after Clip:
 
 Both alias no more than Clip at the same settings. Auto gain for these two is measured at 4x, so at Off and 2x Fold can be louder than the other Types at very high Drive.
 
-## Shape and Tone and stereo
+## Shape, Tone and stereo, and Response
 
-The EDIT drawer has two pages, switched beside its title.
+The EDIT drawer has three pages, switched beside its title.
 
 **Shape** has the oversampling settings, Input trim, DC filter and the outer bands, as before, and **Offset** (-0.5 to +0.5, 0 by default) under Input trim. Offset shifts the signal before the curve and back after it, so even a symmetric curve adds even harmonics, the 2nd first: on Tape at Drive 12 dB, 0.25 brings the 2nd harmonic up to about -21 dB while the 3rd stays where it was. The DC it adds is taken off after the curve. Character's even half does something similar but changes the curve too; Offset leaves it.
 
@@ -83,9 +83,32 @@ The EDIT drawer has two pages, switched beside its title.
 
 Every new setting's default is the old sound, exactly.
 
+**Response** (from 1.7.6):
+
+| Setting | Range | Default | What it does |
+|---|---|---|---|
+| Response | -100 to +100 | 0 | Which end saturates first. Negative drives the lows harder into the curve and the highs softer, positive the reverse, up to 12 dB each way, and the same tilt is undone after the curve. So quiet material keeps its tone at any setting; only the saturation moves. At -100 a bass DI gets its grit from the low notes while the top stays clean. Unlike Tone, which tilts what you hear, and the Pre cuts, which take a range out of the drive, it changes where the harmonics come from |
+| Head bump | 0 to +3 dB | 0 dB | Tape only (dims for the other Types): the low bump of a tape machine's playback head, a broad lift centred on 60 Hz, heard at every level |
+| Dynamic | 0 to 100 % | 0 % | Tube only (dims for the other Types): the bias follows the signal, as a valve's grid charges its coupling capacitor, so a held note grows more even harmonics than its attack: on a sustained note at Drive 12, about 7 dB more 2nd harmonic after 150 ms at 100 % |
+| Drift | 0 to 100 % | 0 % | Every Type: Drive (up to 0.5 dB) and the bias wander slowly, left and right a little apart, as analog gear does. Auto gain follows the moving Drive, so the level stays put. A render comes out the same every time |
+
+Response, Head bump and Dynamic act on the mid band and the outer bands. At their defaults nothing changes.
+
 ## Presets
 
 Default; Tape warmth and Top sparkle (Mix); Tube glow (Vocals); Transistor edge, Clip it and Parallel crush (Drums); Bass drive (Bass).
+
+## New in 1.7.6
+
+From the second, sound-first review (docs/phase6-design/sature.md). A project saved before 1.7.6 keeps its engine and sounds as it did; a Soul Sature you insert from 1.7.6 on gets the first item.
+
+**New instances only:**
+
+- **Tape** drives its highs harder into the curve and takes the same lift off afterwards (the IEC 15 ips record and playback curves), in place of the fixed top-end loss. Quiet material keeps its top end; loud cymbals, sibilance and bright guitars saturate first, as on tape. A whole mix doesn't get darker. Auto gain is measured again for it.
+
+**Every project:**
+
+- The **Response** page in the EDIT drawer: Response, Head bump, Dynamic and Drift. At their defaults nothing changes.
 
 ## New in 1.7.5
 

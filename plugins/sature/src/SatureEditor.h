@@ -20,8 +20,9 @@ public:
     // For rendered screenshots: the mockup's values, optionally with the EDIT drawer open.
     void showPreview (bool drawerOpen);
 
-    // Phase 4 Wave 2: the drawer's pages, Shape and Tone and stereo (mockup 61).
-    enum DrawerPage { shapePage, toneStereoPage };
+    // Phase 4 Wave 2: the drawer's pages, Shape and Tone and stereo (mockup 61); Phase 6 round 2
+    // adds Response (mockup 80).
+    enum DrawerPage { shapePage, toneStereoPage, responsePage };
     void showDrawerPage (int page);
 
     // For rendered screenshots, after showPreview (false) and in this order, as each keeps the
@@ -31,6 +32,10 @@ public:
     void showShapePagePreview();
     void showToneStereoPagePreview();
     void showFoldPreview();
+
+    // Phase 6 round 2: the Response page as mockup 80 draws it (Tape, every knob at its default),
+    // after showFoldPreview; it sets Type back to Tape.
+    void showResponsePagePreview();
 
     // What the harmonics card shows: H1 to H10 relative to H1, in dB, and THD from H2 to H10.
     struct Harmonics
@@ -131,7 +136,7 @@ private:
 
     // Phase 4 Wave 2, items 35 to 39 (reference/phase4/61__sature_w2b_mockup.png): the page switch,
     // Offset on Shape, and the cuts, Spread and Channels on Tone and stereo.
-    fancy::ui::ViewTabs drawerTabs { juce::StringArray { "Shape", "Tone and stereo" } };
+    fancy::ui::ViewTabs drawerTabs { juce::StringArray { "Shape", "Tone and stereo", "Response" } };
     fancy::ui::Knob offsetKnob;
     juce::Label offsetNote;
     juce::Label lowCutTitle, highCutTitle, lowSlopeLabel, highSlopeLabel, cutNote, stereoTitle, spreadNote, channelsLabel, channelsNote;
@@ -139,6 +144,12 @@ private:
     fancy::ui::ParamDropdown lowSlopeDropdown, highSlopeDropdown, channelsDropdown;
     fancy::ui::ParamSegments lowPosSegments, highPosSegments;
     std::vector<juce::Component*> shapeItems, toneStereoItems;
+
+    // Phase 6 round 2 (reference/phase6/80__sature_p6_response_mockup.png): the Response page.
+    fancy::ui::Knob responseKnob, bumpKnob, dynamicKnob, driftKnob;
+    juce::Label responseNote, bumpNote, dynamicNote, driftNote, responsePageNote;
+    std::vector<juce::Component*> responseItems;
+    void updateResponsePage();
     int drawerPage = shapePage;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SatureEditor)

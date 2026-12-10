@@ -2,7 +2,8 @@
 # tool runs Fancy Sature's curves from fancy-core and writes SatureGainTable.h, so the table
 # always matches them.
 add_executable(sature-gaintable "${CMAKE_SOURCE_DIR}/tools/sature-gaintable/Main.cpp")
-target_link_libraries(sature-gaintable PRIVATE fancy_core)
+find_package(Threads REQUIRED) # Phase 6: the tool measures its tables on worker threads
+target_link_libraries(sature-gaintable PRIVATE fancy_core Threads::Threads)
 
 set(sature_generated_dir "${CMAKE_BINARY_DIR}/generated/sature")
 set(sature_gain_table "${sature_generated_dir}/SatureGainTable.h")
