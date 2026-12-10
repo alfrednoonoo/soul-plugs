@@ -38,8 +38,14 @@ constexpr int sideCurve (int curve) noexcept { return baseCurve (curve) + curves
 constexpr int numSizes = 9;
 constexpr int sizes[numSizes] { 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768 };
 
-// At and above this size, a frame's work is spread over half a hop.
+// At and above this size, a frame's work is spread over half a hop. Revision 1 (Phase 6 step 4,
+// P6-FIR-3, decision 5) spreads it from 1024, for N / 8 more latency at 1024 to 4096.
 constexpr int firstStagedSize = 8192;
+constexpr int firstStagedSizeRevision1 = 1024;
+
+// Phase 6 (P6-CORE-1): Soul FIR's newest DSP revision. 1: the suite's own split transforms
+// (P6-FIR-1), stereo and key as pairs (P6-FIR-2) and P6-FIR-3's staging.
+constexpr int latestDspRevision = 1;
 
 constexpr double curveLowHz = 20.0, curveHighHz = 24000.0;
 constexpr int curvePoints = 512;

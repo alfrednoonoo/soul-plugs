@@ -52,6 +52,10 @@ public:
         // and on a mono input.
         bool midSide = false;
 
+        // Phase 6 (P6-CORE-1): the instance's DSP revision. 0 is the engine as it was; 1 is step
+        // 4's (P6-FIR-1, 2 and 3). A change builds a new engine.
+        int revision = 0;
+
         bool operator== (const Config&) const = default;
     };
 
@@ -77,6 +81,8 @@ private:
 
     void runStage (int stage) noexcept;
     void analyse (int channel) noexcept;
+    void applyMask (int channel) noexcept;
+    bool pairs() const noexcept { return engineConfig.revision >= 1; }   // P6-FIR-2
     void computeMasks() noexcept;
     void synthesise (int channel) noexcept;
     void convolveChannels() noexcept;

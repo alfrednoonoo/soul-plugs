@@ -41,7 +41,8 @@ FirDsp::Config FirDsp::normalised (Config config) noexcept
 
 int FirDsp::pack (const Config& config) noexcept
 {
-    return config.fftSize | (config.lowLatency ? 1 << 20 : 0) | (config.convolve ? 1 << 21 : 0) | (config.midSide ? 1 << 22 : 0);
+    return config.fftSize | (config.lowLatency ? 1 << 20 : 0) | (config.convolve ? 1 << 21 : 0) | (config.midSide ? 1 << 22 : 0)
+         | (std::clamp (config.revision, 0, 15) << 23);
 }
 
 FirDsp::Config FirDsp::unpack (int packed) noexcept
@@ -51,6 +52,7 @@ FirDsp::Config FirDsp::unpack (int packed) noexcept
     config.lowLatency = (packed & (1 << 20)) != 0;
     config.convolve = (packed & (1 << 21)) != 0;
     config.midSide = (packed & (1 << 22)) != 0;
+    config.revision = (packed >> 23) & 15;
     return config;
 }
 

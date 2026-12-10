@@ -51,10 +51,20 @@ double martinBias (double frames, double m, double qInverse) noexcept
 
 } // namespace
 
+namespace
+{
+// Revision 1 stages from 1024 (P6-FIR-3).
+int stagedExtra (const SpectralEngine::Config& config) noexcept
+{
+    const auto first = config.revision >= 1 ? firstStagedSizeRevision1 : firstStagedSize;
+    return config.fftSize >= first ? config.fftSize / 8 : 0;
+}
+} // namespace
+
 int SpectralEngine::latencyOf (const Config& config) noexcept
 {
     const auto n = config.fftSize;
-    const auto staged = n >= firstStagedSize ? n / 8 : 0;
+    const auto staged = stagedExtra (config);
 
     if (config.convolve)
         return n + staged;
@@ -70,12 +80,13 @@ SpectralEngine::SpectralEngine (const Config& config, double sampleRate, Shared&
     bins = fftLength / 2 + 1;
     hop = config.convolve ? frameLength : frameLength / 4;
     synthesisLength = config.convolve ? frameLength : (config.lowLatency ? frameLength / 2 : frameLength);
-    extra = frameLength >= firstStagedSize ? frameLength / 8 : 0;
+    extra = stagedExtra (config);
     latency = synthesisLength + extra;
 
     // Phase 4 Wave 3 (docs/eq.md, decision 5 A): the rings, windows, FFT and frame timing are
-    // fancy::dsp::StftFrames now, moved from here as they were.
-    framing.prepare ({ frameLength, config.lowLatency, config.convolve, extra, numStages });
+    // fancy::dsp::StftFrames now, moved from here as they were. Revision 1 runs them on the
+    // suite's own transforms (P6-FIR-1).
+    framing.prepare ({ frameLength, config.lowLatency, config.convolve, extra, numStages, config.revision >= 1 });
     levelScale = framing.getLevelScale();
     powerScale = framing.getPowerScale();
 
@@ -1211,7 +1222,7 @@ void SpectralEngine::computeResonance (int domain, double* reductionColumns) noe
     }
 }
 
-void SpectralEngine::synthesise (int channel) noexcept
+void SpectralEngine::applyMask (int channel) noexcept
 {
     auto& spectrum = spectra[channel];
     const auto& gain = mask[channel];
@@ -1221,8 +1232,12 @@ void SpectralEngine::synthesise (int channel) noexcept
         spectrum[(size_t) k * 2] *= gain[(size_t) k];
         spectrum[(size_t) k * 2 + 1] *= gain[(size_t) k];
     }
+}
 
-    framing.synthesise (channel, spectrum);
+void SpectralEngine::synthesise (int channel) noexcept
+{
+    applyMask (channel);
+    framing.synthesise (channel, spectra[channel]);
 }
 
 void SpectralEngine::convolveChannels() noexcept
@@ -1245,6 +1260,47 @@ void SpectralEngine::convolveChannels() noexcept
 void SpectralEngine::runStage (int stage) noexcept
 {
     const auto convolving = engineConfig.convolve && frameChannels > 1;
+
+    // Revision 1 (P6-FIR-2): two channels per complex transform, the main pair at stage 0, the
+    // key pair at stage 1 and both outputs at stage 4.
+    if (pairs())
+    {
+        const auto stereo = frameChannels > 1;
+
+        switch (stage)
+        {
+            case 0:
+                if (stereo)
+                    framing.analysePair (0, 1, spectra[0], spectra[1]);
+                else
+                    analyse (0);
+                break;
+            case 1:
+                if (frameKey && ! engineConfig.convolve)
+                    framing.analysePair (2, 3, spectra[2], spectra[3]);
+                break;
+            case 3: if (! convolving) computeMasks(); break;
+            case 4:
+                if (convolving)
+                {
+                    convolveChannels();
+                }
+                else if (stereo)
+                {
+                    applyMask (0);
+                    applyMask (1);
+                    framing.synthesisePair (0, 1, spectra[0], spectra[1]);
+                }
+                else
+                {
+                    synthesise (0);
+                }
+                break;
+            default: break;
+        }
+
+        return;
+    }
 
     switch (stage)
     {
