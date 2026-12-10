@@ -1,8 +1,12 @@
 // Phase 6 for Soul FIR (docs/research/phase6/fir.md, section 6): P6-FIR-4 (EQ mode's gains only
 // when the curve changes) and P6-FIR-6 (the display's levels converted once per column, no pow at
 // no reduction, no key writes without a key, Gate's thresholds compared as powers), bit-exact for
-// every project. LegacyFirV174Engine is SpectralEngine as released in v1.7.4.
+// every project. LegacyFirV174Engine is SpectralEngine as released in v1.7.4. Phase 6 step 4
+// (docs/phase6-design/core.md): revision 1's own transforms (P6-FIR-1), pairs (P6-FIR-2) and
+// staging from 1024 (P6-FIR-3), against revision 0.
 
+#include "AllocationCount.h"
+#include "FirDsp.h"
 #include "FirShared.h"
 #include "LegacyFirV174Engine.h"
 #include "SpectralEngine.h"
@@ -15,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -100,13 +105,25 @@ struct Case
 };
 
 template <typename Engine, typename Settings>
-Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize)
+Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize, int revision = 0, int* latency = nullptr,
+            bool changesCurves = true)
 {
     constexpr int numSamples = 72000;
     const auto left = programme (numSamples, 1, 0.3f), right = programme (numSamples, 2, 0.15f), key = programme (numSamples, 3, 0.5f);
 
     prepareShared (shared);
-    Engine engine ({ c.size, c.lowLatency, c.convolve, c.midSide }, rate, shared);
+
+    typename Engine::Config config { c.size, c.lowLatency, c.convolve, c.midSide };
+
+    if constexpr (requires { config.revision; })
+        config.revision = revision;
+
+    // On the heap: an engine at 32768 is large.
+    const auto owned = std::make_unique<Engine> (config, rate, shared);
+    auto& engine = *owned;
+
+    if (latency != nullptr)
+        *latency = engine.getLatency();
 
     settings.mode = c.mode;
     settings.compSlope = 0.75;
@@ -123,7 +140,7 @@ Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize
 
     for (int position = 0, block = 0; position < numSamples; position += blockSize, ++block)
     {
-        if (! changed && position >= numSamples / 2)
+        if (changesCurves && ! changed && position >= numSamples / 2)
         {
             changeCurves (shared);
             changed = true;
@@ -283,4 +300,139 @@ TEST_CASE ("fir p6 cpu measurement", "[.measure]")
     }
 
     SUCCEED();
+}
+
+// Step 4: revision 1 sounds as revision 0 to -120 dB, delayed by P6-FIR-3's N / 8 at 1024 to 4096,
+// at every size and mode, mono and stereo, with and without a key, Low latency, Mid/Side and
+// Convolve L/R, in small and large blocks. The display isn't compared (it rounds alike, but a
+// column can tip). Model: float32 against exact -135 dB, so two engines about -132 dB.
+// The curves hold still: a staged frame reads them when its masks are worked out, up to N / 8
+// after the frame ends, so a change that falls in between reaches that frame in revision 1 and
+// the next in revision 0 (as from 8192 up already); the other tests cover curve changes.
+TEST_CASE ("FIR P6 step 4: revision 1 is revision 0 to -120 dB, delayed by its staging", "[fir][p6]")
+{
+    const auto c = GENERATE (Case { 128, false, false, false, fir::eq, 2, 0, false },
+                             Case { 256, true, false, false, fir::gate, 1, 0, false },
+                             Case { 512, false, false, true, fir::compressor, 2, 1, false },
+                             Case { 1024, false, false, false, fir::eq, 2, 0, false },
+                             Case { 1024, true, false, false, fir::eq, 1, 0, false },
+                             Case { 2048, false, false, false, fir::gate, 2, 1, false },
+                             Case { 2048, false, false, true, fir::gate, 2, 2, true },
+                             Case { 4096, false, false, false, fir::gate, 1, 1, false },
+                             Case { 4096, false, false, false, fir::compressor, 2, 2, false },
+                             Case { 4096, false, false, true, fir::resonance, 2, 0, false },
+                             Case { 2048, false, false, false, fir::resonance, 1, 0, true },
+                             Case { 2048, false, false, false, fir::subtract, 2, 2, false },
+                             Case { 8192, false, false, false, fir::subtract, 2, 0, false },
+                             Case { 16384, true, false, true, fir::eq, 2, 1, false },
+                             Case { 32768, false, false, false, fir::compressor, 2, 1, false },
+                             Case { 1024, false, true, false, fir::eq, 2, 0, false },
+                             Case { 4096, false, true, false, fir::eq, 2, 0, false },
+                             Case { 32768, false, true, false, fir::eq, 2, 0, false });
+
+    const auto blockSize = GENERATE (64, 1000);
+
+    INFO ("size " << c.size << ", low latency " << c.lowLatency << ", convolve " << c.convolve << ", Mid/Side " << c.midSide
+                  << ", mode " << c.mode << ", channels " << c.numChannels << ", key " << c.key << ", listen " << c.listen
+                  << ", block " << blockSize);
+
+    fir::Shared sharedNew, sharedOld;
+    auto latencyNew = 0, latencyOld = 0;
+
+    const auto now = run<fir::SpectralEngine> (c, sharedNew, fir::FrameSettings {}, blockSize, 1, &latencyNew, false);
+    const auto old = run<fir::SpectralEngine> (c, sharedOld, fir::FrameSettings {}, blockSize, 0, &latencyOld, false);
+
+    const auto staged = c.size >= 1024 && c.size < 8192 ? c.size / 8 : 0;
+    REQUIRE (latencyNew - latencyOld == staged);
+
+    auto worst = 0.0, peak = 0.0;
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto& a = channel == 0 ? now.left : now.right;
+        const auto& b = channel == 0 ? old.left : old.right;
+
+        for (size_t i = 0; i + (size_t) staged < b.size(); ++i)
+        {
+            worst = std::max (worst, std::abs ((double) a[i + (size_t) staged] - (double) b[i]));
+            peak = std::max (peak, std::abs ((double) b[i]));
+        }
+    }
+
+    const auto db = worst > 0.0 ? 20.0 * std::log10 (worst / peak) : -400.0;
+    INFO ("difference " << db << " dB");
+    CHECK (peak > 0.01);
+    CHECK (db < -120.0);
+}
+
+// P6-FIR-1: no heap during process at 32768 (JUCE's fallback FFT allocated there), in every
+// path: stereo with a key, mono, Mid/Side and Convolve L/R.
+TEST_CASE ("FIR P6 step 4: revision 1 doesn't allocate while it runs, at 32768", "[fir][p6]")
+{
+    const auto c = GENERATE (Case { 32768, false, false, false, fir::gate, 2, 1, false },
+                             Case { 32768, true, false, false, fir::eq, 1, 0, false },
+                             Case { 32768, false, false, true, fir::compressor, 2, 2, false },
+                             Case { 32768, false, true, false, fir::eq, 2, 0, false });
+
+    constexpr int numSamples = 48000, blockSize = 512;
+    const auto left = programme (numSamples, 1, 0.3f), right = programme (numSamples, 2, 0.15f), key = programme (numSamples, 3, 0.5f);
+
+    fir::Shared shared;
+    prepareShared (shared);
+
+    fir::SpectralEngine::Config config { c.size, c.lowLatency, c.convolve, c.midSide };
+    config.revision = 1;
+    const auto engine = std::make_unique<fir::SpectralEngine> (config, rate, shared);
+
+    fir::FrameSettings settings;
+    settings.mode = c.mode;
+    settings.sidechain = c.key != 0;
+
+    std::vector<float> outLeft ((size_t) blockSize), outRight ((size_t) blockSize);
+    auto allocations = 0;
+
+    for (int position = 0; position + blockSize <= numSamples; position += blockSize)
+    {
+        const auto keyed = c.key == 1 || (c.key == 2 && (position / 9000) % 2 == 1);
+        const auto* keyData = keyed ? key.data() + position : nullptr;
+
+        fancy::test::beginAllocationCount();
+        engine->process (left.data() + position, right.data() + position, keyData, keyData,
+                         outLeft.data(), outRight.data(), c.numChannels, blockSize, settings, true);
+        allocations += fancy::test::endAllocationCount();
+    }
+
+    INFO ("mode " << c.mode << ", channels " << c.numChannels << ", convolve " << c.convolve << ", Mid/Side " << c.midSide);
+    CHECK (allocations == 0);
+}
+
+// P6-FIR-3: the latency is N + N / 8 from 1024 to 4096 for revision 1 and as it was for revision 0,
+// through FirDsp as the processor reports it.
+TEST_CASE ("FIR P6 step 4: revision 1's latency", "[fir][p6]")
+{
+    for (const auto size : fir::sizes)
+    {
+        for (const auto lowLatency : { false, true })
+        {
+            for (const auto revision : { 0, 1 })
+            {
+                FirDsp::Targets targets;
+                targets.engine.fftSize = size;
+                targets.engine.lowLatency = lowLatency;
+                targets.engine.revision = revision;
+
+                const auto dsp = std::make_unique<FirDsp>();
+                dsp->setSynchronousBuilds (true);
+                dsp->prepare (rate, targets);
+
+                const auto base = lowLatency ? size / 2 : size;
+                const auto first = revision >= 1 ? 1024 : 8192;
+                const auto expected = base + (size >= first ? size / 8 : 0);
+
+                INFO ("size " << size << ", low latency " << lowLatency << ", revision " << revision);
+                CHECK (dsp->getLatencySamples() == expected);
+                CHECK (fir::SpectralEngine::latencyOf (targets.engine) == expected);
+            }
+        }
+    }
 }

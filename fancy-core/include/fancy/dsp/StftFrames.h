@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "ComplexFft.h"
+#include "RealFft.h"
 
 #include <algorithm>
 #include <array>
@@ -33,6 +34,12 @@ namespace fancy::dsp
 // same results (to rounding) as analyse() and synthesise() on each: Fancy EQ uses them, FIR doesn't.
 // Their transforms are ComplexFft's (vDSP on the Mac, its own SSE FFT on Windows).
 //
+// Layout::ownFft (Phase 6 step 4, P6-FIR-1, docs/phase6-design/core.md section 2.4): every call
+// runs on RealFft's and ComplexFft's split transforms instead of JUCE's, with no lock or heap at
+// any size; the spectra stay interleaved, so the owner's per-bin code is unchanged. The transforms
+// are unscaled both ways and the inverse's 1 / N goes into the synthesis window (or the unwindowed
+// overlap-add). Off, it's the code as it was, to the bit (EQ, and FIR's revision 0).
+//
 // prepare() allocates; everything else doesn't.
 class StftFrames
 {
@@ -46,6 +53,7 @@ public:
         bool convolve = false;
         int extra = 0;     // samples the stages are spread over, added to the latency
         int numStages = 1;
+        bool ownFft = false;   // P6-FIR-1: the suite's own split transforms
     };
 
     static int latencyOf (const Layout& layout) noexcept
@@ -69,9 +77,28 @@ public:
         numStages = std::max (1, layout.numStages);
         stageInterval = extra / numStages;
 
-        fft = std::make_unique<juce::dsp::FFT> (juce::roundToInt (std::log2 ((double) fftLength)));
-        pairFft.prepare (juce::roundToInt (std::log2 ((double) fftLength)));
-        measurePairScaling();
+        const auto order = juce::roundToInt (std::log2 ((double) fftLength));
+        ownFft = layout.ownFft;
+        pairFft.prepare (order);
+
+        if (ownFft)
+        {
+            fft.reset();
+            realFft.prepare (order);
+            splitRe.assign ((size_t) bins, 0.0f);
+            splitIm.assign ((size_t) bins, 0.0f);
+            timeBuffer.assign ((size_t) fftLength, 0.0f);
+
+            for (auto* buffer : { &pairRe, &pairIm, &pairOutRe, &pairOutIm })
+                buffer->assign ((size_t) fftLength, 0.0f);
+
+            inverseScale = 1.0f / (float) fftLength;
+        }
+        else
+        {
+            fft = std::make_unique<juce::dsp::FFT> (order);
+            measurePairScaling();
+        }
 
         analysisWindow.assign ((size_t) frameLength, 1.0f);
         synthesisWindow.assign ((size_t) frameLength, 1.0f);
@@ -120,6 +147,11 @@ public:
         // A sine at amplitude A reads A, whatever the window and size.
         levelScale = 2.0 / windowSum;
         powerScale = 1.0 / windowEnergy;
+
+        // P6-FIR-1: the inverse's 1 / N, a power of two, so exact.
+        if (ownFft)
+            for (auto& value : synthesisWindow)
+                value *= inverseScale;
 
         inputSize = nextPowerOfTwo (frameLength + extra + 8);
         inputMask = inputSize - 1;
@@ -223,15 +255,33 @@ public:
 
         std::fill (spectrum.begin() + frameLength, spectrum.end(), 0.0f);
 
+        if (ownFft)
+        {
+            realFft.forwardSplit (spectrum.data(), splitRe.data(), splitIm.data());
+            interleave (spectrum);
+            return;
+        }
+
         fft->performRealOnlyForwardTransform (spectrum.data(), true);
     }
 
     // The inverse transform of spectrum, windowed and overlap-added into one output.
     void synthesise (int output, std::vector<float>& spectrum) noexcept
     {
-        fft->performRealOnlyInverseTransform (spectrum.data());
-
         auto& ring = outputRings[(size_t) output];
+
+        if (ownFft)
+        {
+            deinterleave (spectrum);
+            realFft.inverseSplit (splitRe.data(), splitIm.data(), timeBuffer.data());
+
+            for (int n = 0; n < frameLength; ++n)
+                ring[(size_t) ((frameEnd - frameLength + n) & outputMask)] += timeBuffer[(size_t) n] * synthesisWindow[(size_t) n];
+
+            return;
+        }
+
+        fft->performRealOnlyInverseTransform (spectrum.data());
 
         for (int n = 0; n < frameLength; ++n)
             ring[(size_t) ((frameEnd - frameLength + n) & outputMask)] += spectrum[(size_t) n] * synthesisWindow[(size_t) n];
@@ -243,6 +293,37 @@ public:
     {
         const auto& ringA = inputRings[(size_t) inputA];
         const auto& ringB = inputRings[(size_t) inputB];
+
+        if (ownFft)
+        {
+            for (int n = 0; n < frameLength; ++n)
+            {
+                const auto position = (size_t) ((frameEnd - frameLength + n) & inputMask);
+                const auto window = analysisWindow[(size_t) n];
+                pairRe[(size_t) n] = ringA[position] * window;
+                pairIm[(size_t) n] = ringB[position] * window;
+            }
+
+            std::fill (pairRe.begin() + frameLength, pairRe.end(), 0.0f);
+            std::fill (pairIm.begin() + frameLength, pairIm.end(), 0.0f);
+
+            pairFft.performSplit (pairRe.data(), pairIm.data(), pairOutRe.data(), pairOutIm.data(), false);
+
+            for (int k = 0; k < bins; ++k)
+            {
+                const auto j = (size_t) ((fftLength - k) & (fftLength - 1));
+                const auto zr = pairOutRe[(size_t) k], zi = pairOutIm[(size_t) k];
+                const auto wr = pairOutRe[j], wi = pairOutIm[j];
+                const auto i = (size_t) (2 * k);
+
+                spectrumA[i] = 0.5f * (zr + wr);
+                spectrumA[i + 1] = 0.5f * (zi - wi);
+                spectrumB[i] = 0.5f * (zi + wi);
+                spectrumB[i + 1] = 0.5f * (wr - zr);
+            }
+
+            return;
+        }
 
         for (int n = 0; n < frameLength; ++n)
         {
@@ -275,6 +356,41 @@ public:
     // are taken as 0, as a real inverse takes them.
     void synthesisePair (int outputA, int outputB, const std::vector<float>& spectrumA, const std::vector<float>& spectrumB) noexcept
     {
+        if (ownFft)
+        {
+            for (int k = 0; k < bins; ++k)
+            {
+                const auto i = (size_t) (2 * k);
+                const auto edge = k == 0 || k == bins - 1;
+                const auto ar = spectrumA[i], ai = edge ? 0.0f : spectrumA[i + 1];
+                const auto br = spectrumB[i], bi = edge ? 0.0f : spectrumB[i + 1];
+
+                pairRe[(size_t) k] = ar - bi;
+                pairIm[(size_t) k] = ai + br;
+
+                if (! edge)
+                {
+                    pairRe[(size_t) (fftLength - k)] = ar + bi;
+                    pairIm[(size_t) (fftLength - k)] = br - ai;
+                }
+            }
+
+            pairFft.performSplit (pairRe.data(), pairIm.data(), pairOutRe.data(), pairOutIm.data(), true);
+
+            auto& ringA = outputRings[(size_t) outputA];
+            auto& ringB = outputRings[(size_t) outputB];
+
+            for (int n = 0; n < frameLength; ++n)
+            {
+                const auto position = (size_t) ((frameEnd - frameLength + n) & outputMask);
+                const auto window = synthesisWindow[(size_t) n];
+                ringA[position] += pairOutRe[(size_t) n] * window;
+                ringB[position] += pairOutIm[(size_t) n] * window;
+            }
+
+            return;
+        }
+
         for (int k = 0; k < bins; ++k)
         {
             const auto i = (size_t) (2 * k);
@@ -306,6 +422,23 @@ public:
     // every output given.
     void synthesiseUnwindowed (std::vector<float>& spectrum, int firstOutput, int lastOutput) noexcept
     {
+        if (ownFft)
+        {
+            deinterleave (spectrum);
+            realFft.inverseSplit (splitRe.data(), splitIm.data(), timeBuffer.data());
+
+            for (int n = 0; n < fftLength; ++n)
+            {
+                const auto position = (size_t) ((frameEnd - frameLength + n) & outputMask);
+                const auto value = timeBuffer[(size_t) n] * inverseScale;
+
+                for (int output = firstOutput; output <= lastOutput; ++output)
+                    outputRings[(size_t) output][position] += value;
+            }
+
+            return;
+        }
+
         fft->performRealOnlyInverseTransform (spectrum.data());
 
         for (int n = 0; n < fftLength; ++n)
@@ -318,6 +451,25 @@ public:
     }
 
 private:
+    // P6-FIR-1: split spectra to and from the interleaved layout the owner reads.
+    void interleave (std::vector<float>& spectrum) const noexcept
+    {
+        for (int k = 0; k < bins; ++k)
+        {
+            spectrum[(size_t) (2 * k)] = splitRe[(size_t) k];
+            spectrum[(size_t) (2 * k + 1)] = splitIm[(size_t) k];
+        }
+    }
+
+    void deinterleave (const std::vector<float>& spectrum) noexcept
+    {
+        for (int k = 0; k < bins; ++k)
+        {
+            splitRe[(size_t) k] = spectrum[(size_t) (2 * k)];
+            splitIm[(size_t) k] = spectrum[(size_t) (2 * k + 1)];
+        }
+    }
+
     // The complex transform's scaling against the real-only one's, whatever the FFT engine.
     void measurePairScaling()
     {
@@ -366,6 +518,12 @@ private:
     std::vector<float> analysisWindow, synthesisWindow;
     std::vector<juce::dsp::Complex<float>> pairIn, pairOut;
     float forwardPairScale = 1.0f, inversePairScale = 1.0f;
+
+    // P6-FIR-1 (Layout::ownFft).
+    bool ownFft = false;
+    RealFft realFft;
+    std::vector<float> splitRe, splitIm, timeBuffer, pairRe, pairIm, pairOutRe, pairOutIm;
+    float inverseScale = 1.0f;
     double levelScale = 1.0, powerScale = 1.0;
 
     int inputSize = 1, inputMask = 0, outputSize = 1, outputMask = 0;

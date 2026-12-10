@@ -235,7 +235,7 @@ FirProcessor::FirProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout(), createPresets()),
+                      createLayout(), createPresets(), fir::latestDspRevision),
       buildThread (*this)
 {
     for (int curve = 0; curve < numCurves; ++curve)
@@ -321,6 +321,7 @@ FirDsp::Targets FirProcessor::readTargets() const
     targets.engine.lowLatency = isOn ("lowLatency");
     targets.engine.convolve = frame.mode == convolve;
     targets.engine.midSide = isOn ("midSide") && frame.mode != convolve;
+    targets.engine.revision = getDspRevision();   // Phase 6 (P6-CORE-1)
 
     targets.gain = fancy::dbToGain ((double) read ("gain"));
     targets.outputGain = fancy::dbToGain ((double) read ("output"));
