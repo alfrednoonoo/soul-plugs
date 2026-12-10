@@ -217,7 +217,7 @@ TEST_CASE ("Exciter P6-EXCITER-1: at revision 1, Harmonics held at 0 or never 0 
     INFO ("variant " << variant << ", channels " << numChannels);
 
     long long compared = 0;
-    const auto differing = countDifferences (variant, ExciterDsp::latestDspRevision, 48000.0, numChannels, compared);
+    const auto differing = countDifferences (variant, 1, 48000.0, numChannels, compared);
 
     INFO (differing << " of " << compared << " samples differ");
     CHECK (differing == 0);
@@ -244,7 +244,7 @@ TEST_CASE ("Exciter P6-EXCITER-1: at revision 1, Harmonics rising from 0 starts 
     t.harmonics = 0.0;
     t.boostGain = fancy::dbToGain (12.0);
     t.oversampling = oversampling;
-    t.dspRevision = ExciterDsp::latestDspRevision;
+    t.dspRevision = 1;
 
     ExciterDsp current;
     LegacyExciterV174Dsp legacy;
@@ -312,7 +312,7 @@ TEST_CASE ("exciter p6 cpu measurement", "[.measure]")
 
         const auto old = cpuPercent<LegacyExciterV174Dsp> (legacyTargets (t), row.numChannels);
         const auto saved = cpuPercent<ExciterDsp> (t, row.numChannels);
-        t.dspRevision = ExciterDsp::latestDspRevision;
+        t.dspRevision = 1;
         const auto fresh = cpuPercent<ExciterDsp> (t, row.numChannels);
 
         std::printf ("exciter p6 cpu (median of 5, 48 kHz, 128 samples, 4x), %s: v1.7.4 %.3f %%; revision 0 %.3f %% (%+.0f %%); revision 1 %.3f %% (%+.0f %%)\n",

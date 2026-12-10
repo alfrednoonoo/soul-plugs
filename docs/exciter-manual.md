@@ -24,6 +24,10 @@ Click **EDIT** to open it and **Done** to close it. Its switch at the top left h
 | Character | 0–100 % | 50 % | 0 % favours even harmonics, which sound warmer. 100 % gives odd harmonics only, which sound edgier |
 | Output | -24 to +12 dB | 0.0 dB | The same control as the header knob |
 | Oversampling | Off, 2x, 4x, 8x | 4x | Reduces harsh aliasing, at the cost of CPU and latency |
+| Ceiling | Off, -12 to 0 dBTP | Off | See "More controls" |
+| Density | 0–100 % | 0 % | From 1.7.6. Holds the harmonics at one level against the signal. At 0 % (the classic curve) quiet passages get almost none and loud ones the most, about 55 dB apart; at 100 % a passage at -40 dBFS gets as much, for its level, as one at -6 dBFS, so sibilants and cymbal hits are no longer the most excited. Below -50 dBFS they fall away as before, so hiss isn't excited. Only the harmonics change: the boosted top end and the THD read-out stay where they are |
+| Auto gain | on, off | off | See "More controls" |
+| Harmonics only | on, off | off | From 1.7.6. Adds only the harmonics the clipper creates, not the boosted copy of the part above Freq that goes with them. That copy is most of what Exciter adds (the harmonics are 27 to 51 dB under it at Clip Boost 0), so the effect gets much quieter: raise Clip Boost or Mix Back. With it, Exciter adds no shelf, no dip near Freq and no lift to hiss |
 
 ## Oversampling
 
@@ -103,9 +107,29 @@ The **Prm** menu has the rest:
 - **I/O** shows the plugin's inputs and outputs.
 
 
+## Density and Harmonics only
+
+Both are on the drawer's **Main** page (from 1.7.6), and both work in projects from any version: a project made before 1.7.6 keeps its dip near Freq (see "New in 1.7.6") with them on too. At their defaults nothing changes.
+
+**Density** is for material whose level moves a lot: a vocal with quiet phrases and loud sibilants, or a drum bus with soft ghost notes and loud cymbals. The classic curve excites loud passages far more than quiet ones. Density turns the part above Freq up before the clipper by as much as it's quiet (and down by as much as it's loud), up to a reference of -12 dBFS, and turns what the clipper makes back down afterwards. Its level follower catches each hit at once and lets go over 40 ms. Clip Boost still sets how hard the clipper is driven.
+
+**Harmonics only** is for adding bite without adding brightness: a dull piano, or a vocal that's already bright enough. It fades the boosted copy out over 10 ms, so switching it while playing doesn't click.
+
 ## Credits
 
 UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://www.figma.com/community/file/967866927752067729. Modified from the original.
+
+## New in 1.7.6
+
+From the second, sound-first review (docs/phase6-design/exciter.md). A project saved before 1.7.6 keeps its engine and sounds as it did; a Soul Exciter you insert from 1.7.6 on gets the first item.
+
+**New instances only:**
+
+- **No dip near Freq.** Exciter adds a boosted copy of the part above Freq along with its harmonics. That copy used to pass the high-pass after the clipper too, which turned it half a cycle around at Freq, so it cancelled part of the dry signal there, at every level: Drum Snap dipped 4 dB at 2.2 kHz, and Harmonics 100 % with Mix Back 0 dB 6 to 12 dB. Now only the harmonics pass that second high-pass. What's left is a dip of about 1 dB an octave below Freq, as on the classic hardware exciters. The top end is also the same at every Oversampling setting (with Oversampling Off it used to fall about 4 dB at 20 kHz). Auto gain is measured again for it.
+
+**Every project:**
+
+- **Density** and **Harmonics only** on the drawer's Main page (see "Density and Harmonics only"). Auto gain moves under Ceiling to make room.
 
 ## New in 1.7.5
 

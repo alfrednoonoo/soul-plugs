@@ -30,6 +30,11 @@ constexpr double punchFullDb = 12.0;
 // than log10's rounding.
 const double punchQuietRatio = std::pow (10.0, punchDeadZoneDb / 20.0) * (1.0 - 1.0e-9);
 const double punchFullRatio = std::pow (10.0, punchFullDb / 20.0) * (1.0 + 1.0e-9);
+
+// Phase 6 round 2, P6-EXCITER-S2 (docs/phase6-design/exciter.md, section 3): Density's reference,
+// the THD read-out's tone (-12 dBFS peak), and its floor (-50 dBFS).
+const double densityLogReference = std::log (0.2512);
+const double densityFloor = std::pow (10.0, -50.0 / 20.0);
 } // namespace
 
 ExciterDsp::ExciterDsp() = default;
@@ -52,6 +57,11 @@ double ExciterDsp::shapeAntiderivative (double x) noexcept
 
     const auto squared = x * x;
     return 0.5 * squared - squared * squared / 27.0;
+}
+
+double ExciterDsp::shapeSlope (double x) noexcept
+{
+    return std::abs (x) >= shaperLimit ? 0.0 : 1.0 - 4.0 / 9.0 * x * x;
 }
 
 void ExciterDsp::prepare (double newSampleRate)
@@ -91,6 +101,12 @@ void ExciterDsp::prepare (double newSampleRate)
     highCutMix.setTime (10.0, sampleRate);
     width.setTime (20.0, sampleRate);
 
+    // Phase 6 round 2.
+    density.setTime (20.0, sampleRate);
+    splitMix.setTime (10.0, sampleRate);
+    harmonicsOnlyMix.setTime (10.0, sampleRate);
+    densityRelease = followerCoefficient (40.0, sampleRate);
+
     levelCoefficient = followerCoefficient (5.0, sampleRate);
     fastAttack = followerCoefficient (0.5, sampleRate);
     slowAttack = followerCoefficient (20.0, sampleRate);
@@ -118,6 +134,25 @@ void ExciterDsp::resetCore()
 
     resetBand2();
     resetPunch();
+    resetLinear();
+    resetDensity();
+}
+
+// Phase 6 round 2: the linear part's copies start from silence (under a fade).
+void ExciterDsp::resetLinear()
+{
+    for (auto& state : channelStates)
+    {
+        state.linearPre.reset();
+        state.linearPost.reset();
+        state.linearPre2.reset();
+        state.linearPost2.reset();
+    }
+}
+
+void ExciterDsp::resetDensity()
+{
+    envelope = envelope2 = densityFloor;
 }
 
 // P6-EXCITER-1 (revision 1): the top band starts from silence after resting.
@@ -135,6 +170,8 @@ void ExciterDsp::resetTopBand()
         oversampling.get (0).reset();
 
     resetPunch();
+    resetLinear();
+    resetDensity();
 }
 
 // Phase 4 Wave 2: Band 2 starts from silence, at its Freq 2.
@@ -149,7 +186,11 @@ void ExciterDsp::resetBand2()
         state.postFilter2.reset();
         state.lowPass2.reset();
         state.shaper2 = {};
+        state.linearPre2.reset();
+        state.linearPost2.reset();
     }
+
+    envelope2 = densityFloor;
 
     if (oversampling.getFactor() != off)
         oversampling.get (1).reset();
@@ -191,6 +232,15 @@ void ExciterDsp::setTargets (const Targets& targets)
     // A cut that isn't running starts where it's set, rather than gliding from where it was.
     if (! highCutRunning)
         logHighCut.snapToTarget();
+
+    // Phase 6 round 2. Revision 2 always runs the split; revisions 0 and 1 run it while Density
+    // or Harmonics only is on (processChunk sets splitMix's target there).
+    density.setTarget (std::clamp (targets.density, 0.0, 1.0));
+    harmonicsOnlyWanted = targets.harmonicsOnly;
+    harmonicsOnlyMix.setTarget (harmonicsOnlyWanted ? 1.0 : 0.0);
+
+    if (dspRevision >= 2)
+        splitMix.snapTo (1.0);
 }
 
 void ExciterDsp::snapToTargets (const Targets& targets)
@@ -213,6 +263,11 @@ void ExciterDsp::snapToTargets (const Targets& targets)
     logHighCut.snapToTarget();
     highCutMix.snapToTarget();
     band2Running = punchRunning = highCutRunning = false;
+
+    density.snapToTarget();
+    harmonicsOnlyMix.snapToTarget();
+    splitMix.snapTo (dspRevision >= 2 || harmonicsOnlyWanted || density.getCurrent() > 0.0 ? 1.0 : 0.0);
+    splitRunning = linearRunning = densityRunning = false;
 
     updateFilter (logFrequency.getCurrent());
     oversampling.select (targets.oversampling, false);
@@ -280,6 +335,10 @@ void ExciterDsp::fillBias (int baseSamples)
         chunkShapedBias[(size_t) i] = shape (chunkBias[(size_t) i]);
         character.next();
     }
+
+    if (splitRunning)
+        for (int i = 0; i < baseSamples; ++i)
+            chunkSlope[(size_t) i] = shapeSlope (chunkBias[(size_t) i]);
 }
 
 void ExciterDsp::shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples, Adaa ChannelState::* shaper)
@@ -308,6 +367,46 @@ void ExciterDsp::shapeBlock (juce::dsp::AudioBlock<float> block, int baseSamples
             state.previousAntiderivative = antiderivative;
 
             samples[i] = (float) (shaped - chunkShapedBias[base]);
+        }
+    }
+}
+
+// Phase 6 round 2, section 1's split: the curve's output less its linear part about the bias,
+// shape (k u + b) - shape (b) - slope (b) k u, over k (Density's scale, held across each input
+// sample's oversampled samples, as the bias is). The ADAA is today's; the linear part taken out is
+// the same two-sample average the ADAA's output carries, so what's left is the harmonics alone.
+// chunkSplit below 1 (revisions 0 and 1 fading the split in or out) leaves that much of the linear
+// part in; at 0 and k = 1 this is shapeBlock's output.
+void ExciterDsp::shapeSplitBlock (juce::dsp::AudioBlock<float> block, int baseSamples, Adaa ChannelState::* shaper,
+                                  const std::array<double, maxChunk>& scales)
+{
+    const auto numSamples = (int) block.getNumSamples();
+    const auto factor = std::max (1, numSamples / std::max (1, baseSamples));
+
+    for (size_t ch = 0; ch < block.getNumChannels(); ++ch)
+    {
+        auto* samples = block.getChannelPointer (ch);
+        auto& state = channelStates[ch].*shaper;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto base = (size_t) std::min (baseSamples - 1, i / factor);
+            const auto bias = chunkBias[base];
+            const auto scale = scales[base];
+            const auto in = scale * (double) samples[i] + bias;
+            const auto antiderivative = shapeAntiderivative (in);
+            const auto difference = in - state.previousInput;
+            const auto middle = 0.5 * (in + state.previousInput);
+
+            const auto shaped = std::abs (difference) < adaaThreshold
+                                  ? shape (middle)
+                                  : (antiderivative - state.previousAntiderivative) / difference;
+
+            state.previousInput = in;
+            state.previousAntiderivative = antiderivative;
+
+            const auto harmonic = shaped - chunkShapedBias[base] - chunkSplit[base] * chunkSlope[base] * (middle - bias);
+            samples[i] = (float) (harmonic / scale);
         }
     }
 }
@@ -361,6 +460,30 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
 
     topBandResting = rests;
 
+    // Phase 6 round 2 (docs/phase6-design/exciter.md, section 1): the split runs in revision 2,
+    // and in revisions 0 and 1 while Density or Harmonics only is on, faded in and out over 10 ms
+    // against today's path (both run during the fade). Fully out, today's code runs untouched.
+    const auto densityOn = ! (density.isSettled() && density.getCurrent() == 0.0);
+    const auto harmonicsOnlyOn = harmonicsOnlyWanted || ! (harmonicsOnlyMix.isSettled() && harmonicsOnlyMix.getCurrent() == 0.0);
+
+    if (dspRevision < 2)
+        splitMix.setTarget (densityOn || harmonicsOnlyOn ? 1.0 : 0.0);
+
+    splitRunning = ! (splitMix.isSettled() && splitMix.getCurrent() == 0.0);
+
+    // The linear part's copies run unless Harmonics only has taken all of it out.
+    const auto wantLinear = splitRunning && ! (harmonicsOnlyMix.isSettled() && harmonicsOnlyMix.getCurrent() == 1.0);
+
+    if (wantLinear && ! linearRunning)
+        resetLinear();
+
+    linearRunning = wantLinear;
+
+    if (densityOn && ! densityRunning)
+        resetDensity();
+
+    densityRunning = densityOn;
+
     // P6-EXCITER-4: settled filters are used as they are, not copied for every sample.
     const auto topMoving = ! logFrequency.isSettled();
     const auto band2Moving = topMoving || ! logFrequency2.isSettled();
@@ -394,6 +517,8 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         }
 
         const auto gain = boost.next();
+        chunkGain[(size_t) i] = gain;
+        chunkSplit[(size_t) i] = splitMix.next();
 
         // P6-EXCITER-4: no %; i is under maxChunk, which is under delayLength.
         auto writePosition = delayWritePosition + i;
@@ -401,7 +526,7 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         if (writePosition >= delayLength)
             writePosition -= delayLength;
 
-        auto level = 0.0;
+        auto level = 0.0, level2 = 0.0;
 
         for (int ch = 0; ch < active; ++ch)
         {
@@ -419,7 +544,11 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
 
             // Band 2: from Freq 2 up to Freq, what the top band's high-pass leaves.
             if (band2Running)
-                wetBuffer2.setSample (ch, i, (float) ((state.preFilter2.tick (filter2, (double) in).high - high) * gain));
+            {
+                const auto band = state.preFilter2.tick (filter2, (double) in).high - high;
+                wetBuffer2.setSample (ch, i, (float) (band * gain));
+                level2 = std::max (level2, std::abs (band));
+            }
 
             level = std::max (level, std::abs (high));
         }
@@ -430,8 +559,36 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             if (punchRunning)
                 punch.next();
 
+            if (densityRunning)
+                density.next();
+
             chunkWeight[(size_t) i] = 1.0;
             continue;
+        }
+
+        // Phase 6 round 2, P6-EXCITER-S2 (section 3): each band's linked envelope, instant attack,
+        // 40 ms release, never under the floor; the side chain is scaled by (reference / envelope)
+        // to the power of Density before the curve, and its harmonics back after it.
+        if (densityRunning)
+        {
+            const auto amount = density.next();
+
+            envelope = level >= envelope ? level : std::max (densityFloor, envelope + (level - envelope) * densityRelease);
+            chunkScale[(size_t) i] = std::exp (amount * (densityLogReference - std::log (envelope)));
+
+            if (band2Running)
+            {
+                envelope2 = level2 >= envelope2 ? level2 : std::max (densityFloor, envelope2 + (level2 - envelope2) * densityRelease);
+                chunkScale2[(size_t) i] = std::exp (amount * (densityLogReference - std::log (envelope2)));
+            }
+            else
+            {
+                chunkScale2[(size_t) i] = 1.0;
+            }
+        }
+        else
+        {
+            chunkScale[(size_t) i] = chunkScale2[(size_t) i] = 1.0;
         }
 
         chunkWeight[(size_t) i] = punchRunning ? nextWeight (level) : 1.0;
@@ -446,28 +603,48 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
     {
         // Nothing to shape: the top band adds nothing and Band 2 is off.
     }
-    else if (oversampling.getFactor() == off)
-    {
-        shapeBlock (block, numSamples, &ChannelState::shaper);
-
-        if (band2Running)
-            shapeBlock (block2, numSamples, &ChannelState::shaper2);
-    }
     else
     {
-        auto& oversampler = oversampling.get (0);
-        const juce::dsp::AudioBlock<const float> constBlock (block);
-
-        shapeBlock (oversampler.processSamplesUp (constBlock).getSubsetChannelBlock (0, (size_t) active), numSamples, &ChannelState::shaper);
-        oversampler.processSamplesDown (block);
-
-        if (band2Running)
+        // Phase 6 round 2: while the split runs, the curve hands on its harmonics alone.
+        const auto shapeTop = [&] (juce::dsp::AudioBlock<float> b)
         {
-            auto& oversampler2 = oversampling.get (1);
-            const juce::dsp::AudioBlock<const float> constBlock2 (block2);
+            if (splitRunning)
+                shapeSplitBlock (b, numSamples, &ChannelState::shaper, chunkScale);
+            else
+                shapeBlock (b, numSamples, &ChannelState::shaper);
+        };
 
-            shapeBlock (oversampler2.processSamplesUp (constBlock2).getSubsetChannelBlock (0, (size_t) active), numSamples, &ChannelState::shaper2);
-            oversampler2.processSamplesDown (block2);
+        const auto shapeBand2 = [&] (juce::dsp::AudioBlock<float> b)
+        {
+            if (splitRunning)
+                shapeSplitBlock (b, numSamples, &ChannelState::shaper2, chunkScale2);
+            else
+                shapeBlock (b, numSamples, &ChannelState::shaper2);
+        };
+
+        if (oversampling.getFactor() == off)
+        {
+            shapeTop (block);
+
+            if (band2Running)
+                shapeBand2 (block2);
+        }
+        else
+        {
+            auto& oversampler = oversampling.get (0);
+            const juce::dsp::AudioBlock<const float> constBlock (block);
+
+            shapeTop (oversampler.processSamplesUp (constBlock).getSubsetChannelBlock (0, (size_t) active));
+            oversampler.processSamplesDown (block);
+
+            if (band2Running)
+            {
+                auto& oversampler2 = oversampling.get (1);
+                const juce::dsp::AudioBlock<const float> constBlock2 (block2);
+
+                shapeBand2 (oversampler2.processSamplesUp (constBlock2).getSubsetChannelBlock (0, (size_t) active));
+                oversampler2.processSamplesDown (block2);
+            }
         }
     }
 
@@ -503,14 +680,30 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
         const auto& topFilter = topMoving ? chunkFilters[(size_t) i] : filter;
         const auto& band2Filter = band2Moving ? chunkFilters2[(size_t) i] : filter2;
 
+        // Phase 6 round 2 (section 1): the linear part, Clip Boost times the curve's slope at the
+        // bias, from the delayed dry at the base rate. Revisions 0 and 1 pass it through the post
+        // high-pass too, so their EQ stays today's; Harmonics only fades it out.
+        const auto harmonicsOnlyAmount = splitRunning ? harmonicsOnlyMix.next() : 0.0;
+        const auto linearGain = linearRunning ? chunkGain[(size_t) i] * chunkSlope[(size_t) i] * chunkSplit[(size_t) i] * (1.0 - harmonicsOnlyAmount) : 0.0;
+        const auto postLinear = dspRevision < 2;
+
         for (int ch = 0; ch < active; ++ch)
         {
             auto& state = channelStates[(size_t) ch];
+            auto linearHigh = 0.0;
 
             if (! rests)
             {
                 const auto post = state.postFilter.tick (topFilter, (double) wetBuffer.getSample (ch, i)).high;
-                const auto wet = state.lowPass.process (post);
+                auto wet = state.lowPass.process (post);
+
+                if (linearRunning)
+                {
+                    linearHigh = state.linearPre.tick (topFilter, (double) state.dryDelay[(size_t) readPosition]).high;
+                    const auto linear = postLinear ? state.linearPost.tick (topFilter, linearHigh).high : linearHigh;
+                    wet += linear * linearGain;
+                }
+
                 added[(size_t) ch] = wet * amount;
             }
 
@@ -520,7 +713,16 @@ void ExciterDsp::processChunk (float* const* channels, int numChannels, int offs
             if (band2Running)
             {
                 const auto post2 = state.postFilter2.tick (band2Filter, (double) wetBuffer2.getSample (ch, i)).high;
-                added[(size_t) ch] += state.lowPass2.process (post2) * amount2;
+                auto wet2 = state.lowPass2.process (post2);
+
+                if (linearRunning)
+                {
+                    const auto band = state.linearPre2.tick (band2Filter, (double) state.dryDelay[(size_t) readPosition]).high - linearHigh;
+                    const auto linear2 = postLinear ? state.linearPost2.tick (band2Filter, band).high : band;
+                    wet2 += linear2 * linearGain;
+                }
+
+                added[(size_t) ch] += wet2 * amount2;
             }
         }
 

@@ -92,6 +92,17 @@ Tell me "Exciter OK", or list which items failed and what you saw. Once it's OK,
 - [ ] Width at 0 % with **Listen to added harmonics** on: the added part is in the centre. At 150 % it's wider than the source. Switching the track to mono: the added part's level doesn't change with Width.
 - [ ] Type values: `2.5k` into Freq 2 and High cut, `off` into High cut.
 
+## Phase 6 round 2: no dip near Freq, Density and Harmonics only (v1.7.6)
+
+- [ ] A project saved with v1.7.5 sounds exactly as it did; its drawer shows Density 0 % and Harmonics only off.
+- [ ] New instance, Drum Snap on a drum bus: the snare's body near 2 kHz is no longer thinned. Against v1.7.5's (the A/B) the loudness is about the same.
+- [ ] The drawer's Main page: Ceiling and **Density** side by side, and under them **Auto gain** and **Harmonics only** in one row. Nothing overlaps the Done button or the meters.
+- [ ] Density 100 % on a vocal at Clip Boost 9 dB, Harmonics 50 %: quiet phrases get their sheen too, and the "s" sounds aren't the most excited. No thump or click when a phrase starts after silence.
+- [ ] The THD read-out doesn't move as Density goes from 0 to 100 %.
+- [ ] Harmonics only on a dull piano: the top end stays as it was, only the grit is added, and much quieter (raise Clip Boost). Turning it on and off while playing doesn't click.
+- [ ] In a project from v1.7.5, Density and Harmonics only work too, and turning them back off leaves it sounding as before.
+- [ ] Density types a value (click its value, or Ctrl-click it), and double-click resets it.
+
 ## Mac (docs/mac.md, step 5)
 
 On a Mac (Apple silicon, and Intel if one is available), after installing with `install.sh`:

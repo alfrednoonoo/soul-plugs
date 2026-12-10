@@ -212,3 +212,13 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter or layout change; the ceiling's latency at revision 1 is the guard's.
 - **Tests:** `tests/ExciterP6Tests.cpp` against `tests/LegacyExciterV174Dsp.*`; `tests/CoreCeilingTests.cpp`.
 - **CPU** (`exciter p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), 4x), Windows / Mac: defaults (Harmonics 0) 1.643 % to 0.080 % (−95 %) at revision 1, +0 % at revision 0 / 1.369 % to 0.053 % (−96 %), −11 % at revision 0; Harmonics 50 % +1 % (within run-to-run spread) / −4 %; Harmonics 50 % on a mono bus 1.713 % to 1.531 % (−11 %) / 1.648 % to 1.134 % (−31 %).
+
+## Phase 6 round 2: DSP revision 2, Density and Harmonics only
+
+Approved with the design batch (`docs/phase6-design/exciter.md`, user, 8 December 2026), where the design, the model and the *As built* are.
+
+- **The split (section 1).** While it runs, the curve hands on only its harmonics, `shape (k u + b) − shape (b) − slope (b) k u`, over k (`ExciterDsp::shapeSplitBlock`), and the linear part, Clip Boost times `slope (b)` times the band's high-passed delayed dry, is added at the base rate. It runs in revision 2, and in revisions 0 and 1 while Density or Harmonics only is on, faded over 10 ms against today's path; fully out, today's code runs.
+- **DSP revision 2, new instances only** (`ExciterDsp::latestDspRevision`): the linear part passes the pre high-pass only (P6-EXCITER-S1, which takes P6-EXCITER-5). Revisions 0 and 1 pass it through the post high-pass copies too, so their EQ stays.
+- **Parameters, appended:** `density` (0 to 100 %, 0) and `harmonicsOnly` (off). Each default renders without it, to the bit; no `stateVersion` change. Both are in the analysis key.
+- **Layout:** the drawer's Main page, mockup 81: Density at (142, 222), Auto gain at (32, 332), Harmonics only at (136, 332).
+- **Tests:** `tests/ExciterRound2Tests.cpp`; `tests/ExciterP6Tests.cpp` now names revision 1 where it meant it.
