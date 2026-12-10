@@ -1,9 +1,12 @@
 // Phase 6 for Soul EQ (docs/research/phase6/eq.md, section 6): P6-EQ-1, 2, 3 and 11, the same sound
 // for every project, P6-EQ-4 (the graph's linear-phase total from the realised FIR, model
 // docs/research/phase6/eq-model.py) and P6-EQ-8's measurement. LegacyEqV174Dsp is EqDsp as
-// released in v1.7.4.
+// released in v1.7.4. Phase 6 step 4 (P6-EQ-5, docs/phase6-design/core.md): revision 1's Linear
+// phase on LinearPhase2, against revision 0's LinearPhase.
+#include "AllocationCount.h"
 #include "EqDsp.h"
 #include "LegacyEqV174Dsp.h"
+#include "LinearPhase2.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -16,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -149,10 +153,14 @@ struct Render
 
 // In uneven blocks; with sweep, band 2's Freq moves a little every block (automation).
 template <typename Dsp, typename Targets>
-Render render (int variant, int numChannels, bool changeHalfWay, bool sweep)
+Render render (int variant, int numChannels, bool changeHalfWay, bool sweep,
+               const std::function<void (Targets&)>& setup = {})
 {
     Targets t;
     configure (t, variant);
+
+    if (setup)
+        setup (t);
 
     static const auto input = programme ((int) (1.5 * rate), 3);
     static const auto key = programme ((int) (1.5 * rate), 8);
@@ -199,6 +207,44 @@ bool sameBits (const std::vector<float>& a, const std::vector<float>& b)
 {
     return a.size() == b.size() && std::memcmp (a.data(), b.data(), a.size() * sizeof (float)) == 0;
 }
+
+// The worst sample difference against the reference's peak, in dB.
+double differenceDb (const Stereo& a, const Stereo& reference)
+{
+    auto worst = 0.0, peak = 0.0;
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto& x = channel == 0 ? a.left : a.right;
+        const auto& r = channel == 0 ? reference.left : reference.right;
+
+        for (size_t i = 0; i < r.size(); ++i)
+        {
+            worst = std::max (worst, std::abs ((double) x[i] - (double) r[i]));
+            peak = std::max (peak, std::abs ((double) r[i]));
+        }
+    }
+
+    return worst > 0.0 ? 20.0 * std::log10 (worst / peak) : -400.0;
+}
+
+// The four ways LinearPhase connects the channels: same (every band Stereo), leftRight, midSide
+// and matrix (both kinds).
+void setRouting (EqDsp::Targets& t, int routing)
+{
+    switch (routing)
+    {
+        case 1: t.bands[4].channel = eq::Channel::left; t.bands[5].channel = eq::Channel::right; break;
+        case 2: t.bands[2].channel = eq::Channel::mid; t.bands[5].channel = eq::Channel::side; break;
+        case 3:
+            t.bands[2].channel = eq::Channel::mid;
+            t.bands[3].channel = eq::Channel::side;
+            t.bands[4].channel = eq::Channel::left;
+            t.bands[5].channel = eq::Channel::right;
+            break;
+        default: break;
+    }
+}
 } // namespace
 
 TEST_CASE ("EQ P6: every project renders as v1.7.4, to the bit", "[eq][p6]")
@@ -208,13 +254,88 @@ TEST_CASE ("EQ P6: every project renders as v1.7.4, to the bit", "[eq][p6]")
     const auto changeHalfWay = GENERATE (false, true);
     const auto sweep = GENERATE (false, true);
 
-    INFO ("variant " << variant << ", " << numChannels << " channel(s)" << (changeHalfWay ? ", settings moved half-way" : "") << (sweep ? ", Freq swept" : ""));
-    const auto now = render<EqDsp, EqDsp::Targets> (variant, numChannels, changeHalfWay, sweep);
+    // Revision 1 changes only Linear phase (variant 7), which the next test compares.
+    const auto revision = GENERATE (0, 1);
+
+    if (revision == 1 && variant == 7)
+        return;
+
+    INFO ("variant " << variant << ", " << numChannels << " channel(s)" << (changeHalfWay ? ", settings moved half-way" : "") << (sweep ? ", Freq swept" : "") << ", revision " << revision);
+    const auto now = render<EqDsp, EqDsp::Targets> (variant, numChannels, changeHalfWay, sweep, [revision] (EqDsp::Targets& t) { t.dspRevision = revision; });
     const auto old = render<LegacyEqV174Dsp, LegacyEqV174Dsp::Targets> (variant, numChannels, changeHalfWay, sweep);
 
     CHECK (now.latency == old.latency);
     CHECK (sameBits (now.audio.left, old.audio.left));
     CHECK (sameBits (now.audio.right, old.audio.right));
+}
+
+// Step 4 (P6-EQ-5): revision 1's Linear phase runs on UniformConvolver with distributed sums, and
+// sounds as revision 0's to -120 dB: every length, every routing, mono and stereo, still, with
+// the settings moved half-way (a crossfade, and a routing change for some) and with Freq swept
+// (a new design every block, blocks of 1 to 1024 samples). Model: core-step4-model.py.
+TEST_CASE ("EQ P6 step 4: revision 1's Linear phase is revision 0's to -120 dB", "[eq][p6]")
+{
+    const auto lengthIndex = GENERATE (range (0, 4));
+    const auto routing = GENERATE (range (0, 4));
+    const auto numChannels = GENERATE (2, 1);
+    const auto mode = GENERATE (0, 1, 2); // still, moved half-way, swept
+
+    const auto setup = [&] (int revision)
+    {
+        return [=] (EqDsp::Targets& t)
+        {
+            t.linearPhase = true;
+            t.firLength = lengthIndex;
+            t.dspRevision = revision;
+            setRouting (t, routing);
+        };
+    };
+
+    const auto before = render<EqDsp, EqDsp::Targets> (0, numChannels, mode == 1, mode == 2, setup (0));
+    const auto after = render<EqDsp, EqDsp::Targets> (0, numChannels, mode == 1, mode == 2, setup (1));
+    const auto db = differenceDb (after.audio, before.audio);
+
+    INFO ("length index " << lengthIndex << ", routing " << routing << ", " << numChannels << " channel(s), mode " << mode << ": " << db << " dB");
+    CHECK (after.latency == before.latency);
+    CHECK (db < -120.0);
+}
+
+TEST_CASE ("EQ P6 step 4: LinearPhase2 doesn't allocate while it runs", "[eq][p6]")
+{
+    const auto routing = GENERATE (range (0, 4));
+
+    EqDsp::Targets t;
+    configure (t, 0);
+    setRouting (t, routing);
+
+    const auto engine = std::make_unique<eq::LinearPhase2>();
+    auto& linear = *engine;
+    linear.prepare (rate);
+    linear.setLength (1);
+    linear.design (t.bands, 1);
+
+    auto s = programme (24000, 5);
+    constexpr int sizes[] { 1, 333, 64, 2048, 7 };
+
+    auto allocations = 0;
+
+    for (int start = 0, turn = 0; start < s.size(); ++turn)
+    {
+        const auto count = std::min (sizes[turn % 5], s.size() - start);
+        float* channels[] { s.left.data() + start, s.right.data() + start };
+
+        fancy::test::beginAllocationCount();
+        linear.process (channels, 2, count);
+        allocations += fancy::test::endAllocationCount();
+        start += count;
+
+        // A hand-over and a crossfade now and then; design is the design thread's work, not counted.
+        if (start > 12000 && turn % 7 == 0)
+            linear.design (t.bands, 1);
+    }
+
+    CHECK (allocations == 0);
+    CHECK (linear.hasFilter());
 }
 
 // P6-EQ-4, from docs/research/phase6/eq-model.py: a 60 Hz Q 2 +6 dB bell in a 2048-tap FIR gets
@@ -223,10 +344,13 @@ TEST_CASE ("EQ P6: every project renders as v1.7.4, to the bit", "[eq][p6]")
 TEST_CASE ("EQ P6-EQ-4: the linear-phase correction curve is what the FIR does", "[eq][p6]")
 {
     const auto lengthIndex = GENERATE (0, 2);
+    const auto revision = GENERATE (0, 1);
+    INFO ("revision " << revision);
 
     EqDsp::Targets t;
     t.linearPhase = true;
     t.firLength = lengthIndex;
+    t.dspRevision = revision;
     t.bands[0] = band (eq::BandType::band, 60.0, 6.0, 2.0);
 
     const auto engine = std::make_unique<EqDsp>();
@@ -276,6 +400,7 @@ TEST_CASE ("EQ P6-EQ-4: the linear-phase correction curve is what the FIR does",
     EqDsp::Targets flat;
     flat.linearPhase = true;
     flat.firLength = lengthIndex;
+    flat.dspRevision = revision;
 
     const auto flatEngine = std::make_unique<EqDsp>();
     auto& none = *flatEngine;

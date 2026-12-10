@@ -19,9 +19,14 @@ namespace fancy::dsp
 // each carried a copy of, written once, on RealFft's split transforms.
 //
 // It has some inputs and some kernels; each output is the sum of up to maxPairs (input, kernel)
-// pairs, set by setRouting(). The latency is one partition. A kernel is cut into partitions of
-// `partition` samples; its empty partitions (all zero) are never multiplied, so a short kernel
-// centred in a long one costs only the partitions it covers (MULTICOMP-S2).
+// pairs. setRouting() sets the pairs every slot starts with; a design can change them for its own
+// slot (setSlotRouting), so a crossfade can go between two routings (EQ's same, L/R, M/S and
+// matrix). The latency is one partition, which can be any of `sizes` halvings of the largest,
+// chosen with setPartitionSize() without allocating (EQ's FIR lengths).
+//
+// A kernel is cut into partitions of `partition` samples; its empty partitions (all zero) are
+// never multiplied, so a short kernel centred in a long one costs only the partitions it covers
+// (MULTICOMP-S2).
 //
 // Kernels: four slots, handed over through an atomic index. beginDesign() claims a free slot,
 // setKernel() fills it (the 1 / N inverse scale folded in), publish() offers it; the audio thread
@@ -48,12 +53,15 @@ public:
         int input = 0, kernel = 0;
     };
 
-    // Message thread. partitionSize: a power of two, at least 4. partitions: the most a kernel has.
-    void prepare (int partitionSize, int inputs, int kernels, int partitions, int outputs)
+    static constexpr int maxSizes = 4;
+
+    // Message thread. partitionSize: the largest partition, a power of two, at least 4, and
+    // sizes - 1 halvings of it (at least 4 each). partitions: the most a kernel has.
+    void prepare (int partitionSize, int inputs, int kernels, int partitions, int outputs, int sizes = 1)
     {
-        partition = partitionSize;
-        fftSize = 2 * partition;
-        bins = partition + 1;
+        maxPartition = partitionSize;
+        stride = maxPartition + 1;
+        numSizes = std::clamp (sizes, 1, maxSizes);
         numInputs = inputs;
         numKernels = kernels;
         depth = partitions;
@@ -61,13 +69,16 @@ public:
 
         auto order = 0;
 
-        while ((1 << order) < fftSize)
+        while ((1 << order) < 2 * maxPartition)
             ++order;
 
-        audioFft.prepare (order);
-        designFft.prepare (order);
+        for (int i = 0; i < numSizes; ++i)
+        {
+            audioFfts[(size_t) i].prepare (order - i);
+            designFfts[(size_t) i].prepare (order - i);
+        }
 
-        const auto kernelValues = (size_t) (numKernels * depth * bins);
+        const auto kernelValues = (size_t) (numKernels * depth * stride);
 
         for (auto& slot : slots)
         {
@@ -75,8 +86,12 @@ public:
             slot.im.assign (kernelValues, 0.0f);
             slot.first.assign ((size_t) numKernels, -1);
             slot.last.assign ((size_t) numKernels, -1);
+            slot.routes.assign ((size_t) numOutputs, {});
             slot.tag = 0;
+            slot.partition = maxPartition;
         }
+
+        defaultRoutes.assign ((size_t) numOutputs, {});
 
         for (auto& busy : slotBusy)
             busy.store (false);
@@ -87,41 +102,60 @@ public:
 
         for (auto& in : inputState)
         {
-            in.window.assign ((size_t) fftSize, 0.0f);
-            in.re.assign ((size_t) (depth * bins), 0.0f);
-            in.im.assign ((size_t) (depth * bins), 0.0f);
+            in.window.assign ((size_t) (2 * maxPartition), 0.0f);
+            in.re.assign ((size_t) (depth * stride), 0.0f);
+            in.im.assign ((size_t) (depth * stride), 0.0f);
         }
 
         outputState.resize ((size_t) numOutputs);
 
         for (auto& out : outputState)
         {
-            out.accRe.assign ((size_t) bins, 0.0f);
-            out.accIm.assign ((size_t) bins, 0.0f);
-            out.buffer.assign ((size_t) partition, 0.0f);
-            out.pairCount = 0;
+            out.accRe.assign ((size_t) stride, 0.0f);
+            out.accIm.assign ((size_t) stride, 0.0f);
+            out.buffer.assign ((size_t) maxPartition, 0.0f);
             out.done = 0;
         }
 
-        designTime.assign ((size_t) fftSize, 0.0f);
-        time.assign ((size_t) fftSize, 0.0f);
-        fadeTime.assign ((size_t) fftSize, 0.0f);
-        fullRe.assign ((size_t) bins, 0.0f);
-        fullIm.assign ((size_t) bins, 0.0f);
+        designTime.assign ((size_t) (2 * maxPartition), 0.0f);
+        time.assign ((size_t) (2 * maxPartition), 0.0f);
+        fadeTime.assign ((size_t) (2 * maxPartition), 0.0f);
+        fullRe.assign ((size_t) stride, 0.0f);
+        fullIm.assign ((size_t) stride, 0.0f);
 
         front = -1;
         fadingFrom = -1;
+        setSize (maxPartition);
         reset (0);
     }
 
-    // No allocation. Output `output` sums these pairs (at most maxPairs).
+    // Message thread, after prepare: the pairs output `output` sums (at most maxPairs) in every
+    // slot a design claims from now on.
     void setRouting (int output, const Pair* pairs, int count) noexcept
     {
-        auto& out = outputState[(size_t) output];
-        out.pairCount = std::min (count, maxPairs);
+        auto& route = defaultRoutes[(size_t) output];
+        route.count = std::min (count, maxPairs);
 
-        for (int j = 0; j < out.pairCount; ++j)
-            out.pairs[(size_t) j] = pairs[j];
+        for (int j = 0; j < route.count; ++j)
+            route.pairs[(size_t) j] = pairs[j];
+    }
+
+    // Design thread: the pairs output `output` sums in this claimed slot only.
+    void setSlotRouting (int slotIndex, int output, const Pair* pairs, int count) noexcept
+    {
+        auto& route = slots[(size_t) slotIndex].routes[(size_t) output];
+        route.count = std::min (count, maxPairs);
+
+        for (int j = 0; j < route.count; ++j)
+            route.pairs[(size_t) j] = pairs[j];
+    }
+
+    // Audio thread, no allocation: a new partition size (one prepare() allowed), then reset (tag).
+    // Only slots designed for this size are taken.
+    void setPartitionSize (int size, int expectedTag) noexcept
+    {
+        setSize (size);
+        reset (expectedTag);
     }
 
     // Audio thread. Clears the inputs, outputs and delay line, lets go of the kernels in use, and
@@ -157,39 +191,71 @@ public:
         position = 0;
     }
 
-    // Design thread: a free slot, or -1 when all four are in use.
-    int beginDesign() noexcept
+    // Audio thread: silence in, out and in the delay line; the kernels in use stay (as
+    // eq::LinearPhase::clear).
+    void clear() noexcept
+    {
+        for (auto& in : inputState)
+        {
+            std::fill (in.window.begin(), in.window.end(), 0.0f);
+            std::fill (in.re.begin(), in.re.end(), 0.0f);
+            std::fill (in.im.begin(), in.im.end(), 0.0f);
+        }
+
+        for (auto& out : outputState)
+        {
+            std::fill (out.accRe.begin(), out.accRe.end(), 0.0f);
+            std::fill (out.accIm.begin(), out.accIm.end(), 0.0f);
+            std::fill (out.buffer.begin(), out.buffer.end(), 0.0f);
+            out.done = 0;
+        }
+
+        head = 0;
+        position = 0;
+    }
+
+    // Design thread: a free slot for this partition size (0: the largest), with the default
+    // routing, or -1 when all four are in use.
+    int beginDesign (int size = 0) noexcept
     {
         for (int i = 0; i < numSlots; ++i)
         {
             auto expected = false;
 
             if (slotBusy[(size_t) i].compare_exchange_strong (expected, true, std::memory_order_acq_rel))
+            {
+                auto& slot = slots[(size_t) i];
+                slot.partition = size > 0 ? size : maxPartition;
+                std::copy (defaultRoutes.begin(), defaultRoutes.end(), slot.routes.begin());
                 return i;
+            }
         }
 
         return -1;
     }
 
     // Design thread: kernel `kernel` of a claimed slot, from `length` samples (at most
-    // partitions * partitionSize; the rest is zero).
+    // partitions * the slot's partition size; the rest is zero).
     void setKernel (int slotIndex, int kernel, const double* impulse, int length) noexcept
     {
         auto& slot = slots[(size_t) slotIndex];
+        const auto size = slot.partition;
+        const auto slotBins = size + 1;
+        auto& fft = designFfts[(size_t) sizeIndex (size)];
         auto first = -1, last = -1;
-        const auto gain = 1.0f / (float) fftSize;
+        const auto gain = 1.0f / (float) (2 * size);
 
         for (int p = 0; p < depth; ++p)
         {
-            auto* re = slot.re.data() + (size_t) ((kernel * depth + p) * bins);
-            auto* im = slot.im.data() + (size_t) ((kernel * depth + p) * bins);
+            auto* re = slot.re.data() + (size_t) ((kernel * depth + p) * stride);
+            auto* im = slot.im.data() + (size_t) ((kernel * depth + p) * stride);
             auto any = false;
 
             std::fill (designTime.begin(), designTime.end(), 0.0f);
 
-            for (int n = 0; n < partition; ++n)
+            for (int n = 0; n < size; ++n)
             {
-                const auto index = p * partition + n;
+                const auto index = p * size + n;
 
                 if (index < length)
                 {
@@ -200,14 +266,14 @@ public:
 
             if (! any)
             {
-                std::fill_n (re, bins, 0.0f);
-                std::fill_n (im, bins, 0.0f);
+                std::fill_n (re, slotBins, 0.0f);
+                std::fill_n (im, slotBins, 0.0f);
                 continue;
             }
 
-            designFft.forwardSplit (designTime.data(), re, im);
-            spectral::scale (re, gain, bins);
-            spectral::scale (im, gain, bins);
+            fft.forwardSplit (designTime.data(), re, im);
+            spectral::scale (re, gain, slotBins);
+            spectral::scale (im, gain, slotBins);
 
             if (first < 0)
                 first = p;
@@ -289,11 +355,18 @@ public:
     }
 
 private:
+    struct Route
+    {
+        std::array<Pair, maxPairs> pairs {};
+        int count = 0;
+    };
+
     struct Slot
     {
-        std::vector<float> re, im;          // kernel, partition, bin
+        std::vector<float> re, im;          // kernel, partition, bin (stride apart)
         std::vector<int> first, last;       // each kernel's non-empty partitions, -1 if none
-        int tag = 0;
+        std::vector<Route> routes;          // each output's pairs
+        int tag = 0, partition = 0;
     };
 
     struct Input
@@ -304,8 +377,6 @@ private:
 
     struct Output
     {
-        std::array<Pair, maxPairs> pairs {};
-        int pairCount = 0;
         std::vector<float> accRe, accIm;    // the next boundary's sum so far
         int done = 0;                       // its phase-one products done
         std::vector<float> buffer;          // this partition's output
@@ -313,12 +384,13 @@ private:
 
     // Phase one: partitions 1 and up, pair by pair, oldest first. Before the boundary's new input
     // is pushed, partition p's input is age p - 1; after, age p.
-    int phaseOneCount (const Slot& slot, const Output& out) const noexcept
+    int phaseOneCount (const Slot& slot, int output) const noexcept
     {
+        const auto& route = slot.routes[(size_t) output];
         auto count = 0;
 
-        for (int j = 0; j < out.pairCount; ++j)
-            count += phaseOnePartitions (slot, out.pairs[(size_t) j].kernel);
+        for (int j = 0; j < route.count; ++j)
+            count += phaseOnePartitions (slot, route.pairs[(size_t) j].kernel);
 
         return count;
     }
@@ -329,12 +401,14 @@ private:
         return first < 0 ? 0 : std::max (0, last - std::max (first, 1) + 1);
     }
 
-    void runPhaseOne (const Slot& slot, const Output& out, float* accRe, float* accIm, int& done,
+    void runPhaseOne (const Slot& slot, int output, float* accRe, float* accIm, int& done,
                       int count, int ageOffset) noexcept
     {
-        for (int j = 0, base = 0; j < out.pairCount && count > 0; ++j)
+        const auto& route = slot.routes[(size_t) output];
+
+        for (int j = 0, base = 0; j < route.count && count > 0; ++j)
         {
-            const auto& pair = out.pairs[(size_t) j];
+            const auto& pair = route.pairs[(size_t) j];
             const auto n = phaseOnePartitions (slot, pair.kernel);
             const auto last = slot.last[(size_t) pair.kernel];
 
@@ -351,11 +425,13 @@ private:
     }
 
     // Phase two: partition 0, pair by pair, on the input just pushed.
-    void runPhaseTwo (const Slot& slot, const Output& out, float* accRe, float* accIm) noexcept
+    void runPhaseTwo (const Slot& slot, int output, float* accRe, float* accIm) noexcept
     {
-        for (int j = 0; j < out.pairCount; ++j)
+        const auto& route = slot.routes[(size_t) output];
+
+        for (int j = 0; j < route.count; ++j)
         {
-            const auto& pair = out.pairs[(size_t) j];
+            const auto& pair = route.pairs[(size_t) j];
 
             if (slot.first[(size_t) pair.kernel] == 0)
                 multiplyPartition (slot, pair, 0, 0, accRe, accIm);
@@ -365,8 +441,8 @@ private:
     void multiplyPartition (const Slot& slot, const Pair& pair, int p, int age, float* accRe, float* accIm) noexcept
     {
         const auto& in = inputState[(size_t) pair.input];
-        const auto line = (size_t) (((head - age) % depth + depth) % depth * bins);
-        const auto kernel = (size_t) ((pair.kernel * depth + p) * bins);
+        const auto line = (size_t) (((head - age) % depth + depth) % depth * stride);
+        const auto kernel = (size_t) ((pair.kernel * depth + p) * stride);
         spectral::multiplyAccumulate (in.re.data() + line, in.im.data() + line,
                                       slot.re.data() + kernel, slot.im.data() + kernel, accRe, accIm, bins);
     }
@@ -378,7 +454,7 @@ private:
 
         for (int o = 0; o < numOutputs; ++o)
             if (outputs[o] != nullptr)
-                left += phaseOneCount (slot, outputState[(size_t) o]) - outputState[(size_t) o].done;
+                left += phaseOneCount (slot, o) - outputState[(size_t) o].done;
 
         if (left <= 0)
             return;
@@ -392,11 +468,11 @@ private:
                 continue;
 
             auto& out = outputState[(size_t) o];
-            const auto step = std::min (budget, phaseOneCount (slot, out) - out.done);
+            const auto step = std::min (budget, phaseOneCount (slot, o) - out.done);
 
             if (step > 0)
             {
-                runPhaseOne (slot, out, out.accRe.data(), out.accIm.data(), out.done, step, 1);
+                runPhaseOne (slot, o, out.accRe.data(), out.accIm.data(), out.done, step, 1);
                 budget -= step;
             }
         }
@@ -409,7 +485,7 @@ private:
         if (ready < 0)
             return -1;
 
-        if (slots[(size_t) ready].tag != tag)
+        if (slots[(size_t) ready].tag != tag || slots[(size_t) ready].partition != partition)
         {
             slotBusy[(size_t) ready].store (false, std::memory_order_release);
             return -1;
@@ -420,7 +496,7 @@ private:
 
     void inverseInto (const float* re, const float* im, float* result) noexcept
     {
-        audioFft.inverseSplit (re, im, time.data());
+        audioFfts[(size_t) currentSize].inverseSplit (re, im, time.data());
         std::memcpy (result, time.data() + partition, sizeof (float) * (size_t) partition);
     }
 
@@ -436,7 +512,7 @@ private:
                 if (outputs[o] != nullptr)
                 {
                     auto& out = outputState[(size_t) o];
-                    runPhaseOne (slots[(size_t) old], out, out.accRe.data(), out.accIm.data(), out.done, INT_MAX, 1);
+                    runPhaseOne (slots[(size_t) old], o, out.accRe.data(), out.accIm.data(), out.done, INT_MAX, 1);
                 }
 
         // The new partition into the delay line.
@@ -448,8 +524,8 @@ private:
                 continue;
 
             auto& in = inputState[(size_t) i];
-            const auto line = (size_t) (head * bins);
-            audioFft.forwardSplit (in.window.data(), in.re.data() + line, in.im.data() + line);
+            const auto line = (size_t) (head * stride);
+            audioFfts[(size_t) currentSize].forwardSplit (in.window.data(), in.re.data() + line, in.im.data() + line);
             std::memcpy (in.window.data(), in.window.data() + partition, sizeof (float) * (size_t) partition);
         }
 
@@ -469,7 +545,7 @@ private:
             auto& out = outputState[(size_t) o];
 
             if (old >= 0)
-                runPhaseTwo (slots[(size_t) old], out, out.accRe.data(), out.accIm.data());
+                runPhaseTwo (slots[(size_t) old], o, out.accRe.data(), out.accIm.data());
 
             if (front < 0)
             {
@@ -487,8 +563,8 @@ private:
             std::fill (fullRe.begin(), fullRe.end(), 0.0f);
             std::fill (fullIm.begin(), fullIm.end(), 0.0f);
             auto done = 0;
-            runPhaseOne (slots[(size_t) front], out, fullRe.data(), fullIm.data(), done, INT_MAX, 0);
-            runPhaseTwo (slots[(size_t) front], out, fullRe.data(), fullIm.data());
+            runPhaseOne (slots[(size_t) front], o, fullRe.data(), fullIm.data(), done, INT_MAX, 0);
+            runPhaseTwo (slots[(size_t) front], o, fullRe.data(), fullIm.data());
             inverseInto (fullRe.data(), fullIm.data(), out.buffer.data());
 
             if (fading)
@@ -518,10 +594,29 @@ private:
         }
     }
 
-    int partition = 512, fftSize = 1024, bins = 513;
+    int sizeIndex (int size) const noexcept
+    {
+        auto index = 0;
+
+        while (index + 1 < numSizes && (maxPartition >> index) > size)
+            ++index;
+
+        return index;
+    }
+
+    void setSize (int size) noexcept
+    {
+        currentSize = sizeIndex (size);
+        partition = maxPartition >> currentSize;
+        bins = partition + 1;
+    }
+
+    int maxPartition = 512, stride = 513, numSizes = 1, currentSize = 0;
+    int partition = 512, bins = 513;
     int numInputs = 0, numKernels = 0, depth = 1, numOutputs = 0;
 
-    RealFft audioFft, designFft;
+    std::array<RealFft, maxSizes> audioFfts, designFfts;
+    std::vector<Route> defaultRoutes;
 
     std::array<Slot, numSlots> slots;
     std::array<std::atomic<bool>, numSlots> slotBusy {};

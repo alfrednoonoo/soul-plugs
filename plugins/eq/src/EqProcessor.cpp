@@ -236,7 +236,7 @@ EqProcessor::EqProcessor (SharedFlag logScaleFlag)
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false),
-                      createLayout (logScaleFlag), createPresets()),
+                      createLayout (logScaleFlag), createPresets(), EqDsp::latestDspRevision),
       logScale (std::move (logScaleFlag)),
       designThread (*this)
 {
@@ -361,6 +361,7 @@ EqDsp::Targets EqProcessor::readTargets()
     // Phase 4 Wave 1: the band solo is listen target band + 1 (FancyProcessor::setListenTarget).
     targets.autoGain = isOn ("autoGain");
     targets.character = juce::jlimit (0, 2, juce::roundToInt (read ("character")));
+    targets.dspRevision = getDspRevision();   // Phase 6 (P6-CORE-1)
     targets.soloBand = isListening() ? getListenTarget() - 1 : -1;
 
     if (targets.soloBand >= eq::maxBands)

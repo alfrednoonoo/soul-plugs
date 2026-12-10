@@ -5,6 +5,7 @@ fancy_add_plugin(FancyEq
     SCREEN_MACRO FANCY_HAS_EQ
     SOURCES
         src/LinearPhase.cpp
+        src/LinearPhase2.cpp
         src/EqDsp.cpp
         src/EqSpectral.cpp
         src/EqMatch.cpp

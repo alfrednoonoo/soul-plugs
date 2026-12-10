@@ -155,3 +155,71 @@ for i,(y,e) in enumerate(zip(ys,exact)):
     print(f"band {i}: {20*np.log10(np.sqrt(np.mean((y[P:]-e)**2))/rmsx):.1f} dB of the input")
 lastExact=d[P:]-sum(exact)
 print(f"last band by subtraction: {20*np.log10(np.sqrt(np.mean((last[P:]-lastExact)**2))/rmsx):.1f} dB of the input")
+
+# ---- Part 3: EQ revision 1 (LinearPhase2) against revision 0 (LinearPhase) ----
+# tests/EqP6Tests.cpp measures the worst sample difference against the reference's peak. Old: each
+# partition's product in float32, the sum inverse-transformed and scaled by 1/(2P); M/S as
+# (L+R) * hM and (L-R) * hS, then (m +- s) / 2. New: kernels scaled by 1/(2P) at design, L and R
+# through a = (hM + hS) / 2 and b = (hM - hS) / 2, two pairs per output, oldest partition first.
+def eqFir(length, gains):
+    k=np.arange(length//2+1); spectrum=gains(k/length)
+    h=np.fft.irfft(spectrum,length); n=np.arange(length)
+    w=0.42-0.5*np.cos(2*np.pi*n/length)+0.08*np.cos(4*np.pi*n/length)
+    return (np.roll(h,length//2)*w).astype(f32)
+
+def bell(f0,db,q):
+    return lambda f: 1+(10**(db/20)-1)/(1+(q*(f/f0-f0/np.maximum(f,1e-9)))**2)
+
+def eqRun(xs, hs, pairs, Pq, old):
+    Nq=2*Pq; Dq=16; scale=f32(1/Nq)
+    def spectra(h, scaled):
+        out=[]
+        for p in range(Dq):
+            seg=np.zeros(Nq,f32); seg[:Pq]=h[p*Pq:(p+1)*Pq]
+            s=np.fft.rfft(seg).astype(np.complex64)
+            out.append((s*scale).astype(np.complex64) if scaled else s)
+        return out
+    H=[spectra(h, not old) for h in hs]
+    fdl=[[np.zeros(Pq+1,np.complex64) for _ in range(Dq)] for _ in xs]
+    win=[np.zeros(Nq,f32) for _ in xs]
+    ys=[np.zeros(len(xs[0]),f32) for _ in pairs]; buf=[np.zeros(Pq,f32) for _ in pairs]
+    for t in range(len(xs[0])//Pq):
+        for o in range(len(pairs)): ys[o][t*Pq:(t+1)*Pq]=buf[o]
+        for i,x in enumerate(xs):
+            win[i][Pq:]=x[t*Pq:(t+1)*Pq]
+            fdl[i]=[np.fft.rfft(win[i]).astype(np.complex64)]+fdl[i][:-1]
+            win[i][:Pq]=win[i][Pq:]
+        if old == "ms":
+            m=np.zeros(Pq+1,np.complex64); s=np.zeros(Pq+1,np.complex64)
+            for p in range(Dq):
+                m+=((fdl[0][p]+fdl[1][p])*H[0][p]).astype(np.complex64)
+                s+=((fdl[0][p]-fdl[1][p])*H[1][p]).astype(np.complex64)
+            m=np.fft.irfft(m).astype(f32)[Pq:]; s=np.fft.irfft(s).astype(f32)[Pq:]
+            buf=[(f32(0.5)*(m+s)).astype(f32),(f32(0.5)*(m-s)).astype(f32)]
+            continue
+        for o,route in enumerate(pairs):
+            acc=np.zeros(Pq+1,np.complex64)
+            order=[(j,p) for j in range(len(route)) for p in range(Dq-1,0,-1)]+[(j,0) for j in range(len(route))]
+            # The old engine sums newest partition first, both pairs per partition.
+            for j,p in ([(j,p) for p in range(Dq) for j in range(len(route))] if old else order):
+                i,k=route[j]; acc+=(fdl[i][p]*H[k][p]).astype(np.complex64)
+            # numpy's irfft divides by N: the old engine's scaling; the new one's is unscaled.
+            y=np.fft.irfft(acc) if old else np.fft.irfft(acc)*Nq
+            buf[o]=y.astype(f32)[Pq:]
+    return ys
+
+def worstDb(a, ref):
+    peak=max(np.max(np.abs(r)) for r in ref)
+    return 20*np.log10(max(np.max(np.abs(x.astype(float)-r.astype(float))) for x,r in zip(a,ref))/peak)
+
+xl=(rng.standard_normal(40*1024)*0.1+0.3*np.sin(2*np.pi*70/48000*np.arange(40*1024))).astype(f32)
+xr=(0.7*xl+0.05*rng.standard_normal(len(xl))).astype(f32)
+for length in (2048, 16384):
+    Pq=length//16
+    hm=eqFir(length,lambda f: bell(450/48000,3,1.2)(f)*bell(3500/48000,-2.5,1.2)(f))
+    hsd=eqFir(length,lambda f: bell(900/48000,-6,3)(f))
+    same=worstDb(eqRun([xl,xr],[hm],[[(0,0)],[(1,0)]],Pq,False), eqRun([xl,xr],[hm],[[(0,0)],[(1,0)]],Pq,True))
+    a=(f32(0.5)*(hm+hsd)).astype(f32); b=(f32(0.5)*(hm-hsd)).astype(f32)
+    newMs=eqRun([xl,xr],[a,b],[[(0,0),(1,1)],[(0,1),(1,0)]],Pq,False)
+    oldMs=eqRun([xl,xr],[hm,hsd],[[],[]],Pq,"ms")
+    print(f"EQ length {length}: same {same:.1f} dB, mid/side {worstDb(newMs,oldMs):.1f} dB (limit -120)")
