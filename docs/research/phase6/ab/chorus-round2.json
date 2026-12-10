@@ -1,0 +1,37 @@
+{
+  "name": "Chorus revision 2 (P6-CHORUS-S1 smooth random that keeps moving; S2 Age's gentler drive and S3 Flange's even sweep, taste)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2. S1: Doubler at the defaults (Rate 0.8 Hz, Depth 45 %) and Classic with the Smooth random shape, on a lead vocal and a sustained pad. S2 (taste): Age 25 %, a mix bus and a clean electric guitar at -6 dBFS peaks; only S2 changes in the age-only setting (Ensemble's sine, no smooth random). S3 (taste): Flange, Depth 100 %, Rate 0.2 Hz, Feedback +60 % (the Slow flange preset at full depth), a drum loop and white noise. Each taste item that loses comes out of revision 2 (its switch in ChorusDsp.h). Not here: S4 (Vocal double at Delay 15, 20 and 25 ms, Depth 30 %) and S5 (Spread 60 % against 100 %, Ensemble, 3 voices, a vocal summed to mono) are settings: judge them in REAPER.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Chorus",
+      "path": "%FANCY_VST3%/Soul Chorus.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-doubler": {
+          "Mode": "Doubler"
+        },
+        "s1-classic-random": {
+          "Mode": "Classic",
+          "LFO shape": "Smooth random"
+        },
+        "s2-age25": {
+          "Mode": "Ensemble",
+          "Age": "25"
+        },
+        "s3-flange": {
+          "Mode": "Flange",
+          "Depth": "100",
+          "Rate": "0.2",
+          "Feedback": "60"
+        }
+      }
+    }
+  }
+}

@@ -20,6 +20,13 @@ public:
     // Phase 6 (P6-CHORUS-1, P6-CORE-9): the longest delay in use plus Feedback's decay to -60 dB.
     double getTailLengthSeconds() const override;
 
+    // Phase 6 round 2 (P6-CHORUS-S5): Spread's default is 100 % now; a state or preset without it
+    // keeps v1.7.5's 60 %.
+    float valueForMissingParameter (const juce::String& id, float defaultValue) const override
+    {
+        return id == "spread" ? 60.0f : defaultValue;
+    }
+
     ChorusDsp::Targets readTargets() const;
     ChorusDsp& getDsp() noexcept { return dsp; }
 

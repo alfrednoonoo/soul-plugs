@@ -77,7 +77,7 @@ if("FANCY_HAS_TS=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_CHORUS=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE ChorusTests.cpp ChorusP6Tests.cpp LegacyChorusV174Dsp.cpp)
+    target_sources(fancy-tests PRIVATE ChorusTests.cpp ChorusP6Tests.cpp ChorusRound2Tests.cpp LegacyChorusV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_HARMONY=1" IN_LIST fancy_screen_defs)

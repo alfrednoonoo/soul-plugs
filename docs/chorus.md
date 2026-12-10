@@ -130,3 +130,11 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Not in step 3:** P6-CHORUS-4 and 5 (step 5).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/ChorusP6Tests.cpp` against `tests/LegacyChorusV174Dsp.*`.
 - **CPU** (`chorus p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %), Windows / Mac: filters on −4 % / −4 %; filters off, revision 1, 0.730 % to 0.618 % (−15 %) / 0.625 % to 0.450 % (−28 %).
+
+## Phase 6 round 2: DSP revision 2, Vocal double and Spread
+
+Approved with the design batch (`docs/phase6-design/chorus.md`, user, 8 December 2026), where the design, the model and the *As built* are.
+
+- **DSP revision 2, new instances only** (`ChorusDsp::latestDspRevision` 2): smooth random as a Catmull-Rom curve through the same hashed points, its sweep limited to 0.95 x centre / 1.25 (P6-CHORUS-S1); Age's drive 1 + 3 Age² (S2) and Flange swept evenly in log delay between today's limits (S3), each behind a build switch (`ageSquaredInRevision2`, `evenFlangeInRevision2`) until its A/B. Revisions 0 and 1 render as before.
+- **Presets and defaults (no revision):** Vocal double is Delay 20 ms, Depth 30 % (S4); Spread's default is 100 % (S5), and a state or preset without Spread reads 60 % (`valueForMissingParameter`).
+- **Tests:** `tests/ChorusRound2Tests.cpp`.

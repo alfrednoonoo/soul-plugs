@@ -121,7 +121,7 @@ TEST_CASE ("Chorus P6-CHORUS-3: at revision 1, filters held on or off render as 
     const auto variant = GENERATE (0, 3);
     INFO ("variant " << variant);
 
-    REQUIRE (render<ChorusDsp> (variant, false, ChorusDsp::latestDspRevision, same) == render<LegacyChorusV174Dsp> (variant, false, 0, toLegacy));
+    REQUIRE (render<ChorusDsp> (variant, false, 1, same) == render<LegacyChorusV174Dsp> (variant, false, 0, toLegacy));
 }
 
 TEST_CASE ("Chorus P6-CHORUS-3: at revision 1, a filter switched back on starts cleanly", "[chorus][p6]")
@@ -163,7 +163,7 @@ TEST_CASE ("Chorus P6-CHORUS-3: at revision 1, a filter switched back on starts 
 
     ChorusDsp now;
     LegacyChorusV174Dsp old;
-    const auto a = run (now, same, ChorusDsp::latestDspRevision);
+    const auto a = run (now, same, 1);
     const auto b = run (old, toLegacy, 0);
 
     auto stepNow = 0.0, stepOld = 0.0, apart = 0.0;
@@ -227,8 +227,8 @@ TEST_CASE ("chorus p6 cpu measurement", "[.measure]")
         t.dspRevision = ChorusDsp::latestDspRevision;
         const auto fresh = measure.template operator()<ChorusDsp> (t);
 
-        std::printf ("chorus p6 cpu (median of 5, 48 kHz, 128 samples, Ducking 50 %%), filters %s: v1.7.4 %.3f %%; revision 0 %.3f %% (%+.0f %%); revision 1 %.3f %% (%+.0f %%)\n",
-                     filtersOn ? "on" : "off", old, saved, 100.0 * (saved / old - 1.0), fresh, 100.0 * (fresh / old - 1.0));
+        std::printf ("chorus p6 cpu (median of 5, 48 kHz, 128 samples, Ducking 50 %%), filters %s: v1.7.4 %.3f %%; revision 0 %.3f %% (%+.0f %%); revision %d %.3f %% (%+.0f %%)\n",
+                     filtersOn ? "on" : "off", old, saved, 100.0 * (saved / old - 1.0), ChorusDsp::latestDspRevision, fresh, 100.0 * (fresh / old - 1.0));
     }
 
     SUCCEED();

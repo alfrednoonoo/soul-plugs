@@ -78,7 +78,9 @@ fancy::FancyProcessor::Layout createLayout()
                                            .withStringFromValueFunction ([] (float value, int) { return juce::String (juce::roundToInt (value)); })
                                            .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseNumber (text); })));
 
-    layout.add (fancy::percentParameter ("spread", "Spread", 60.0f));
+    // Phase 6 round 2 (P6-CHORUS-S5): 100 % by default, so a mono sum doesn't wobble. Saved
+    // projects and presets keep the Spread they hold.
+    layout.add (fancy::percentParameter ("spread", "Spread", 100.0f));
     layout.add (fancy::percentParameter ("width", "Width", 100.0f));
     layout.add (filterParameter ("lowCut", "Low cut", ChorusProcessor::lowCutOffHz, ChorusProcessor::lowCutMaxHz, 150.0f, false));
     layout.add (filterParameter ("highCut", "High cut", ChorusProcessor::highCutMinHz, ChorusProcessor::highCutOffHz, 9000.0f, true));
@@ -119,7 +121,8 @@ std::vector<fancy::FactoryPreset> createPresets()
         { "Classic chorus", { { "mode", classic }, { "voices", 2.0f } } },
         { "Wide pad", { { "mode", ensemble }, { "voices", 5.0f } } },
         { "Dimension width", { { "mode", dimension }, { "voices", 2.0f }, { "depth", 25.0f } } },
-        { "Vocal double", { { "mode", doubler } } },
+        // Phase 6 round 2 (P6-CHORUS-S4): a separate voice 20 ms late with little wobble.
+        { "Vocal double", { { "mode", doubler }, { "delay", 20.0f }, { "depth", 30.0f } } },
         { "Slow flange", { { "mode", flange }, { "feedback", 60.0f }, { "rate", 0.2f } } },
         { "Vibrato", { { "mode", classic }, { "voices", 1.0f }, { "rate", 5.0f }, { "wet", 0.0f }, { "dry", ChorusProcessor::mixFloorDb } } },
         { "Lo-fi wobble", { { "mode", classic }, { "age", 80.0f }, { "rate", 0.3f } } },

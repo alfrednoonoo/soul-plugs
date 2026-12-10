@@ -97,6 +97,24 @@ double ChorusDsp::centreDelayMs (int mode, double delayMs) noexcept
     return mode == flange ? flangeDelayMs (delayMs) : delayMs;
 }
 
+double ChorusDsp::ageDrive (double ageAmount, int revision) noexcept
+{
+    return revision >= 2 && ageSquaredInRevision2 ? 1.0 + 3.0 * ageAmount * ageAmount : 1.0 + 3.0 * ageAmount;
+}
+
+double ChorusDsp::sweepMs (int mode, double delayMs, double depth, bool catmullCurve) noexcept
+{
+    if (! catmullCurve)
+        return sweepMs (mode, delayMs, depth);
+
+    const auto centre = centreDelayMs (mode, delayMs);
+    const auto wanted = mode == flange ? depth * centre
+                      : mode == dimension ? 0.5 * depth * depthRangeMs
+                                          : depth * depthRangeMs;
+
+    return std::min (wanted, 0.95 * centre / catmullOvershoot);
+}
+
 double ChorusDsp::sweepMs (int mode, double delayMs, double depth) noexcept
 {
     const auto centre = centreDelayMs (mode, delayMs);
@@ -111,6 +129,19 @@ double ChorusDsp::sweepMs (int mode, double delayMs, double depth) noexcept
 double ChorusDsp::voicePosition (int voice, int numVoices) noexcept
 {
     return numVoices <= 1 ? 0.0 : -1.0 + 2.0 * (double) voice / (double) (numVoices - 1);
+}
+
+double ChorusDsp::lfoValue (int shape, double phaseCycles, std::uint32_t seed, bool catmull) noexcept
+{
+    if (! catmull || shape != smoothRandom)
+        return lfoValue (shape, phaseCycles, seed);
+
+    // The same hashed points, one cycle either side, so the pitch never stops at a point.
+    const auto cycle = (long long) fastFloor (phaseCycles);
+    const auto f = phaseCycles - (double) cycle;
+    const auto p0 = hashToUnit (cycle - 1, seed), p1 = hashToUnit (cycle, seed);
+    const auto p2 = hashToUnit (cycle + 1, seed), p3 = hashToUnit (cycle + 2, seed);
+    return p1 + 0.5 * f * ((p2 - p0) + f * ((2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) + f * (3.0 * (p1 - p2) + p3 - p0)));
 }
 
 double ChorusDsp::lfoValue (int shape, double phaseCycles, std::uint32_t seed) noexcept
@@ -135,9 +166,9 @@ double ChorusDsp::lfoValue (int shape, double phaseCycles, std::uint32_t seed) n
 double ChorusDsp::voiceLfo (int mode, int shape, double phaseCycles, int voice, int channel) const noexcept
 {
     if (mode == doubler)
-        return lfoValue (smoothRandom, phaseCycles, (std::uint32_t) (17 + voice * 2 + channel));
+        return lfoValue (smoothRandom, phaseCycles, (std::uint32_t) (17 + voice * 2 + channel), catmullLfo);
 
-    auto value = lfoValue (shape, phaseCycles, (std::uint32_t) (101 + voice));
+    auto value = lfoValue (shape, phaseCycles, (std::uint32_t) (101 + voice), catmullLfo);
 
     if (mode == ensemble)
         value += ensembleDepth * sinCycle (ensembleRatio * phaseCycles + 0.37 * (double) voice);
@@ -302,6 +333,8 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
 
     const auto settings = current;
     const auto revised = settings.dspRevision >= 1;   // Phase 6 (P6-CORE-1)
+    const auto revision = std::clamp (settings.dspRevision, 0, latestDspRevision);
+    catmullLfo = revision >= 2;                         // Phase 6 round 2 (S1)
     const auto wantedMode = std::clamp (settings.mode, (int) classic, (int) flange);
     const auto wantedShape = std::clamp (settings.shape, (int) sine, (int) smoothRandom);
     const auto voices = std::clamp (settings.voices, 1, maxVoices);
@@ -429,9 +462,23 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         const auto rightOffset = lfoPhase.next() / 360.0;
         const auto norm = normalise.next();
 
-        if (delayNow != motionCache.delay || depthNow != motionCache.depth || activeMode != motionCache.mode)
+        if (delayNow != motionCache.delay || depthNow != motionCache.depth || activeMode != motionCache.mode
+            || activeShape != motionCache.shape || revision != motionCache.revision)
         {
-            motionCache = { delayNow, depthNow, activeMode, centreDelayMs (activeMode, delayNow), sweepMs (activeMode, delayNow, depthNow) };
+            // Phase 6 round 2: S1's curve takes a lower limit; S3 sweeps Flange evenly in log delay.
+            const auto catmullCurve = revision >= 2 && (activeMode == doubler || activeShape == smoothRandom);
+            motionCache = { delayNow, depthNow, activeMode, centreDelayMs (activeMode, delayNow),
+                            sweepMs (activeMode, delayNow, depthNow, catmullCurve) };
+            motionCache.shape = activeShape;
+            motionCache.revision = revision;
+            motionCache.even = revision >= 2 && evenFlangeInRevision2 && activeMode == flange && motionCache.sweep > 0.0;
+
+            if (motionCache.even)
+            {
+                const auto low = motionCache.centre - motionCache.sweep, high = motionCache.centre + motionCache.sweep;
+                motionCache.geometric = std::sqrt (low * high);
+                motionCache.halfOctaves = 0.5 * std::log2 (high / low);
+            }
         }
 
         const auto centre = motionCache.centre;
@@ -443,14 +490,22 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
         // where the last ended, so the delays never jump.
         if (lfoSegmentLeft == 0)
         {
+            // Phase 6 round 2 (P6-CHORUS-S3): Flange's LFO moves the log of the delay, worked out
+            // at the segments' ends and written as the straight-line value that lands there.
+            const auto even = motionCache.even;
+            const auto warp = [&] (double value)
+            {
+                return even ? (motionCache.geometric * std::exp2 (motionCache.halfOctaves * value) - centre) / sweep : value;
+            };
+
             for (int v = 0; v < maxVoices; ++v)
             {
                 const auto base = phase + voiceOffsets[(size_t) v].getCurrent();
 
                 for (int ch = 0; ch < 2; ++ch)
                 {
-                    const auto end = lfoAt (v, ch, base + (double) lfoSegment * cyclesPerSample, rightOffset);
-                    const auto start = lfoSegmentValid ? lfoEnd[(size_t) v][(size_t) ch] : lfoAt (v, ch, base, rightOffset);
+                    const auto end = warp (lfoAt (v, ch, base + (double) lfoSegment * cyclesPerSample, rightOffset));
+                    const auto start = lfoSegmentValid ? lfoEnd[(size_t) v][(size_t) ch] : warp (lfoAt (v, ch, base, rightOffset));
                     lfoNow[(size_t) v][(size_t) ch] = start;
                     lfoStep[(size_t) v][(size_t) ch] = (end - start) / (double) lfoSegment;
                     lfoEnd[(size_t) v][(size_t) ch] = end;
@@ -548,10 +603,11 @@ void ChorusDsp::process (float* const* channels, int numChannels, int numSamples
             rest (bassMonoBlend.isSettled() && monoBlend == 0.0, bassMonoRested, [this] { bassMonoFilter.reset(); });
         }
 
-        if (ageNow != ageCache.amount)
+        if (ageNow != ageCache.amount || revision != ageCache.revision)
         {
             ageCache.amount = ageNow;
-            ageCache.drive = 1.0 + 3.0 * ageNow;
+            ageCache.revision = revision;
+            ageCache.drive = ageDrive (ageNow, revision);   // 1 + 3 Age before revision 2
             ageCache.inverseDrive = 1.0 / ageCache.drive;
             ageCache.blend = std::min (1.0, 10.0 * ageNow);
             ageCache.hiss = std::pow (10.0, (-90.0 + 20.0 * ageNow) / 20.0) * 1.7320508075688772;

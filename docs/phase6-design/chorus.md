@@ -108,3 +108,14 @@ If the A/B prefers it, the parameter's default becomes 100 %. Saved projects and
 ## 8. Order of work and release
 
 One push: revision 2 (S1, and S2 and S3 behind a build switch until their A/Bs), the Vocal double values, the Spread default, tests, manual and checklist. Then the A/Bs on your clips. Whichever taste items lose are taken out of revision 2 before the release.
+
+## As built (10 December 2026, branch `p6-chorus-rev`)
+
+One push, as section 8 says. Code: `plugins/chorus/src/ChorusDsp.*`, `ChorusProcessor.*`. Tests: `tests/ChorusRound2Tests.cpp`. A/B file: `docs/research/phase6/ab/chorus-round2.json` (`"old": 1`).
+
+- **S1:** `ChorusDsp::lfoValue (shape, phase, seed, catmull)`; the voices' LFOs take it from revision 2. The cap, 0.95 x centre / 1.25, applies wherever the curve is smooth random (Doubler, and any mode on the Smooth random shape, Flange included), through `sweepMs (..., catmullCurve)`. The editor's screenshot preview still draws revision 0's curve (it's a still picture).
+- **S2 and S3** are in revision 2 behind `ageSquaredInRevision2` and `evenFlangeInRevision2` (both on) in `ChorusDsp.h`; a losing A/B turns its switch off before the release. S3 warps the LFO at each 8-sample segment's ends to the straight-line value that lands on the log-delay sweep, so it costs one `exp2` per voice and channel every 8 samples, as the note says.
+- **S3's test** judges the octaves the notch crosses whole, on power-of-two edges as the model's histogram: 12 to 21 % each (scratch model with the plugin's limits; today 8 to 33 %). The note's "each octave 10 to 25 %" also counted the two partial octaves at the ends.
+- **S5:** Spread's parameter default is 100 %. `ChorusProcessor::valueForMissingParameter` gives 60 % to a state or user preset without Spread (none should exist: Spread came with Chorus in v1.7.0), so nothing saved moves. Factory presets use the parameter's default, so they follow it (D4).
+- **CHORUS-5** is measured in `Chorus round 2 CHORUS-5` (Age 100 %, -6 dBFS 5 kHz). The figure goes here from the run.
+- **CPU:** `chorus p6 cpu measurement` now times the latest revision. Figures to come from the run.

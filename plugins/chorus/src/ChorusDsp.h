@@ -55,11 +55,24 @@ public:
         bool listen = false, bypass = false;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-CHORUS-3.
+        // engine (projects saved before Phase 6); 1 adds P6-CHORUS-3; 2 (Phase 6 round 2,
+        // docs/phase6-design/chorus.md) smooth random as a Catmull-Rom curve (P6-CHORUS-S1), and,
+        // while their switches below are on, Age's gentler drive (S2) and Flange's even sweep (S3).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // Phase 6 round 2: the taste items' build switches, on until their A/Bs (design note,
+    // section 8). Off, revision 2 is revision 1 with S1 alone.
+    static constexpr bool ageSquaredInRevision2 = true;     // P6-CHORUS-S2
+    static constexpr bool evenFlangeInRevision2 = true;     // P6-CHORUS-S3
+
+    // S1's curve can pass +-1 (to +-1.25), so the sweep's limit is divided by this for it.
+    static constexpr double catmullOvershoot = 1.25;
+
+    // Age's drive for an amount and revision (S2: 1 + 3 Age^2 from revision 2).
+    static double ageDrive (double age, int revision) noexcept;
 
     ChorusDsp();
 
@@ -79,6 +92,9 @@ public:
     static double centreDelayMs (int mode, double delayMs) noexcept;
     static double sweepMs (int mode, double delayMs, double depth) noexcept;
 
+    // Phase 6 round 2: with S1's smooth random curve the limit is 0.95 x centre / 1.25.
+    static double sweepMs (int mode, double delayMs, double depth, bool catmullCurve) noexcept;
+
     // Where voice v of n sits, -1 (left) to +1 (right), at Width 1.
     static double voicePosition (int voice, int numVoices) noexcept;
 
@@ -87,6 +103,9 @@ public:
 
     // The LFO of a shape at a phase in cycles, -1 to 1.
     static double lfoValue (int shape, double phase, std::uint32_t seed) noexcept;
+
+    // Phase 6 round 2 (P6-CHORUS-S1): smooth random through a Catmull-Rom curve when catmull.
+    static double lfoValue (int shape, double phase, std::uint32_t seed, bool catmull) noexcept;
 
     // The display's columns: each voice's left-channel delay in ms. Lock-free.
     struct HistoryColumn
@@ -164,6 +183,7 @@ private:
     struct AgeCache
     {
         double amount = -1.0, drive = 1.0, inverseDrive = 1.0, blend = 0.0, hiss = 0.0;
+        int revision = -1;   // Phase 6 round 2: the revision the drive was worked out for
     };
 
     std::array<Pan, maxVoices> pans {};
@@ -174,12 +194,19 @@ private:
         double delay = -1.0, depth = -1.0;
         int mode = -1;
         double centre = 0.0, sweep = 0.0;
+
+        // Phase 6 round 2: the shape and revision it was worked out for, and S3's even sweep, a
+        // geometric centre and half the sweep's span in octaves.
+        int shape = -1, revision = -1;
+        double geometric = 0.0, halfOctaves = 0.0;
+        bool even = false;
     };
 
     MotionCache motionCache;
 
     // The LFOs in straight lines between points lfoSegment samples apart.
     static constexpr int lfoSegment = 8;
+    bool catmullLfo = false;   // Phase 6 round 2 (S1), for the block
     std::array<std::array<double, 2>, maxVoices> lfoNow {}, lfoStep {}, lfoEnd {};
     int lfoSegmentLeft = 0;
     bool lfoSegmentValid = false;
