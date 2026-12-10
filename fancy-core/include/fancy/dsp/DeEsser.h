@@ -2,6 +2,7 @@
 
 #include <fancy/dsp/Compression.h>
 #include <fancy/dsp/LinearCrossover.h>
+#include <fancy/dsp/LinearCrossover2.h>
 #include <fancy/dsp/MeterTap.h>
 #include <fancy/dsp/Smoother.h>
 #include <fancy/dsp/Svf.h>
@@ -59,11 +60,12 @@ public:
         bool hiss = false;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-DS-11 (Threshold and Range smoothed).
+        // engine (projects saved before Phase 6); 1 adds P6-DS-11 (Threshold and Range smoothed);
+        // 2 runs Linear phase on LinearCrossover2 (Phase 6 step 4).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
 
     static double lookaheadMs (int choice) noexcept;
 
@@ -73,6 +75,10 @@ public:
     // Allocates.
     void prepare (double sampleRate);
     void reset();
+
+    // MULTICOMP-S2 in revision 2's Linear phase (on by default); off gives revision 1's 4095-tap
+    // bands on the new engine, for decision D5 (docs/phase6-design/core.md) and the tests.
+    void setScaledTransitions (bool scaled) noexcept { crossover2.setScaledTransitions (scaled); }
 
     void setTargets (const Targets& targets) noexcept { current = targets; }
     void snapToTargets (const Targets& targets) noexcept;
@@ -207,6 +213,8 @@ private:
     int lookaheadSize = 1, rawSize = 1, drySize = 1, gainSize = 1;
 
     fancy::dsp::LinearCrossover crossover;
+    fancy::dsp::LinearCrossover2 crossover2;  // revision 2 (Phase 6 step 4)
+    bool activeNewCrossover = false;           // which of the two the linear split runs on
     std::vector<double> bandScratch;
     std::array<std::vector<float>, 2> crossoverInput;
     Edges designedEdges { -1.0, -1.0, 0 };

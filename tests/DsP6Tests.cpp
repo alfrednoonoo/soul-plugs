@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iostream>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -101,9 +102,14 @@ struct Render
 // channel count half-way, which a host can't do without preparing again, but which shows the
 // right channel and detector catching up exactly (P6-DS-6).
 template <typename Dsp, typename Targets>
-Render render (Targets targets, int numMain, const Stereo& input, const Stereo* key, int numKey, bool changeHalfWay, int numMainSecondHalf = 0)
+Render render (Targets targets, int numMain, const Stereo& input, const Stereo* key, int numKey, bool changeHalfWay, int numMainSecondHalf = 0,
+               bool scaledTransitions = true)
 {
     Dsp dsp;
+
+    if constexpr (requires { dsp.setScaledTransitions (true); })
+        dsp.setScaledTransitions (scaledTransitions);
+
     dsp.setTargets (targets);
     dsp.setSynchronousDesign (true);
     dsp.prepare (rate);
@@ -158,7 +164,8 @@ bool sameBits (const std::vector<float>& a, const std::vector<float>& b)
 }
 
 template <typename Dsp, typename Targets>
-Render renderVariant (int variant, int revision, int numMain, int numKey, bool changeHalfWay, int numMainSecondHalf = 0)
+Render renderVariant (int variant, int revision, int numMain, int numKey, bool changeHalfWay, int numMainSecondHalf = 0,
+                      bool scaledTransitions = true)
 {
     Targets t;
     configure (t, variant);
@@ -168,7 +175,7 @@ Render renderVariant (int variant, int revision, int numMain, int numKey, bool c
 
     static const auto input = programme();
     static const auto key = keyProgramme();
-    return render<Dsp> (t, numMain, input, &key, numKey, changeHalfWay, numMainSecondHalf);
+    return render<Dsp> (t, numMain, input, &key, numKey, changeHalfWay, numMainSecondHalf, scaledTransitions);
 }
 
 void requireIdentical (const Render& now, const Render& old)
@@ -202,7 +209,7 @@ TEST_CASE ("DS P6: revision 1 with settled Threshold and Range is v1.7.4's, to t
     const auto numKey = GENERATE (2, 1);
 
     INFO ("variant " << variant << ", " << numMain << " main and " << numKey << " sidechain channel(s)");
-    requireIdentical (renderVariant<DeEsser, DeEsser::Targets> (variant, DeEsser::latestDspRevision, numMain, numKey, false),
+    requireIdentical (renderVariant<DeEsser, DeEsser::Targets> (variant, 1, numMain, numKey, false),
                       renderVariant<LegacyDeEsserV174, LegacyDeEsserV174::Targets> (variant, 0, numMain, numKey, false));
 }
 
@@ -212,7 +219,7 @@ TEST_CASE ("DS P6-DS-6: a mono bus that turns stereo half-way renders as v1.7.4,
     // where v1.7.4's, which ran all along, would be.
     const auto variant = GENERATE (range (0, numVariants));
     const auto numKey = GENERATE (2, 1, 0);
-    const auto revision = GENERATE (0, DeEsser::latestDspRevision);
+    const auto revision = GENERATE (0, 1);   // revision 2's Linear phase: the step 4 tests below
 
     INFO ("variant " << variant << ", " << numKey << " sidechain channel(s), revision " << revision);
     requireIdentical (renderVariant<DeEsser, DeEsser::Targets> (variant, revision, 1, numKey, false, 2),
@@ -379,4 +386,92 @@ TEST_CASE ("ds p6 cpu measurement", "[.measure]")
     }
 
     SUCCEED();
+}
+
+// Phase 6 step 4: revision 2 runs the linear split on LinearCrossover2; nothing else changes yet.
+namespace
+{
+bool isLinearVariant (int variant)
+{
+    return variant == 4 || variant == 6 || variant == 12;
+}
+
+// The worst channel's difference, relative to revision 1's output.
+double differenceDb (const Render& now, const Render& before)
+{
+    auto worst = -400.0;
+
+    for (int channel = 0; channel < 2; ++channel)
+    {
+        const auto& a = channel == 0 ? now.audio.left : now.audio.right;
+        const auto& b = channel == 0 ? before.audio.left : before.audio.right;
+        auto error = 0.0, power = 0.0;
+
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            error += ((double) a[i] - (double) b[i]) * ((double) a[i] - (double) b[i]);
+            power += (double) b[i] * (double) b[i];
+        }
+
+        worst = std::max (worst, 10.0 * std::log10 (std::max (error, 1.0e-300) / power));
+    }
+
+    return worst;
+}
+} // namespace
+
+TEST_CASE ("DS P6 step 4: revision 2 is revision 1 to the bit outside Linear phase", "[ds][p6]")
+{
+    const auto variant = GENERATE (range (0, numVariants));
+    const auto changeHalfWay = GENERATE (false, true);
+    const auto numMain = GENERATE (2, 1);
+    const auto numKey = GENERATE (2, 0);
+
+    if (isLinearVariant (variant))
+        return;
+
+    INFO ("variant " << variant << (changeHalfWay ? ", settings moved half-way" : "") << ", " << numMain << " main and " << numKey << " sidechain channel(s)");
+    requireIdentical (renderVariant<DeEsser, DeEsser::Targets> (variant, 2, numMain, numKey, changeHalfWay),
+                      renderVariant<DeEsser, DeEsser::Targets> (variant, 1, numMain, numKey, changeHalfWay));
+}
+
+// With MULTICOMP-S2 off, the engine move alone: LinearCrossover2 against LinearCrossover. S2 itself
+// (shorter transitions at high crossovers) is a sound change, judged by the A/B (core.md D5).
+TEST_CASE ("DS P6 step 4: revision 2's Linear phase, S2 off, is revision 1's within -100 dB, a mono bus turning stereo too", "[ds][p6]")
+{
+    const auto variant = GENERATE (4, 6, 12);
+    const auto changeHalfWay = GENERATE (false, true);
+    const auto numMain = GENERATE (2, 1);
+    const auto numKey = GENERATE (2, 0);
+    const auto secondHalf = GENERATE (0, 2);   // a mono bus turning stereo half-way
+
+    if (numMain == 2 && secondHalf != 0)
+        return;
+
+    const auto now = renderVariant<DeEsser, DeEsser::Targets> (variant, 2, numMain, numKey, changeHalfWay, secondHalf, false);
+    const auto before = renderVariant<DeEsser, DeEsser::Targets> (variant, 1, numMain, numKey, changeHalfWay, secondHalf);
+    const auto db = differenceDb (now, before);
+
+    INFO ("variant " << variant << (changeHalfWay ? ", settings moved half-way" : "") << ", " << numMain << " main, "
+                     << numKey << " sidechain, then " << secondHalf << ": " << db << " dB");
+    CHECK (now.latency == before.latency);
+    CHECK (db < -100.0);
+}
+
+// S2 on (revision 2 as it ships until D5's A/B): the same latency, finite output, and its
+// difference from revision 1 printed for the A/B note.
+TEST_CASE ("DS P6 step 4: revision 2's Linear phase with S2 keeps the latency", "[ds][p6]")
+{
+    const auto variant = GENERATE (4, 6, 12);
+
+    const auto now = renderVariant<DeEsser, DeEsser::Targets> (variant, 2, 2, 0, false);
+    const auto before = renderVariant<DeEsser, DeEsser::Targets> (variant, 1, 2, 0, false);
+    const auto db = differenceDb (now, before);
+
+    std::cout << "DS variant " << variant << ": revision 2 with S2 differs from revision 1 by " << db << " dB" << std::endl;
+    CHECK (now.latency == before.latency);
+    CHECK (std::isfinite (db));
+
+    for (size_t i = 0; i < now.audio.left.size(); ++i)
+        REQUIRE ((std::isfinite (now.audio.left[i]) && std::isfinite (now.audio.right[i])));
 }

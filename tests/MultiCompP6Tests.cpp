@@ -468,3 +468,33 @@ TEST_CASE ("multicomp p6 cpu measurement", "[.measure]")
 
     SUCCEED();
 }
+
+TEST_CASE ("MultiComp P6 step 4: revision 2 is revision 1 to the bit outside Linear phase", "[multicomp][p6]")
+{
+    // Revision 2 so far changes only the Linear phase crossover (LinearCrossover2).
+    const auto crossover = GENERATE (0, 1, 3);
+    const auto variant = GENERATE (0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+    const auto moving = GENERATE (false, true);
+
+    MultiCompDsp::Targets one, two;
+    configure (one, crossover, variant);
+    configure (two, crossover, variant);
+    one.dspRevision = 1;
+    two.dspRevision = 2;
+
+    MultiCompDsp first, second;
+    prepare (first, one);
+    prepare (second, two);
+
+    auto a = programme (16000, 61);
+    auto b = a;
+    auto keyA = programme (16000, 62);
+    auto keyB = keyA;
+
+    render (first, one, a, keyA, moving);
+    render (second, two, b, keyB, moving);
+
+    INFO ("crossover " << crossover << ", variant " << variant << ", moving " << moving);
+    REQUIRE (a.left == b.left);
+    REQUIRE (a.right == b.right);
+}

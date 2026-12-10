@@ -95,6 +95,7 @@ void MultiCompDsp::prepare (double newSampleRate)
     mainCrossover.prepare (sampleRate, true);
     keyCrossover.prepare (sampleRate, false);
     linearCrossover.prepare (sampleRate);
+    linearCrossover2.prepare (sampleRate);
     limiter.prepare (sampleRate);
 
     bands.assign ((size_t) (maxBands * 2 * maxChunk), 0.0);
@@ -223,6 +224,10 @@ MultiCompDsp::Config MultiCompDsp::configFor (const Targets& targets) const noex
     config.crossover = targets.crossover;
     config.limiter = targets.limitOutput;
 
+    // Phase 6 step 4: revision 2's Linear phase is LinearCrossover2. A change goes through the
+    // same fade and swap as any other crossover change.
+    config.newLinear = targets.crossover == CrossoverType::linear && targets.dspRevision >= 2;
+
     // Phase 4 Wave 2 (item 23): the audio waits for the band that looks furthest ahead.
     config.lookahead = 0;
 
@@ -348,7 +353,11 @@ void MultiCompDsp::applyConfig (const Config& config) noexcept
 
     if (config.crossover == CrossoverType::linear)
     {
-        linearCrossover.setBandCount (config.bands);
+        if (config.newLinear)
+            linearCrossover2.setBandCount (config.bands);
+        else
+            linearCrossover.setBandCount (config.bands);
+
         designNeeded.store (true);
     }
 
@@ -425,7 +434,11 @@ void MultiCompDsp::updateLinearDesign (const Targets& targets) noexcept
     if (! forced && count == designedBands && hz == designedHz)
         return;
 
-    linearCrossover.design (hz.data(), count);
+    // The crossover the wanted settings select; a change of revision forces a new design.
+    if (targets.dspRevision >= 2)
+        linearCrossover2.design (hz.data(), count);
+    else
+        linearCrossover.design (hz.data(), count);
 
     designedBands = count;
     designedHz = hz;
@@ -448,7 +461,8 @@ void MultiCompDsp::updateConfig (int numSamples) noexcept
     if (wantedConfig == activeConfig)
     {
         // A linear crossover has no output until its first filter arrives.
-        const auto ready = activeConfig.crossover != CrossoverType::linear || linearCrossover.hasFilter();
+        const auto ready = activeConfig.crossover != CrossoverType::linear
+                        || (activeConfig.newLinear ? linearCrossover2.hasFilter() : linearCrossover.hasFilter());
 
         if (! ready)
             return;
@@ -1110,7 +1124,11 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
     if (! mono && monoActive)
     {
         mainCrossover.copyChannelState (0, 1);
-        linearCrossover.copyLeftToRight();
+        if (activeConfig.newLinear)
+            linearCrossover2.copyLeftToRight();
+        else
+            linearCrossover.copyLeftToRight();
+
         cascadeLR[1] = cascadeLR[0];
     }
 
@@ -1136,7 +1154,12 @@ void MultiCompDsp::processChunk (float* const* main, int numMain, const float* c
         }
     }
 
-    if (activeConfig.crossover == CrossoverType::linear)
+    if (activeConfig.crossover == CrossoverType::linear && activeConfig.newLinear)
+    {
+        linearCrossover2.process (inputs[0].data(), inputs[1].data(), inputs[2].data(), inputs[3].data(),
+                                  bands.data(), keyAvailable ? keyBands.data() : nullptr, maxChunk, numSamples, mono);
+    }
+    else if (activeConfig.crossover == CrossoverType::linear)
     {
         linearCrossover.process (inputs[0].data(), inputs[1].data(), inputs[2].data(), inputs[3].data(),
                                  bands.data(), keyAvailable ? keyBands.data() : nullptr, maxChunk, numSamples, mono);

@@ -228,8 +228,10 @@ TEST_CASE ("the bands really do split the signal", "[multicomp]")
 TEST_CASE ("linear mode nulls against the delayed input", "[multicomp]")
 {
     const auto numBands = GENERATE (2, 4, 8);
+    const auto revision = GENERATE (0, MultiCompDsp::latestDspRevision);   // Phase 6 step 4: LinearCrossover2
 
-    const auto targets = transparent (CrossoverType::linear, numBands);
+    auto targets = transparent (CrossoverType::linear, numBands);
+    targets.dspRevision = revision;
 
     MultiCompDsp dsp;
     prepare (dsp, targets);
@@ -266,7 +268,7 @@ TEST_CASE ("linear mode nulls against the delayed input", "[multicomp]")
 
     const auto nullDb = 10.0 * std::log10 (errorEnergy / inputEnergy);
 
-    INFO (numBands << " bands null at " << nullDb << " dB");
+    INFO (numBands << " bands null at " << nullDb << " dB, revision " << revision);
     CHECK (nullDb < -90.0);
 }
 
@@ -351,6 +353,7 @@ TEST_CASE ("a linear crossover can move while audio plays", "[multicomp]")
     constexpr int numSamples = 48000;
 
     auto targets = transparent (CrossoverType::linear, 2);
+    targets.dspRevision = GENERATE (0, MultiCompDsp::latestDspRevision);   // Phase 6 step 4
 
     MultiCompDsp dsp;
     prepare (dsp, targets);
@@ -1267,4 +1270,39 @@ TEST_CASE ("multicomp flatness measurement", "[.measure]")
     }
 
     SUCCEED();
+}
+
+// Phase 6 step 4, MULTICOMP-S2 (docs/research/phase6/sound/multicomp.md): with the transition scaled
+// to the crossover, the top band's 105-tap split at 6 kHz can't ring 5 to 20 ms ahead of a click
+// when the band is turned down; revision 1's 4095-tap split does (about -63 dB on an impulse).
+TEST_CASE ("MultiComp P6 S2: linear phase with band 4 at -6 dB has no pre-echo 5 to 20 ms ahead", "[multicomp][p6]")
+{
+    const auto preEchoDb = [] (int revision)
+    {
+        auto targets = transparent (CrossoverType::linear, 4);
+        targets.bands[3].gainDb = -6.0;
+        targets.dspRevision = revision;
+
+        MultiCompDsp dsp;
+        prepare (dsp, targets);
+
+        constexpr int numSamples = 30000, click = 20000;
+        Stereo signal (numSamples);
+        signal.left[(size_t) click] = signal.right[(size_t) click] = 0.5f;
+        signal.process (dsp, targets);
+
+        const auto peakAt = click + dsp.getLatencySamples();
+        const auto peak = std::abs ((double) signal.left[(size_t) peakAt]);
+        auto ahead = 0.0;
+
+        for (int i = peakAt - 960; i <= peakAt - 240; ++i)
+            ahead = std::max (ahead, std::abs ((double) signal.left[(size_t) i]));
+
+        return 20.0 * std::log10 (std::max (ahead, 1.0e-30) / peak);
+    };
+
+    const auto before = preEchoDb (1), after = preEchoDb (MultiCompDsp::latestDspRevision);
+    INFO ("pre-echo 5 to 20 ms ahead: revision 1 " << before << " dB, revision 2 " << after << " dB");
+    CHECK (before > -80.0);
+    CHECK (after < -100.0);
 }

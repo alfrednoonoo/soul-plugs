@@ -86,6 +86,7 @@ void DeEsser::prepare (double sampleRate)
     rate = sampleRate;
 
     crossover.prepare (sampleRate);
+    crossover2.prepare (sampleRate);
 
     // P6-DS-6: everything starts from silence, the crossover too, so the two channels are the same.
     channelsInSync = true;
@@ -168,6 +169,7 @@ void DeEsser::snapToTargets (const Targets& targets) noexcept
     activeShelf = targets.shelf;
     activeDual = targets.dual;
     activeReduce = targets.reduce;
+    activeNewCrossover = targets.dspRevision >= 2;
 
     lowLogFreq.snapTo (std::log2 (std::clamp (targets.lowFreqHz, lowMinHz, lowMaxHz)));
     lowWidth.snapTo (targets.lowWidthOctaves);
@@ -185,6 +187,7 @@ void DeEsser::snapToTargets (const Targets& targets) noexcept
     updateFilters();
 
     crossover.setBandCount ((targets.dual ? dualEdgesFor (targets) : edgesFor (targets)).bands);
+    crossover2.setBandCount ((targets.dual ? dualEdgesFor (targets) : edgesFor (targets)).bands);
     designNeeded.store (true, std::memory_order_release);
 
     if (synchronousDesign)
@@ -296,7 +299,11 @@ void DeEsser::catchUpRightChannel() noexcept
     rawLines[1] = rawLines[0];
     gainLines[1] = gainLines[0];
     lowGainLines[1] = lowGainLines[0];
-    crossover.copyLeftToRight();
+    if (activeNewCrossover)
+        crossover2.copyLeftToRight();
+    else
+        crossover.copyLeftToRight();
+
     rightBehind = false;
 }
 
@@ -323,16 +330,15 @@ void DeEsser::updateLinearDesign (const Targets& targets) noexcept
     if (! forced && edges == designedEdges)
         return;
 
-    if (targets.dual)
-    {
-        const double hz[] { edges.lowBandLow, edges.lowBandHigh, edges.low, edges.high };
-        crossover.design (hz, edges.bands);
-    }
+    // The crossover the wanted settings' revision selects; a change of revision forces a design.
+    const double dualHz[] { edges.lowBandLow, edges.lowBandHigh, edges.low, edges.high };
+    const double singleHz[] { edges.low, edges.high };
+    const auto* hz = targets.dual ? dualHz : singleHz;
+
+    if (targets.dspRevision >= 2)
+        crossover2.design (hz, edges.bands);
     else
-    {
-        const double hz[] { edges.low, edges.high };
         crossover.design (hz, edges.bands);
-    }
     designedEdges = edges;
 }
 
@@ -362,7 +368,8 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
     // the crossover: they fade out, swap and fade back in.
     const auto wantsSwitch = settings.lookahead != activeLookahead || settings.linearPhase != activeLinear
                           || (activeLinear && settings.shelf != activeShelf) || (activeLinear && settings.dual != activeDual)
-                          || settings.reduce != activeReduce;
+                          || settings.reduce != activeReduce
+                          || (settings.linearPhase && (settings.dspRevision >= 2) != activeNewCrossover);
 
     if (wantsSwitch)
     {
@@ -374,6 +381,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
             activeLinear = settings.linearPhase;
             activeShelf = settings.shelf;
             activeDual = settings.dual;
+            activeNewCrossover = settings.dspRevision >= 2;
 
             // Phase 4 Wave 2, item 32: the split filters move between L and R and mid and side.
             if (settings.reduce != activeReduce)
@@ -394,7 +402,11 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
 
             if (activeLinear)
             {
-                crossover.setBandCount ((settings.dual ? dualEdgesFor (settings) : edgesFor (settings)).bands);
+                if (activeNewCrossover)
+                    crossover2.setBandCount ((settings.dual ? dualEdgesFor (settings) : edgesFor (settings)).bands);
+                else
+                    crossover.setBandCount ((settings.dual ? dualEdgesFor (settings) : edgesFor (settings)).bands);
+
                 designNeeded.store (true, std::memory_order_release);
             }
 
@@ -407,7 +419,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
         activeDual = settings.dual;
 
         // A linear split has no output until its first filter arrives.
-        if (holdOffSamples <= 0 && (! activeLinear || crossover.hasFilter()))
+        if (holdOffSamples <= 0 && (! activeLinear || (activeNewCrossover ? crossover2.hasFilter() : crossover.hasFilter())))
             switchGain.setTarget (1.0);
     }
 
@@ -782,8 +794,18 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
     if (activeLinear)
     {
         // P6-DS-1: only the bands that are cut: band 1, and with two bands band 3 (Low is band 1).
-        crossover.setWantedBands (activeDual ? (1u << 1) | (1u << 3) : 1u << 1);
-        crossover.process (delayed[0].data(), delayed[1].data(), nullptr, nullptr, bandScratch.data(), nullptr, maxChunk, numSamples, sameChannels);
+        const auto wanted = activeDual ? (1u << 1) | (1u << 3) : 1u << 1;
+
+        if (activeNewCrossover)
+        {
+            crossover2.setWantedBands (wanted);
+            crossover2.process (delayed[0].data(), delayed[1].data(), nullptr, nullptr, bandScratch.data(), nullptr, maxChunk, numSamples, sameChannels);
+        }
+        else
+        {
+            crossover.setWantedBands (wanted);
+            crossover.process (delayed[0].data(), delayed[1].data(), nullptr, nullptr, bandScratch.data(), nullptr, maxChunk, numSamples, sameChannels);
+        }
     }
 
     if (sameChannels)

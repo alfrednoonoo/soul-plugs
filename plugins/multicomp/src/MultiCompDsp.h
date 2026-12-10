@@ -2,6 +2,7 @@
 
 #include "Crossover.h"
 #include <fancy/dsp/LinearCrossover.h>
+#include <fancy/dsp/LinearCrossover2.h>
 
 #include <fancy/dsp/Compression.h>
 #include <fancy/dsp/MeterTap.h>
@@ -73,11 +74,12 @@ public:
         std::array<bool, multicomp::maxCrossovers> steepSlopes {};
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine; 1 adds P6-MULTICOMP-9 (feedback detection before the band's Gain and make-up).
+        // engine; 1 adds P6-MULTICOMP-9 (feedback detection before the band's Gain and make-up);
+        // 2 runs Linear phase on LinearCrossover2 (step 4: MULTICOMP-6, 7, 8 and S2).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
 
     // The upward part of a band's static curve, in dB, before ballistics and Depth: the lift
     // for a level, with the Up threshold clamped to the Threshold, Max lift and the Floor fade.
@@ -143,6 +145,7 @@ private:
         bool limiter = false;
         int lookahead = 0; // samples: the largest band's, which the audio waits
         unsigned steepMask = 0; // Phase 4 Wave 2: LR 48 crossovers, bit per crossover
+        bool newLinear = false; // Phase 6 step 4: Linear phase on LinearCrossover2 (revision 2)
 
         bool operator== (const Config&) const = default;
     };
@@ -206,6 +209,7 @@ private:
 
     multicomp::MinPhaseCrossover mainCrossover, keyCrossover;
     fancy::dsp::LinearCrossover linearCrossover;
+    fancy::dsp::LinearCrossover2 linearCrossover2; // revision 2 (Phase 6 step 4)
     fancy::dsp::TruePeakLimiter limiter;
 
     std::array<BandState, multicomp::maxBands> bandStates;
