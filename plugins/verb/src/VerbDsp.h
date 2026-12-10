@@ -43,11 +43,17 @@ public:
         double shimmer = 0.0, shimmerRatio = 2.0;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision. 1 captures Freeze as pairs (P6-VERB-5);
-        // the convolver's revision is the builder's (P6-VERB-1).
+        // the convolver's revision is the builder's (P6-VERB-1). 2 (Phase 6 round 2,
+        // docs/phase6-design/verb.md): Freeze in long frames (P6-VERB-S2), Shimmer's crossfade
+        // follows the heads' correlation (P6-VERB-S3), and the generator's early reflections are
+        // softer (P6-VERB-S4, in the IR builder).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // P6-VERB-S2, for tests: whether Freeze is still analysing its frames.
+    bool isFreezeCapturing() const noexcept { return freezer.isCapturing(); }
 
     ~VerbDsp();
 
@@ -91,6 +97,7 @@ private:
     void startFade (double milliseconds) noexcept;
     bool loopWanted() const noexcept;
     void startFreeze() noexcept;
+    void enterHolding() noexcept;
     void processChunk (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int offset, int numSamples,
                        bool offline) noexcept;
 

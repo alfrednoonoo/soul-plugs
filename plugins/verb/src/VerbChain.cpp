@@ -58,6 +58,11 @@ const std::vector<Setting> reverbSettings {
     // Phase 4 Wave 2 (docs/verb.md, item 17), appended: a raised-cosine fade-in on the generated
     // tail. At 0 the IR is built as before, to the bit.
     { "attack", "Attack", 0.0f, 500.0f, 0.0f, 1.0f, 0.5f, 0, "ms" },
+
+    // Phase 6 round 2 (P6-VERB-S1, docs/phase6-design/verb.md section 1), appended: high
+    // frequencies die away as air absorbs them. The default is what a module saved without it
+    // reads, 0, the IR as before; makeModule() makes a new one at 100 (newModuleAir).
+    { "air", "Air", 0.0f, 100.0f, 0.0f, 1.0f, 1.0f, 0, "%" },
 };
 // Phase 3 Q2.8. Rate, Depth and Spread change smoothly without a rebuild; Start rebuilds.
 const std::vector<Setting> modulateSettings {
@@ -221,6 +226,10 @@ juce::ValueTree makeModule (ModuleType type, int uid)
     for (const auto& setting : settingsOf (type))
         module.setProperty (setting.id, setting.defaultValue, nullptr);
 
+    // P6-VERB-S1: a new generator has real air.
+    if (type == ModuleType::reverb)
+        module.setProperty (settingsOf (type)[reverbAirIndex].id, newModuleAir, nullptr);
+
     if (type == ModuleType::file)
     {
         module.setProperty (ids::mono, true, nullptr);
@@ -321,6 +330,9 @@ ChainSpec readChain (const juce::ValueTree& chain)
             item.pairFlac = module[ids::pairFlac].toString();
             item.pairFlacRate = module[ids::pairRate];
             item.factory = module[ids::factory].toString();
+
+            const auto air = (float) module.getProperty (ids::air, 0.0f);
+            item.air = std::isfinite (air) ? juce::jlimit (0.0f, 100.0f, air) : 0.0f;
         }
 
         spec.modules.push_back (std::move (item));

@@ -22,7 +22,8 @@ namespace verb
 
 namespace
 {
-constexpr const char* magic = "FVL1";
+// FVL2 (Phase 6 round 2): each entry also holds its recipe's Air.
+constexpr const char* magic = "FVL2";
 constexpr int maxEntries = 256;
 
 ModuleSpec moduleFrom (const juce::var& item, int uid)
@@ -98,6 +99,7 @@ std::vector<Recipe> parseRecipes (const juce::String& json)
             Recipe recipe;
             recipe.category = item["category"].toString();
             recipe.name = item["name"].toString();
+            recipe.air = juce::jlimit (0, 100, (int) item.getProperty ("air", 0));
 
             if (const auto* chain = item["chain"].getArray())
             {
@@ -187,6 +189,7 @@ juce::MemoryBlock packLibrary (const std::vector<Recipe>& recipes)
         out.writeString (recipe.category);
         out.writeString (recipe.name);
         out.writeInt (audio.getNumChannels());
+        out.writeInt (recipe.air);
         out.writeInt64 ((juce::int64) flac.getSize());
         out.write (flac.getData(), flac.getSize());
     }
@@ -213,6 +216,7 @@ Library::Library (const juce::MemoryBlock& packed)
         entry.category = in.readString();
         entry.name = in.readString();
         entry.numChannels = in.readInt();
+        entry.air = juce::jlimit (0, 100, in.readInt());
 
         const auto size = in.readInt64();
 

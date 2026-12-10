@@ -31,7 +31,7 @@ if("FANCY_HAS_EQ=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_VERB=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE VerbTests.cpp VerbStep4Tests.cpp VerbQ28Tests.cpp VerbW1Tests.cpp VerbDecayTests.cpp VerbDuckTests.cpp VerbW2bTests.cpp VerbW3Tests.cpp LegacyVerbW2Dsp.cpp LegacyVerbW3V174.cpp LegacyVerbConvolver.cpp LegacyVerbIrBuilder.cpp)
+    target_sources(fancy-tests PRIVATE VerbTests.cpp VerbStep4Tests.cpp VerbQ28Tests.cpp VerbW1Tests.cpp VerbDecayTests.cpp VerbDuckTests.cpp VerbW2bTests.cpp VerbW3Tests.cpp VerbRound2Tests.cpp LegacyVerbW2Dsp.cpp LegacyVerbW3V174.cpp LegacyVerbConvolver.cpp LegacyVerbIrBuilder.cpp)
 endif()
 
 if("FANCY_HAS_DELAY=1" IN_LIST fancy_screen_defs)
