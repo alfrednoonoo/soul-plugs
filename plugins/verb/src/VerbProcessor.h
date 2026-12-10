@@ -139,6 +139,7 @@ private:
     std::atomic<int> requestedBuild { 1 }, completedBuild { 0 };
     std::atomic<int> chainRevision { 0 };
     std::atomic<int> builtMode { -1 }, builtMaxBlock { -1 };
+    std::atomic<int> builtRevision { -1 };   // Phase 6 step 4: the convolver's DSP revision (P6-VERB-1)
 
     // Modulate's live settings (Phase 3 Q2.8), read by the audio thread.
     std::atomic<float> modulationRate { 0.3f }, modulationDepth { 0.5f }, modulationSpread { 1.0f };

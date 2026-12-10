@@ -44,6 +44,10 @@ public:
     // playing for a whole frame already.
     void capture() noexcept;
 
+    // Phase 6 step 4 (P6-VERB-5, Verb's revision 1): capture() analyses L + iR in one complex
+    // transform per frame (8 instead of 16), with no JUCE call. Off: as before, to the bit.
+    void setPairedCapture (bool paired) noexcept { pairedCapture = paired; }
+
     // The frozen sound, one sample per channel.
     void next (double& left, double& right) noexcept;
 
@@ -52,6 +56,7 @@ public:
 
 private:
     void addFrame (int offset) noexcept; // a new frame, starting `offset` hops before now
+    void analysePaired() noexcept;       // P6-VERB-5
     int nextStep() noexcept;
 
     int size = baseSize, hop = baseSize / 4, bins = baseSize / 2 + 1;
@@ -71,6 +76,10 @@ private:
     std::array<std::vector<float>, 2> history, accumulator;
     std::array<std::vector<float>, 2> magnitude;
     std::array<std::vector<double>, 2> phaseRe, phaseIm;
+
+    // P6-VERB-5.
+    bool pairedCapture = false;
+    std::vector<float> captureRe, captureIm, captureOutRe, captureOutIm;
 };
 
 // Phase 4 Wave 3: Shimmer's loop, wet = IR * (input + f), f = g x Shift(HP(wet)) (docs/verb.md,

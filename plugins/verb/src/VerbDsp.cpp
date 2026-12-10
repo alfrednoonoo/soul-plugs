@@ -147,6 +147,7 @@ bool VerbDsp::loopWanted() const noexcept
 // had reached, so nothing jumps.
 void VerbDsp::startFreeze() noexcept
 {
+    freezer.setPairedCapture (current.dspRevision >= 1);   // P6-VERB-5
     freezer.capture();
 
     if (freezeState == FreezeState::releasing)

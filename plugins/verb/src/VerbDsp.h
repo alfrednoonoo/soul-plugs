@@ -41,7 +41,13 @@ public:
         // Off and 0 run neither, so the output is as before, to the bit.
         bool freeze = false;
         double shimmer = 0.0, shimmerRatio = 2.0;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision. 1 captures Freeze as pairs (P6-VERB-5);
+        // the convolver's revision is the builder's (P6-VERB-1).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     ~VerbDsp();
 
