@@ -12,7 +12,9 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <random>
 #include <vector>
 
@@ -204,4 +206,92 @@ TEST_CASE ("Verb P6 step 4: Freeze's paired capture matches the old one, without
     CHECK (peak > 0.01);
     CHECK (db < -90.0);   // 0.01 dB would be -59 dB
     CHECK (allocations == 0);
+}
+
+// Phase 6 step 4, CPU (docs/phase6-design/core.md, section 6): the convolver of revision 0 against
+// revision 1, offline (no worker, so every stage's transforms run on the measured thread: the
+// work VERB-1 changes, whichever thread does it in a host), 48 kHz, 128-sample blocks, 3 s and
+// 10 s IRs, both modes, true stereo or not, in turns within each run; and Freeze's capture,
+// separate and paired (VERB-5), at 48 and 384 kHz.
+TEST_CASE ("verb step4 cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, runs = 5, length = 6 * 48000;
+    constexpr double rate = 48000.0;
+    static const auto input = noise (length, 3);
+
+    const auto measure = [] (int revision, Convolver::Mode mode, int irLength, bool trueStereo)
+    {
+        const auto irLeft = noise (irLength, 1, irLength / 3.0), irRight = noise (irLength, 2, irLength / 3.0);
+        Convolver convolver (irLeft.data(), irRight.data(), trueStereo ? irRight.data() : nullptr, trueStereo ? irLeft.data() : nullptr,
+                             irLength, mode, 8192, nullptr, revision);
+
+        std::vector<float> left ((size_t) blockSize), right ((size_t) blockSize);
+        std::chrono::duration<double> spent {};
+
+        for (int start = 0; start + blockSize <= length; start += blockSize)
+        {
+            const auto begin = std::chrono::steady_clock::now();
+            convolver.process (input.data() + start, input.data() + start, left.data(), right.data(), blockSize, true);
+            spent += std::chrono::steady_clock::now() - begin;
+        }
+
+        return 100.0 * spent.count() / ((double) length / rate);
+    };
+
+    struct Row { const char* name; Convolver::Mode mode; int irSeconds; bool trueStereo; };
+
+    for (const auto& row : { Row { "Zero latency, 3 s IR", Convolver::Mode::zeroLatency, 3, false },
+                             Row { "Zero latency, 3 s IR, true stereo", Convolver::Mode::zeroLatency, 3, true },
+                             Row { "Low CPU, 3 s IR", Convolver::Mode::lowCpu, 3, false },
+                             Row { "Zero latency, 10 s IR", Convolver::Mode::zeroLatency, 10, false },
+                             Row { "Low CPU, 10 s IR, true stereo", Convolver::Mode::lowCpu, 10, true } })
+    {
+        std::vector<double> old, now;
+
+        for (int run = 0; run < runs; ++run)
+        {
+            old.push_back (measure (0, row.mode, row.irSeconds * 48000, row.trueStereo));
+            now.push_back (measure (1, row.mode, row.irSeconds * 48000, row.trueStereo));
+        }
+
+        std::sort (old.begin(), old.end());
+        std::sort (now.begin(), now.end());
+
+        const auto o = old[runs / 2], n = now[runs / 2];
+        std::printf ("verb step4 cpu (median of %d, 48 kHz, 128 samples, offline, audio thread and stages together), %s: "
+                     "revision 0 %.3f %%; revision 1 %.3f %% (%+.0f %%)\n",
+                     runs, row.name, o, n, 100.0 * (n / o - 1.0));
+    }
+
+    for (const auto freezeRate : { 48000.0, 384000.0 })
+    {
+        std::vector<double> old, now;
+
+        for (int run = 0; run < runs; ++run)
+        {
+            for (const auto pairedCapture : { false, true })
+            {
+                verb::SpectralFreeze freeze;
+                freeze.prepare (freezeRate);
+                freeze.setPairedCapture (pairedCapture);
+
+                for (int i = 0; i < freeze.getSize() * 2; ++i)
+                    freeze.push (0.2 * input[(size_t) (i % length)], -0.1 * input[(size_t) ((i + 999) % length)]);
+
+                const auto begin = std::chrono::steady_clock::now();
+                freeze.capture();
+                const std::chrono::duration<double> took = std::chrono::steady_clock::now() - begin;
+                (pairedCapture ? now : old).push_back (1.0e6 * took.count());
+            }
+        }
+
+        std::sort (old.begin(), old.end());
+        std::sort (now.begin(), now.end());
+
+        const auto o = old[runs / 2], n = now[runs / 2];
+        std::printf ("verb step4 cpu, Freeze capture at %.0f kHz (median of %d): separate %.0f us; paired %.0f us (%+.0f %%)\n",
+                     freezeRate / 1000.0, runs, o, n, 100.0 * (n / o - 1.0));
+    }
+
+    SUCCEED();
 }

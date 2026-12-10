@@ -436,3 +436,84 @@ TEST_CASE ("FIR P6 step 4: revision 1's latency", "[fir][p6]")
         }
     }
 }
+
+// Phase 6 step 4, CPU (docs/phase6-design/core.md, section 6): revision 0 against 1 at 1024, 4096
+// and 32768 in each mode, stereo, 48 kHz, 128-sample blocks, in turns within each run, with the
+// worst block (P6-FIR-3 spreads a frame's work over the next N / 8 samples).
+TEST_CASE ("fir step4 cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, runs = 5, numSamples = (int) (3.0 * rate);
+    static const auto left = programme (numSamples, 1, 0.3f), right = programme (numSamples, 2, 0.15f);
+
+    struct Timing
+    {
+        double percent = 0.0, worstMicroseconds = 0.0;
+    };
+
+    const auto measure = [] (int size, int mode, int revision)
+    {
+        fir::Shared shared;
+        prepareShared (shared);
+
+        fir::SpectralEngine::Config config { size, false, false, false };
+        config.revision = revision;
+        const auto owned = std::make_unique<fir::SpectralEngine> (config, rate, shared);
+        auto& engine = *owned;
+
+        fir::FrameSettings settings;
+        settings.mode = mode;
+        settings.compSlope = 0.75;
+        settings.compRatio = 4.0;
+        settings.resDepthDb = 9.0;
+        settings.source = mode == fir::subtract ? fir::bothSources : fir::learnedSource;
+
+        std::vector<float> outLeft ((size_t) numSamples), outRight ((size_t) numSamples);
+        std::chrono::duration<double> spent {}, worst {};
+
+        for (int start = 0; start + blockSize <= numSamples; start += blockSize)
+        {
+            const auto begin = std::chrono::steady_clock::now();
+            engine.process (left.data() + start, right.data() + start, nullptr, nullptr,
+                            outLeft.data() + start, outRight.data() + start, 2, blockSize, settings, true);
+            const auto took = std::chrono::steady_clock::now() - begin;
+            spent += took;
+            worst = std::max (worst, std::chrono::duration<double> (took));
+        }
+
+        return Timing { 100.0 * spent.count() / ((double) numSamples / rate), 1.0e6 * worst.count() };
+    };
+
+    const struct
+    {
+        const char* name;
+        int mode;
+    } modes[] { { "EQ", fir::eq }, { "Gate", fir::gate }, { "Compressor", fir::compressor }, { "Subtract", fir::subtract }, { "Resonance", fir::resonance } };
+
+    for (const auto size : { 1024, 4096, 32768 })
+    {
+        for (const auto& m : modes)
+        {
+            std::vector<double> old, now, oldWorst, nowWorst;
+
+            for (int run = 0; run < runs; ++run)
+            {
+                const auto a = measure (size, m.mode, 0);
+                const auto b = measure (size, m.mode, 1);
+                old.push_back (a.percent);
+                now.push_back (b.percent);
+                oldWorst.push_back (a.worstMicroseconds);
+                nowWorst.push_back (b.worstMicroseconds);
+            }
+
+            for (auto* v : { &old, &now, &oldWorst, &nowWorst })
+                std::sort (v->begin(), v->end());
+
+            const auto o = old[runs / 2], n = now[runs / 2];
+            std::printf ("fir step4 cpu (median of %d, 48 kHz, 128 samples, stereo), %d %s: revision 0 %.3f %%; revision 1 %.3f %% (%+.0f %%); "
+                         "worst block %.0f us against %.0f us\n",
+                         runs, size, m.name, o, n, 100.0 * (n / o - 1.0), oldWorst[runs / 2], nowWorst[runs / 2]);
+        }
+    }
+
+    SUCCEED();
+}

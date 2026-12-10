@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -474,4 +475,74 @@ TEST_CASE ("DS P6 step 4: revision 2's Linear phase with S2 keeps the latency", 
 
     for (size_t i = 0; i < now.audio.left.size(); ++i)
         REQUIRE ((std::isfinite (now.audio.left[i]) && std::isfinite (now.audio.right[i])));
+}
+
+// Phase 6 step 4, CPU (docs/phase6-design/core.md, section 6): Linear phase on revision 1
+// (LinearCrossover) against revision 2 (LinearCrossover2, with MULTICOMP-S2's shorter filters),
+// one band and two, in turns within each run, with the worst block.
+TEST_CASE ("ds step4 cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, runs = 5;
+    static const Voice voice (-18.0, -6.0, 4.0);
+
+    struct Timing
+    {
+        double percent = 0.0, worstMicroseconds = 0.0;
+    };
+
+    const auto measure = [] (int revision, bool dual)
+    {
+        DeEsser::Targets targets;
+        targets.linearPhase = true;
+        targets.dual = dual;
+        targets.dspRevision = revision;
+
+        const auto owned = std::make_unique<DeEsser>();
+        auto& dsp = *owned;
+        dsp.setTargets (targets);
+        dsp.setSynchronousDesign (true);
+        dsp.prepare (rate);
+
+        auto signal = voice.audio;
+        const float* keys[] { nullptr, nullptr };
+        std::chrono::duration<double> spent {}, worst {};
+
+        for (int start = 0; start + blockSize <= signal.size(); start += blockSize)
+        {
+            float* channels[] { signal.left.data() + start, signal.right.data() + start };
+            const auto begin = std::chrono::steady_clock::now();
+            dsp.setTargets (targets);
+            dsp.process (channels, 2, keys, 0, blockSize);
+            const auto took = std::chrono::steady_clock::now() - begin;
+            spent += took;
+            worst = std::max (worst, std::chrono::duration<double> (took));
+        }
+
+        return Timing { 100.0 * spent.count() / ((double) signal.size() / rate), 1.0e6 * worst.count() };
+    };
+
+    for (const auto dual : { false, true })
+    {
+        std::vector<double> old, now, oldWorst, nowWorst;
+
+        for (int run = 0; run < runs; ++run)
+        {
+            const auto a = measure (1, dual);
+            const auto b = measure (2, dual);
+            old.push_back (a.percent);
+            now.push_back (b.percent);
+            oldWorst.push_back (a.worstMicroseconds);
+            nowWorst.push_back (b.worstMicroseconds);
+        }
+
+        for (auto* v : { &old, &now, &oldWorst, &nowWorst })
+            std::sort (v->begin(), v->end());
+
+        const auto o = old[runs / 2], n = now[runs / 2];
+        std::printf ("ds step4 cpu (median of %d, 48 kHz, 128 samples, the test voice), linear phase%s: revision 1 %.3f %%; revision 2 %.3f %% (%+.0f %%); "
+                     "worst block %.0f us against %.0f us\n",
+                     runs, dual ? ", two bands" : "", o, n, 100.0 * (n / o - 1.0), oldWorst[runs / 2], nowWorst[runs / 2]);
+    }
+
+    SUCCEED();
 }

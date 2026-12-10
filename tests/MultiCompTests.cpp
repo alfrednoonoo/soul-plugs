@@ -9,9 +9,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -1305,4 +1307,84 @@ TEST_CASE ("MultiComp P6 S2: linear phase with band 4 at -6 dB has no pre-echo 5
     INFO ("pre-echo 5 to 20 ms ahead: revision 1 " << before << " dB, revision 2 " << after << " dB");
     CHECK (before > -80.0);
     CHECK (after < -100.0);
+}
+
+// Phase 6 step 4, CPU (docs/phase6-design/core.md, section 6): Linear phase on revision 1
+// (LinearCrossover) against revision 2 (LinearCrossover2: MULTICOMP-6, 7, 8 and S2), 4 and 8
+// bands at -30 dB and 3:1 on noise, in turns within each run. The worst block is MULTICOMP-7's
+// row: the distributed sums should bring it down to about a third.
+TEST_CASE ("multicomp step4 cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, blocks = 6000, runs = 5;
+
+    struct Timing
+    {
+        double percent = 0.0, worstMicroseconds = 0.0;
+    };
+
+    const auto measure = [] (int numBands, int revision)
+    {
+        auto targets = transparent (CrossoverType::linear, numBands);
+        targets.dspRevision = revision;
+
+        for (auto& band : targets.bands)
+        {
+            band.thresholdDb = -30.0;
+            band.ratio = 3.0;
+        }
+
+        const auto owned = std::make_unique<MultiCompDsp>();
+        auto& dsp = *owned;
+        prepare (dsp, targets);
+
+        float left[blockSize], right[blockSize];
+        float* channels[] { left, right };
+
+        std::mt19937 random (8);
+        std::uniform_real_distribution<float> noise (-0.25f, 0.25f);
+        std::chrono::duration<double> spent {}, worst {};
+
+        for (int block = 0; block < blocks; ++block)
+        {
+            for (int i = 0; i < blockSize; ++i)
+            {
+                left[i] = noise (random);
+                right[i] = noise (random);
+            }
+
+            const auto start = std::chrono::steady_clock::now();
+            dsp.setTargets (targets);
+            dsp.process (channels, 2, nullptr, 0, blockSize);
+            const auto took = std::chrono::steady_clock::now() - start;
+            spent += took;
+            worst = std::max (worst, std::chrono::duration<double> (took));
+        }
+
+        return Timing { 100.0 * spent.count() / ((double) (blocks * blockSize) / rate), 1.0e6 * worst.count() };
+    };
+
+    for (const auto numBands : { 4, 8 })
+    {
+        std::vector<double> old, now, oldWorst, nowWorst;
+
+        for (int run = 0; run < runs; ++run)
+        {
+            const auto a = measure (numBands, 1);
+            const auto b = measure (numBands, 2);
+            old.push_back (a.percent);
+            now.push_back (b.percent);
+            oldWorst.push_back (a.worstMicroseconds);
+            nowWorst.push_back (b.worstMicroseconds);
+        }
+
+        for (auto* v : { &old, &now, &oldWorst, &nowWorst })
+            std::sort (v->begin(), v->end());
+
+        const auto o = old[runs / 2], n = now[runs / 2];
+        std::printf ("multicomp step4 cpu (median of %d, 48 kHz, 128 samples, stereo), Linear %d bands: revision 1 %.3f %%; revision 2 %.3f %% (%+.0f %%); "
+                     "worst block %.0f us against %.0f us\n",
+                     runs, numBands, o, n, 100.0 * (n / o - 1.0), oldWorst[runs / 2], nowWorst[runs / 2]);
+    }
+
+    SUCCEED();
 }

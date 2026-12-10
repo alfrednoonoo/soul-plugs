@@ -557,3 +557,77 @@ TEST_CASE ("eq p6 cpu measurement", "[.measure]")
 
     SUCCEED();
 }
+
+// Phase 6 step 4, CPU (docs/phase6-design/core.md, section 6): Linear phase at each FIR length,
+// revision 0 (LinearPhase) against revision 1 (LinearPhase2), in turns within each run, with the
+// worst 128-sample block. Routing 3 (four FIRs) at 8192 as well.
+TEST_CASE ("eq step4 cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, runs = 5;
+    static const auto input = programme ((int) (4.0 * rate), 5);
+
+    struct Timing
+    {
+        double percent = 0.0, worstMicroseconds = 0.0;
+    };
+
+    const auto measure = [] (int lengthIndex, int routing, int revision)
+    {
+        EqDsp::Targets t;
+        configure (t, 0);
+        t.linearPhase = true;
+        t.firLength = lengthIndex;
+        t.dspRevision = revision;
+        setRouting (t, routing);
+
+        const auto engine = std::make_unique<EqDsp>();
+        auto& dsp = *engine;
+        dsp.setSynchronousDesign (true);
+        dsp.prepare (rate, 2);
+        dsp.snapToTargets (t);
+        dsp.setTargets (t);
+
+        auto s = input;
+        std::chrono::duration<double> spent {}, worst {};
+
+        for (int start = 0; start + blockSize <= s.size(); start += blockSize)
+        {
+            float* channels[] { s.left.data() + start, s.right.data() + start };
+            const auto begin = std::chrono::steady_clock::now();
+            dsp.setTargets (t);
+            dsp.process (channels, 2, blockSize);
+            const auto took = std::chrono::steady_clock::now() - begin;
+            spent += took;
+            worst = std::max (worst, std::chrono::duration<double> (took));
+        }
+
+        return Timing { 100.0 * spent.count() / ((double) s.size() / rate), 1.0e6 * worst.count() };
+    };
+
+    const char* lengths[] { "2048", "4096", "8192", "16384" };
+
+    for (const auto& [lengthIndex, routing] : { std::pair { 0, 0 }, std::pair { 1, 0 }, std::pair { 2, 0 }, std::pair { 3, 0 }, std::pair { 2, 3 } })
+    {
+        std::vector<double> old, now, oldWorst, nowWorst;
+
+        for (int run = 0; run < runs; ++run)
+        {
+            const auto a = measure (lengthIndex, routing, 0);
+            const auto b = measure (lengthIndex, routing, 1);
+            old.push_back (a.percent);
+            now.push_back (b.percent);
+            oldWorst.push_back (a.worstMicroseconds);
+            nowWorst.push_back (b.worstMicroseconds);
+        }
+
+        for (auto* v : { &old, &now, &oldWorst, &nowWorst })
+            std::sort (v->begin(), v->end());
+
+        const auto o = old[runs / 2], n = now[runs / 2];
+        std::printf ("eq step4 cpu (median of %d, 48 kHz, 128 samples, stereo), Linear %s%s: revision 0 %.3f %%; revision 1 %.3f %% (%+.0f %%); "
+                     "worst block %.0f us against %.0f us\n",
+                     runs, lengths[lengthIndex], routing == 3 ? ", four FIRs" : "", o, n, 100.0 * (n / o - 1.0), oldWorst[runs / 2], nowWorst[runs / 2]);
+    }
+
+    SUCCEED();
+}
