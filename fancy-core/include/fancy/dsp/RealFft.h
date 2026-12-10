@@ -61,7 +61,7 @@ public:
         splitIm.assign ((size_t) half + 1, 0.0f);
 
        #if JUCE_MAC || JUCE_IOS
-        vdspSetup.reset (vDSP_create_fftsetup ((vDSP_Length) order, kFFTRadix2));
+        vdspSetup.reset (vdsp::createSetup (order));
        #else
         splitRe2.assign ((size_t) half, 0.0f);
         splitIm2.assign ((size_t) half, 0.0f);
@@ -111,16 +111,7 @@ public:
     void forwardSplit (const float* in, float* re, float* im) noexcept
     {
        #if JUCE_MAC || JUCE_IOS
-        // fft_zrip gives twice the transform, with bin size / 2's real part in im[0].
-        DSPSplitComplex z { re, im };
-        vDSP_ctoz (reinterpret_cast<const DSPComplex*> (in), 2, &z, 1, (vDSP_Length) half);
-        vDSP_fft_zrip (vdspSetup.get(), &z, 1, (vDSP_Length) order, kFFTDirection_Forward);
-        re[half] = im[0];
-        im[0] = 0.0f;
-        im[half] = 0.0f;
-        const auto halfGain = 0.5f;
-        vDSP_vsmul (re, 1, &halfGain, re, 1, (vDSP_Length) half + 1);
-        vDSP_vsmul (im, 1, &halfGain, im, 1, (vDSP_Length) half);
+        vdsp::realForward (vdspSetup.get(), in, re, im, order);
        #else
         auto* zr = splitRe2.data();
         auto* zi = splitIm2.data();
@@ -177,13 +168,7 @@ public:
     void inverseSplit (const float* re, const float* im, float* out) noexcept
     {
        #if JUCE_MAC || JUCE_IOS
-        // fft_zrip takes bin size / 2's real part in im[0], and gives size times the signal.
-        std::memcpy (splitRe.data(), re, sizeof (float) * (size_t) half);
-        std::memcpy (splitIm.data(), im, sizeof (float) * (size_t) half);
-        splitIm[0] = re[half];
-        DSPSplitComplex z { splitRe.data(), splitIm.data() };
-        vDSP_fft_zrip (vdspSetup.get(), &z, 1, (vDSP_Length) order, kFFTDirection_Inverse);
-        vDSP_ztoc (&z, 1, reinterpret_cast<DSPComplex*> (out), 2, (vDSP_Length) half);
+        vdsp::realInverse (vdspSetup.get(), re, im, splitRe.data(), splitIm.data(), out, order);
        #else
         // Z[k] = A[k] + i B[k], A = X[k] + X[k + M], B = (X[k] - X[k + M]) W^-k, X[k + M] = conj X[M - k],
         // as inverse(); the half-size inverse of Z is then size times the signal.
@@ -288,12 +273,7 @@ private:
     std::vector<float> splitRe, splitIm, splitRe2, splitIm2;
 
    #if JUCE_MAC || JUCE_IOS
-    struct SetupDeleter
-    {
-        void operator() (OpaqueFFTSetup* setup) const noexcept { vDSP_destroy_fftsetup (setup); }
-    };
-
-    std::unique_ptr<OpaqueFFTSetup, SetupDeleter> vdspSetup;
+    std::unique_ptr<void, vdsp::SetupDeleter> vdspSetup;
    #endif
 };
 

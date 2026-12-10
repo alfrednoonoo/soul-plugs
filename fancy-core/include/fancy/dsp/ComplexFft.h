@@ -10,7 +10,7 @@
 #include <vector>
 
 #if JUCE_MAC || JUCE_IOS
- #include <Accelerate/Accelerate.h>
+ #include <fancy/dsp/VdspBridge.h>
 #endif
 
 #if ! (JUCE_MAC || JUCE_IOS) && (defined (_M_X64) || defined (__SSE2__))
@@ -60,7 +60,7 @@ public:
             juceFft.reset();
 
        #if JUCE_MAC || JUCE_IOS
-        vdspSetup.reset (order > 0 ? vDSP_create_fftsetup ((vDSP_Length) order, kFFTRadix2) : nullptr);
+        vdspSetup.reset (order > 0 ? vdsp::createSetup (order) : nullptr);
        #else
         stages.clear();
         twiddles.clear();
@@ -110,18 +110,7 @@ public:
         }
 
        #if JUCE_MAC || JUCE_IOS
-        DSPSplitComplex out { outRe, outIm };
-        const auto direction = inverse ? kFFTDirection_Inverse : kFFTDirection_Forward;
-
-        if (inRe == outRe && inIm == outIm)
-        {
-            vDSP_fft_zip (vdspSetup.get(), &out, 1, (vDSP_Length) order, direction);
-        }
-        else
-        {
-            DSPSplitComplex in { const_cast<float*> (inRe), const_cast<float*> (inIm) };
-            vDSP_fft_zop (vdspSetup.get(), &in, 1, &out, 1, (vDSP_Length) order, direction);
-        }
+        vdsp::complexSplit (vdspSetup.get(), inRe, inIm, outRe, outIm, order, inverse);
        #else
         // The inverse: real and imaginary swapped on the way in and out, as in perform().
         const float* sr = inverse ? inIm : inRe;
@@ -413,12 +402,7 @@ private:
     std::unique_ptr<juce::dsp::FFT> juceFft;
 
    #if JUCE_MAC || JUCE_IOS
-    struct SetupDeleter
-    {
-        void operator() (OpaqueFFTSetup* setup) const noexcept { vDSP_destroy_fftsetup (setup); }
-    };
-
-    std::unique_ptr<OpaqueFFTSetup, SetupDeleter> vdspSetup;
+    std::unique_ptr<void, vdsp::SetupDeleter> vdspSetup;
    #endif
 
     std::vector<Stage> stages;
