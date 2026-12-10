@@ -105,6 +105,7 @@ void EqDsp::prepare (double newSampleRate, int numChannels)
     }
 
     linear.prepare (sampleRate);
+    linear2.prepare (sampleRate);
 
     // Phase 4 Wave 3: the spectral stage adds its latency to any oversampling.
     spectral.prepare (sampleRate);
@@ -167,6 +168,7 @@ void EqDsp::reset()
             oversampler->reset();
 
     linear.clear();
+    linear2.clear();
 
     for (auto& delay : dryDelay)
         std::fill (delay.begin(), delay.end(), 0.0f);
@@ -187,6 +189,9 @@ EqDsp::Config EqDsp::configFor (const Targets& targets) const noexcept
     config.linearPhase = targets.linearPhase;
     config.firLength = targets.firLength;
     config.oversampling = targets.linearPhase ? 0 : targets.oversampling;
+
+    // Phase 6 step 4: revision 1's Linear phase is LinearPhase2, switched as any other change.
+    config.newLinear = targets.linearPhase && targets.dspRevision >= 1;
 
     // Phase 4 Wave 3: the stage runs, and its latency counts, only while a band is spectral.
     for (size_t b = 0; b < (size_t) eq::maxBands && ! targets.linearPhase; ++b)
@@ -448,7 +453,11 @@ void EqDsp::applyConfig (const Config& config)
 
     if (config.linearPhase)
     {
-        linear.setLength (config.firLength);
+        if (config.newLinear)
+            linear2.setLength (config.firLength);
+        else
+            linear.setLength (config.firLength);
+
         designRequested.store (true);
     }
 
@@ -517,7 +526,13 @@ void EqDsp::updateLinearDesign (const Targets& targets) noexcept
     if (! requested && designedLength == targets.firLength && designedBands == targets.bands)
         return;
 
-    linear.design (targets.bands, targets.firLength, busChannels.load() >= 2);
+    // The engine the wanted settings' revision selects; a change of revision forces a design.
+    if (targets.dspRevision >= 1)
+        linear2.design (targets.bands, targets.firLength, busChannels.load() >= 2);
+    else
+        linear.design (targets.bands, targets.firLength, busChannels.load() >= 2);
+
+    linearCorrectionNew.store (targets.dspRevision >= 1, std::memory_order_relaxed);
 
     designedBands = targets.bands;
     designedLength = targets.firLength;
@@ -541,7 +556,7 @@ void EqDsp::updateConfig (int numSamples) noexcept
     {
         if (holdSamples > 0)
             holdSamples -= numSamples;
-        else if (! activeConfig.linearPhase || linear.hasFilter())
+        else if (! activeConfig.linearPhase || (activeConfig.newLinear ? linear2.hasFilter() : linear.hasFilter()))
             switchGain.setTarget (1.0);
 
         return;
@@ -1099,7 +1114,11 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
 
     if (activeConfig.linearPhase)
     {
-        linear.process (signal, numChannels, numSamples);
+        if (activeConfig.newLinear)
+            linear2.process (signal, numChannels, numSamples);
+        else
+            linear.process (signal, numChannels, numSamples);
+
         runCharacter (signal, numChannels, numSamples);
     }
     else if (activeConfig.oversampling > 0)

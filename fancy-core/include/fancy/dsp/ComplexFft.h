@@ -4,9 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <numbers>
 #include <vector>
+
+#if JUCE_MAC || JUCE_IOS
+ #include <fancy/dsp/VdspBridge.h>
+#endif
 
 #if ! (JUCE_MAC || JUCE_IOS) && (defined (_M_X64) || defined (__SSE2__))
  #define FANCY_COMPLEX_FFT_SSE 1
@@ -30,6 +35,14 @@ namespace fancy::dsp
 // Scaling: the forward transform is unscaled; the inverse is whatever the engine gives (JUCE's
 // scales by 1 / size, this one doesn't), so callers measure it in prepare(), as StftFrames and
 // SpectralFreeze do. The own engine also works in place. prepare() allocates; perform() doesn't.
+//
+// performSplit() (Phase 6 step 4, P6-CORE-3, docs/phase6-design/core.md section 2.1) takes and
+// gives real and imaginary parts in separate arrays, as the engines hold them, at every order from
+// 0 to 16 and unscaled both ways on every system. On the Mac it's vDSP's fft_zop (or fft_zip in
+// place), called directly; elsewhere it's the Stockham engine above without its interleaving
+// passes, so at the own engine's orders its output equals perform()'s to the bit, and below them a
+// scalar version of the same stages, so no size falls back to JUCE's locked engine. It works in
+// place. perform() is left exactly as it was: saved projects' engines depend on it.
 class ComplexFft
 {
 public:
@@ -42,12 +55,13 @@ public:
         size = 1 << order;
 
         if (! ownEngine || order < minOwnOrder)
-        {
             juceFft = std::make_unique<juce::dsp::FFT> (order);
-            return;
-        }
+        else
+            juceFft.reset();
 
-        juceFft.reset();
+       #if JUCE_MAC || JUCE_IOS
+        vdspSetup.reset (order > 0 ? vdsp::createSetup (order) : nullptr);
+       #else
         stages.clear();
         twiddles.clear();
 
@@ -78,9 +92,65 @@ public:
 
         bufferA.assign ((size_t) (2 * size), 0.0f);
         bufferB.assign ((size_t) (2 * size), 0.0f);
+       #endif
     }
 
+    int getOrder() const noexcept { return order; }
     int getSize() const noexcept { return size; }
+
+    // Unscaled both ways: performSplit (performSplit (x, forward), inverse) is size times x.
+    // Each array holds size values; the output may be the input.
+    void performSplit (const float* inRe, const float* inIm, float* outRe, float* outIm, bool inverse) noexcept
+    {
+        if (size == 1)
+        {
+            outRe[0] = inRe[0];
+            outIm[0] = inIm[0];
+            return;
+        }
+
+       #if JUCE_MAC || JUCE_IOS
+        vdsp::complexSplit (vdspSetup.get(), inRe, inIm, outRe, outIm, order, inverse);
+       #else
+        // The inverse: real and imaginary swapped on the way in and out, as in perform().
+        const float* sr = inverse ? inIm : inRe;
+        const float* si = inverse ? inRe : inIm;
+        float* dr = inverse ? outIm : outRe;
+        float* di = inverse ? outRe : outIm;
+        const auto count = stages.size();
+
+        // One stage reads its input while it writes its output, so a lone stage reads a copy.
+        if (count == 1)
+        {
+            std::memcpy (bufferB.data(), sr, sizeof (float) * (size_t) size);
+            std::memcpy (bufferB.data() + size, si, sizeof (float) * (size_t) size);
+            sr = bufferB.data();
+            si = bufferB.data() + size;
+        }
+
+        for (size_t i = 0; i < count; ++i)
+        {
+            float* yr;
+            float* yi;
+
+            if (i + 1 == count)
+            {
+                yr = dr;
+                yi = di;
+            }
+            else
+            {
+                auto& buffer = (i % 2 == 0) ? bufferA : bufferB;
+                yr = buffer.data();
+                yi = buffer.data() + size;
+            }
+
+            runStage (stages[i], sr, si, yr, yi);
+            sr = yr;
+            si = yi;
+        }
+       #endif
+    }
 
     void perform (const juce::dsp::Complex<float>* input, juce::dsp::Complex<float>* output, bool inverse) noexcept
     {
@@ -122,6 +192,80 @@ private:
         int length, stride;
         size_t twiddle;
     };
+
+   #if ! (JUCE_MAC || JUCE_IOS)
+    void runStage (const Stage& stage, const float* xr, const float* xi, float* yr, float* yi) const noexcept
+    {
+        const auto* t = twiddles.data() + stage.twiddle;
+
+       #if FANCY_COMPLEX_FFT_SSE
+        if (order >= minOwnOrder)
+        {
+            if (stage.length == 2)
+                radix2 (xr, xi, yr, yi, stage.stride);
+            else if (stage.stride == 1)
+                radix4First (xr, xi, yr, yi, stage.length / 4, t);
+            else
+                radix4 (xr, xi, yr, yi, stage.length / 4, stage.stride, t);
+
+            return;
+        }
+       #endif
+
+        if (stage.length == 2)
+            scalarRadix2 (xr, xi, yr, yi, stage.stride);
+        else
+            scalarRadix4 (xr, xi, yr, yi, stage.length / 4, stage.stride, t);
+    }
+
+    // The same stages one value at a time, for the orders the SSE stages can't take (and systems
+    // without SSE): output y_k of butterfly (p, q) goes to s (4 p + k) + q, as in radix4() and
+    // radix4First().
+    static void scalarRadix4 (const float* xr, const float* xi, float* yr, float* yi, int m, int s, const float* t) noexcept
+    {
+        for (int p = 0; p < m; ++p)
+        {
+            const auto w1r = t[p], w1i = t[m + p];
+            const auto w2r = t[2 * m + p], w2i = t[3 * m + p];
+            const auto w3r = t[4 * m + p], w3i = t[5 * m + p];
+
+            for (int q = 0; q < s; ++q)
+            {
+                const auto i0 = s * p + q, i1 = s * (p + m) + q, i2 = s * (p + 2 * m) + q, i3 = s * (p + 3 * m) + q;
+                const auto apcr = xr[i0] + xr[i2], apci = xi[i0] + xi[i2];
+                const auto amcr = xr[i0] - xr[i2], amci = xi[i0] - xi[i2];
+                const auto bpdr = xr[i1] + xr[i3], bpdi = xi[i1] + xi[i3];
+                const auto bmdr = xr[i1] - xr[i3], bmdi = xi[i1] - xi[i3];
+
+                const auto t1r = amcr + bmdi, t1i = amci - bmdr;
+                const auto t2r = apcr - bpdr, t2i = apci - bpdi;
+                const auto t3r = amcr - bmdi, t3i = amci + bmdr;
+
+                const auto o = s * 4 * p + q;
+                yr[o] = apcr + bpdr;
+                yi[o] = apci + bpdi;
+                yr[o + s] = w1r * t1r - w1i * t1i;
+                yi[o + s] = w1r * t1i + w1i * t1r;
+                yr[o + 2 * s] = w2r * t2r - w2i * t2i;
+                yi[o + 2 * s] = w2r * t2i + w2i * t2r;
+                yr[o + 3 * s] = w3r * t3r - w3i * t3i;
+                yi[o + 3 * s] = w3r * t3i + w3i * t3r;
+            }
+        }
+    }
+
+    static void scalarRadix2 (const float* xr, const float* xi, float* yr, float* yi, int s) noexcept
+    {
+        for (int q = 0; q < s; ++q)
+        {
+            const auto ar = xr[q], ai = xi[q], br = xr[q + s], bi = xi[q + s];
+            yr[q] = ar + br;
+            yi[q] = ai + bi;
+            yr[q + s] = ar - br;
+            yi[q + s] = ai - bi;
+        }
+    }
+   #endif
 
    #if FANCY_COMPLEX_FFT_SSE
     void deinterleave (const float* in, float* re, float* im) const noexcept
@@ -256,6 +400,11 @@ private:
 
     int order = 0, size = 1;
     std::unique_ptr<juce::dsp::FFT> juceFft;
+
+   #if JUCE_MAC || JUCE_IOS
+    std::unique_ptr<void, vdsp::SetupDeleter> vdspSetup;
+   #endif
+
     std::vector<Stage> stages;
     std::vector<float> twiddles, bufferA, bufferB;
 };

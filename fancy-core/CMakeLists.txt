@@ -27,6 +27,8 @@ target_sources(fancy_ui INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Popups.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Meter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/LinearCrossover.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/LinearCrossover2.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/VdspBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/MatchedFilters.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/DeEsser.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/DeEsserHistory.cpp"

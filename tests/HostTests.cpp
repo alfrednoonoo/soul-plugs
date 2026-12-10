@@ -6,6 +6,8 @@
 
 #include <fancy/ui/ShellEditor.h>
 
+#include "AllocationCount.h"
+
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -108,6 +110,22 @@ void operator delete (void* memory, std::size_t) noexcept { std::free (memory); 
 void operator delete[] (void* memory, std::size_t) noexcept { std::free (memory); }
 void operator delete (void* memory, const std::nothrow_t&) noexcept { std::free (memory); }
 void operator delete[] (void* memory, const std::nothrow_t&) noexcept { std::free (memory); }
+
+// For other tests (tests/AllocationCount.h): the same count, around any code on this thread.
+namespace fancy::test
+{
+void beginAllocationCount()
+{
+    allocationsWhileCounting.store (0, std::memory_order_relaxed);
+    countingAllocations = true;
+}
+
+int endAllocationCount()
+{
+    countingAllocations = false;
+    return allocationsWhileCounting.load (std::memory_order_relaxed);
+}
+} // namespace fancy::test
 
 namespace
 {

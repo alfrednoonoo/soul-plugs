@@ -3,6 +3,7 @@
 #include "EqFilters.h"
 #include "EqSpectral.h"
 #include "LinearPhase.h"
+#include "LinearPhase2.h"
 
 #include <fancy/dsp/Saturation.h>
 #include <fancy/dsp/Smoother.h>
@@ -45,7 +46,13 @@ public:
 
         // Phase 4 Wave 2 (docs/eq.md): Clean, Subtle or Warm. Clean doesn't run the stage.
         int character = characterClean;
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the engine
+        // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5).
+        int dspRevision = 0;
     };
+
+    static constexpr int latestDspRevision = 1;
 
     // The channel count is the bus's, when it's known: Linear phase designs for it (a mono bus
     // treats every band as Stereo). process() corrects it if the host sends something else.
@@ -73,7 +80,11 @@ public:
     float getSpectralCurveDb (int point) const noexcept { return spectral.getCurveDb (point); }
 
     // P6-EQ-4: the linear-phase FIR's shortfall against the ideal curve (eq::LinearPhase).
-    float getLinearCorrectionDb (int path, int point) const noexcept { return linear.getCorrectionDb (path, point); }
+    float getLinearCorrectionDb (int path, int point) const noexcept
+    {
+        return linearCorrectionNew.load (std::memory_order_relaxed) ? linear2.getCorrectionDb (path, point)
+                                                                    : linear.getCorrectionDb (path, point);
+    }
 
     // Test only: redesign moving bands every this many samples instead of 16.
     void setStepLength (int samples) noexcept { stepLength = std::clamp (samples, 1, (int) stepSamples); }
@@ -100,6 +111,7 @@ private:
         int firLength = 2;
         bool linearPhase = false;
         bool spectral = false; // Phase 4 Wave 3: any band spectral, so the stage runs
+        bool newLinear = false; // Phase 6 step 4: Linear phase on LinearPhase2 (revision 1)
 
         bool operator== (const Config&) const = default;
     };
@@ -187,6 +199,8 @@ private:
     juce::AudioBuffer<float> oversamplingBuffer;
 
     eq::LinearPhase linear;
+    eq::LinearPhase2 linear2;                         // revision 1 (Phase 6 step 4)
+    std::atomic<bool> linearCorrectionNew { false };  // whose correction curve the graph reads
     std::atomic<bool> synchronousDesign { false };
 public:
     // Whether the linear-phase design is behind these settings.
