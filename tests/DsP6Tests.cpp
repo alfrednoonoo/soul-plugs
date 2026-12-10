@@ -394,10 +394,10 @@ double differenceDb (const Render& now, const Render& before)
 {
     auto worst = -400.0;
 
-    for (const auto* channel : { &Stereo::left, &Stereo::right })
+    for (int channel = 0; channel < 2; ++channel)
     {
-        const auto& a = now.audio.*channel;
-        const auto& b = before.audio.*channel;
+        const auto& a = channel == 0 ? now.audio.left : now.audio.right;
+        const auto& b = channel == 0 ? before.audio.left : before.audio.right;
         auto error = 0.0, power = 0.0;
 
         for (size_t i = 0; i < a.size(); ++i)
