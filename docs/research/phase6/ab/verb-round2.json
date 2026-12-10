@@ -1,0 +1,41 @@
+{
+  "name": "Verb revision 2 (P6-VERB-S2 Freeze in long frames, S3 Shimmer's correlated crossfade)",
+  "notes": "Revision 1 (what step 4 makes) against 2, on the default instance's library hall. S2: Freeze jumps on part-way through each clip (a held piano chord and a pad, the design note's). S3: Shimmer 50 %, Octave up and Fifth up (a vocal and a guitar chord). S4 (softer early reflections) reaches Reverb generator modules only, which these settings can't add: judge it in REAPER with a generator set as Small Room and as Drum Room (Early Room), a new instance against one opened from a v1.7.5 project. Air (S1) is a setting, not an engine: judge it in REAPER by turning the knob, 0 against 100 %, on a vocal and a snare through Concert Hall, Cathedral and Bright Hall.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Verb",
+      "path": "%FANCY_VST3%/Soul Verb.vst3",
+      "params": {
+        "Wet": "-12"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s2-freeze": {
+          "moves": [
+            {
+              "param": "Freeze",
+              "kind": "jump",
+              "from": "Off",
+              "to": "On",
+              "period": 8
+            }
+          ]
+        },
+        "s3-shimmer-octave": {
+          "Shimmer": "50",
+          "Shimmer interval": "Octave up"
+        },
+        "s3-shimmer-fifth": {
+          "Shimmer": "50",
+          "Shimmer interval": "Fifth up"
+        }
+      }
+    }
+  }
+}

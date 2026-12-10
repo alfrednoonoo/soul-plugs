@@ -541,7 +541,8 @@ TEST_CASE ("Verb S4: revisions 0 and 1 place impulses; revision 2's set has thei
     const auto two = verb::earlyReflections (type, 8.0, paths, length, rate, 107, 2);
     CHECK (zero == one);
 
-    auto impulses = 0, zeroEnergy = 0.0, twoEnergy = 0.0;
+    auto impulses = 0;
+    auto zeroEnergy = 0.0, twoEnergy = 0.0;
 
     for (int p = 0; p < paths; ++p)
     {

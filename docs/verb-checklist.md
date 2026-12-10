@@ -178,3 +178,18 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [x] Shimmer 75 %, then Freeze: the held sound keeps its octaves and stays at one level.
 - [x] SETUP open: its panel covers the module strip; close it and the strip is back.
 - [x] Automate Freeze and Shimmer, render offline twice: the renders match.
+
+## Phase 6 round 2: Air, Freeze, Shimmer and early reflections (v1.7.6)
+
+- [ ] A project saved with v1.7.5 that uses Verb (a library IR, a Reverb Generator with Early Room, Freeze and Shimmer) sounds exactly as it did; its generator card reads Air 0 %, and its File card's Air checkbox is off.
+- [ ] New instance, add a Reverb Generator: the card is wider, with **Air** at 100 % beside Spread in the top row; the cards after it move along the rack. Double-click Air: it goes back to 100 %. Type a value: it takes it.
+- [ ] Air 0 against 100 % on a vocal and a snare, Decay 2 s: at 100 % the tail's top dies away sooner and the hall sounds bigger and more natural; the start sounds the same. The IR rebuilds with the usual crossfade.
+- [ ] Early **Plate**: Air drops to 0 %. Back to **Hall**: Air goes back to 100 %. Air can still be set by hand on a plate.
+- [ ] File module, choose **Halls/Concert Hall**: an **Air** checkbox shows beside Mix to mono, ticked. Choose **Plates/Vocal Plate**: unticked. Browse to your own WAV: the checkbox hides.
+- [ ] Concert Hall, Air off against on: on is darker in the tail, the level about the same.
+- [ ] New instance, a held piano chord through Concert Hall, Freeze on: the held sound is smooth, with no fast flutter, and starts a moment (a few tens of ms) after the button. Against a v1.7.5 project's Freeze the hold is clearly smoother.
+- [ ] Freeze on and off quickly several times, at buffer sizes 64, 512 and 2048: no clicks, no dropouts.
+- [ ] New instance, Shimmer 50 %, Octave up, on a vocal and a guitar chord: the shimmer is even, no fluttering at about 50 times a second; held notes don't waver. Its amount sounds about as it did in v1.7.5.
+- [ ] Shimmer 100 %, Fifth up, Metal Ping: it still never gets much louder than the notes.
+- [ ] New instance, a Reverb Generator set as Small Room (Early Room, Size 5 m) on a snare and a hand clap: the early reflections sound softer and less metallic than in a v1.7.5 project's, at the same level.
+- [ ] Render offline twice, with Freeze automated: the renders match.

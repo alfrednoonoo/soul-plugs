@@ -139,3 +139,27 @@ Source position (round 1, step 6) stayed low in round 2: S4 is the cheaper step 
 ## 7. Order of work and release
 
 After step 4 (`core.md`), whose VERB-5 the longer capture needs. One push: Air (the pass, the settings, the recipes' values, both cards), revision 2's Freeze, the `correlated` shifter mode with Verb's loop on it, revision 2's reflections, tests, manual, checklist. Then the A/B on your clips: S2, S3 and S4 against revision 1; Air at 0 against 100 on a vocal and a snare through Concert Hall, Cathedral and Bright Hall.
+
+## As built (10 December 2026, branch `p6-verb-rev2`)
+
+One push, as section 7 says: Air (the pass, the setting, the recipes' values, both cards), revision 2's Freeze, the `correlated` shifter mode with Verb's loop on it, revision 2's reflections, tests, manual, checklist, and an A/B file for S2 and S3 (`docs/research/phase6/ab/verb-round2.json`, `"old": 1`). Code: `plugins/verb/src/IrBuilder.*` (Air, reflections), `VerbW3.*` and `VerbDsp.*` (Freeze, the loop), `VerbChain.*`, `VerbLibrary.*`, `VerbProcessor.cpp`, `ModuleRack.*`; the shifter in `fancy-core/include/fancy/dsp/PitchShifter.h`. Tests: `tests/VerbRound2Tests.cpp`.
+
+- **S1, Air.** `verb::applyAir` is the model's pass to the line: 1024 points at 48 kHz (scaled with the rate), hop 256, Hann both ways, normalised overlap-add, frame centre times from the padded start. It runs two channels at a time as L + iR through `ComplexFft::performSplit`, since the gains are real and the same at +f and -f. The generator applies it after Attack, on its own output, before adding to the IR. So its unit-energy gain is set first, and Air costs level as the model's does.
+  - The setting is the generator's 13th (`maxSettings` 12 to 13). It defaults to 0, which is what a saved module without it reads; `makeModule()` writes 100. The knob resets to 100. Choosing Early = Plate sets 0 and leaving Plate sets 100, on the card (D2). The factory preset "Plate" sets 0.
+  - **Library IRs.** Each recipe's `air` sits beside its name, not in its chain, so the packed audio is unchanged. It's packed with the entry (library format `FVL2`). `loadLibrary()` and the factory presets write it to the File module as `air`; `loadFile()` removes it. The pass runs on the library audio at 48 kHz, then the IR is scaled back to its own `outputEnergy` (the library's loudness measure), so the library stays level-matched.
+  - The host harness has no module-settings count, so there was nothing to update.
+- **S2, Freeze.** The capture has its own buffers (`beginCapture`, `analyse`, `finishCapture`), so a sound still releasing plays on while it runs. Frames are analysed per chunk, not per callback: one per 256 samples of each chunk, at least one. VerbDsp's chunks are at most 2048 samples, so a block of 8192 still captures in its first chunk.
+  - The history ring is 2^16 samples per channel at 48 kHz, not 2^17: eight long frames plus 8192 samples cover the at most eight chunks of under 512 samples a capture can span.
+  - Revisions 0 and 1 run the old `capture()` in short frames, unchanged.
+  - At 384 kHz the long frame is 2^17 points, one order past the range `performSplit`'s comment names; the Stockham engine has no limit there.
+- **S3, the crossfade. Changed from section 3's formula.** Applied as written, the formula's gains jump when the heads swap roles (at u = 1/2 the arriving head's gain goes from b to a). In the model that's a step 67 times the input's largest on a 220 Hz tone, and 13 times at 110 Hz.
+  - As built, each head's gain is e - c/2, where c is the cosine of its grain's phase and e = sqrt ((1 - c² (1 - ρ) / 2) / (2 (1 + ρ))). This is the same rule, g₁² + g₂² + 2ρ g₁g₂ = 1, written symmetrically. ρ = 1 gives today's raised cosines and ρ = 0 an equal-power fade, and a head still starts at 0 and ends at 1.
+  - ρ is held to -0.9 to 1. At -0.5, 220 Hz loses 1.6 dB with 4.2 dB ripple, because the heads cancel there.
+  - Model (8 s of noise): ripple 0.22 dB (today 3.10), level -0.02 dB. Sines from 110 Hz to 3 kHz: ripple at most 0.14 dB, level within 0.01 dB. No sample step larger than the input's twice.
+  - The loop's trim is 0.86383 (-1.27 dB), applied before the guard, so the guard sees what it did.
+- **S4, reflections.** `verb::earlyReflections()` and `softReflection()`. The scattered burst draws from its own seeded generator, so the tail's noise is drawn as before. The shelf is a first-order bilinear shelf with its corner at 2 kHz and high gain sqrt (7.5/16), so the analogue shelf is -3 dB at 8 kHz. Digitally at 48 kHz it is -0.48 dB at 1 kHz, -1.34 at 2 kHz and -3.05 at 8 kHz, and each bounce takes 3.17 dB off 8-20 kHz against below 250 Hz. The set is scaled to the impulses' energy, with impulses landing on the same sample summed as before.
+- **Tests, checked against the model first:**
+  - Air's T30 at 100 % against 0 % follows the model at 1, 4, 8 and 16 kHz (0.943, 0.78, 0.61, 0.35; seed to seed within 0.03), within 6 % and 10 %. This replaces section 1's ratios against 1 kHz: the C++ generator's noise isn't the model's, and Air's own effect varies far less from draw to draw.
+  - Freeze roughness: under 6 %, against over 15 % in short frames. Section 2 said 3 %, but the model's 1.3 % was one draw. Over 20 draws long frames give 0.9 to 4.6 % (median 2.4) and short ones 18.0 to 26.5 %.
+  - The S3 noise ripple test runs on 8 s of noise: on 2 s, the estimate's own noise is a large part of 0.5 dB.
+- **CPU:** to come from the run (the existing `verb w3 cpu measurement` covers Freeze and Shimmer).

@@ -8,7 +8,9 @@ target_sources(verb-library PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/VerbChain.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/IrBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/VerbLibrary.cpp"
-    "${CMAKE_SOURCE_DIR}/fancy-core/src/MatchedFilters.cpp")
+    "${CMAKE_SOURCE_DIR}/fancy-core/src/MatchedFilters.cpp"
+    # Phase 6 round 2: the IR builder's Air pass uses ComplexFft, which calls vDSP on the Mac.
+    "${CMAKE_SOURCE_DIR}/fancy-core/src/VdspBridge.cpp")
 
 # Phase 4 Wave 1: the IR builder's EQ module uses fancy-core's matched filters.
 target_include_directories(verb-library PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/fancy-core/include")
