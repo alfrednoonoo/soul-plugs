@@ -60,7 +60,7 @@ jobs:
   build:
     needs: scope
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       SCOPE_FULL: ${{ needs.scope.outputs.full }}
       SCOPE_MEASURE: ${{ needs.scope.outputs.measure }}

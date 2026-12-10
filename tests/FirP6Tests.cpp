@@ -105,7 +105,8 @@ struct Case
 };
 
 template <typename Engine, typename Settings>
-Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize, int revision = 0, int* latency = nullptr)
+Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize, int revision = 0, int* latency = nullptr,
+            bool changesCurves = true)
 {
     constexpr int numSamples = 72000;
     const auto left = programme (numSamples, 1, 0.3f), right = programme (numSamples, 2, 0.15f), key = programme (numSamples, 3, 0.5f);
@@ -139,7 +140,7 @@ Render run (const Case& c, fir::Shared& shared, Settings settings, int blockSize
 
     for (int position = 0, block = 0; position < numSamples; position += blockSize, ++block)
     {
-        if (! changed && position >= numSamples / 2)
+        if (changesCurves && ! changed && position >= numSamples / 2)
         {
             changeCurves (shared);
             changed = true;
@@ -305,6 +306,9 @@ TEST_CASE ("fir p6 cpu measurement", "[.measure]")
 // at every size and mode, mono and stereo, with and without a key, Low latency, Mid/Side and
 // Convolve L/R, in small and large blocks. The display isn't compared (it rounds alike, but a
 // column can tip). Model: float32 against exact -135 dB, so two engines about -132 dB.
+// The curves hold still: a staged frame reads them when its masks are worked out, up to N / 8
+// after the frame ends, so a change that falls in between reaches that frame in revision 1 and
+// the next in revision 0 (as from 8192 up already); the other tests cover curve changes.
 TEST_CASE ("FIR P6 step 4: revision 1 is revision 0 to -120 dB, delayed by its staging", "[fir][p6]")
 {
     const auto c = GENERATE (Case { 128, false, false, false, fir::eq, 2, 0, false },
@@ -335,8 +339,8 @@ TEST_CASE ("FIR P6 step 4: revision 1 is revision 0 to -120 dB, delayed by its s
     fir::Shared sharedNew, sharedOld;
     auto latencyNew = 0, latencyOld = 0;
 
-    const auto now = run<fir::SpectralEngine> (c, sharedNew, fir::FrameSettings {}, blockSize, 1, &latencyNew);
-    const auto old = run<fir::SpectralEngine> (c, sharedOld, fir::FrameSettings {}, blockSize, 0, &latencyOld);
+    const auto now = run<fir::SpectralEngine> (c, sharedNew, fir::FrameSettings {}, blockSize, 1, &latencyNew, false);
+    const auto old = run<fir::SpectralEngine> (c, sharedOld, fir::FrameSettings {}, blockSize, 0, &latencyOld, false);
 
     const auto staged = c.size >= 1024 && c.size < 8192 ? c.size / 8 : 0;
     REQUIRE (latencyNew - latencyOld == staged);
