@@ -269,13 +269,17 @@ TEST_CASE ("Sature Response: quiet material keeps its tone at either end", "[sat
     constexpr double rate = 48000.0;
     const auto response = GENERATE (-1.0, 1.0);
 
+    // At -50 dBFS RMS: Response's 12 dB lift at the driven end, on top of Drive 12, puts a -40 dBFS
+    // tone at the curve near -13 dBFS peak, where it compresses (-0.33 dB at 20 Hz, run 48648416457).
+    // At low level E and its inverse cancel exactly, so the deviation falls with the square of the
+    // level: about 0.03 dB here.
     auto t = tape (0);
     t.response = response;
-    const auto reference = gainDb (t, 1000.0, -40.0, rate);
+    const auto reference = gainDb (t, 1000.0, -50.0, rate);
 
     for (const auto hz : { 20.0, 100.0, 5000.0, 10000.0, 16000.0 })
     {
-        const auto relative = gainDb (t, hz, -40.0, rate) - reference;
+        const auto relative = gainDb (t, hz, -50.0, rate) - reference;
         INFO ("Response " << response << ", " << hz << " Hz against 1 kHz: " << relative << " dB");
         CHECK (std::abs (relative) < 0.2);
     }
