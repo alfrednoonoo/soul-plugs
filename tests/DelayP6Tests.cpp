@@ -204,7 +204,7 @@ TEST_CASE ("Delay P6: at revision 1, still settings render as v1.7.4, to the bit
 {
     const auto variant = GENERATE (0, 1, 2, 3, 4, 5);
     INFO ("variant " << variant);
-    CHECK (differences (variant, DelayDsp::latestDspRevision, false) == 0);
+    CHECK (differences (variant, 1, false) == 0);
 }
 
 TEST_CASE ("Delay P6-DELAY-1: at revision 1, moving Mod rate doesn't click", "[delay][p6]")
@@ -222,7 +222,7 @@ TEST_CASE ("Delay P6-DELAY-1: at revision 1, moving Mod rate doesn't click", "[d
 
     const auto toneStep = 2.0 * pi * 1000.0 / rate * 0.5;
     const auto before = worstStep (renderTone (0, change), 4800);
-    const auto after = worstStep (renderTone (DelayDsp::latestDspRevision, change), 4800);
+    const auto after = worstStep (renderTone (1, change), 4800);
 
     CAPTURE (toneStep, before, after);
     CHECK (before > 5.0 * toneStep);
@@ -242,7 +242,7 @@ TEST_CASE ("Delay P6-DELAY-1: at revision 1, moving Random doesn't click", "[del
 
     const auto toneStep = 2.0 * pi * 1000.0 / rate * 0.5;
     const auto before = worstStep (renderTone (0, change), 4800);
-    const auto after = worstStep (renderTone (DelayDsp::latestDspRevision, change), 4800);
+    const auto after = worstStep (renderTone (1, change), 4800);
 
     CAPTURE (toneStep, before, after);
     CHECK (before > 5.0 * toneStep);
@@ -271,7 +271,7 @@ TEST_CASE ("Delay P6-DELAY-6: at revision 1, Character Amount and Duck's thresho
     // revision 0, 0.0650 at revision 1, the glide passing through the brighter settings).
     const auto toneStep = 2.0 * pi * 1000.0 / rate * 0.5;
     const auto tapeBefore = worstStep (renderTone (0, tapeChange), 14400);
-    const auto tapeAfter = worstStep (renderTone (DelayDsp::latestDspRevision, tapeChange), 14400);
+    const auto tapeAfter = worstStep (renderTone (1, tapeChange), 14400);
     CAPTURE (toneStep, tapeBefore, tapeAfter);
     CHECK (tapeAfter <= 1.02 * toneStep);
 
@@ -289,7 +289,7 @@ TEST_CASE ("Delay P6-DELAY-6: at revision 1, Character Amount and Duck's thresho
     };
 
     const auto duckBefore = renderTone (0, duckChange);
-    const auto duckAfter = renderTone (DelayDsp::latestDspRevision, duckChange);
+    const auto duckAfter = renderTone (1, duckChange);
     const auto steady = levelAt (duckBefore, 13000);
     const auto early0 = levelAt (duckBefore, 14400 + 96);
     const auto early1 = levelAt (duckAfter, 14400 + 96);
@@ -372,7 +372,7 @@ void switchFeatures (DelayDsp::Targets& t, int step)
 TEST_CASE ("Delay P6-DELAY-3: every preset with plain taps renders as v1.7.4 in random blocks, to the bit", "[delay][p6]")
 {
     const auto preset = GENERATE (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
-    const auto revision = GENERATE (0, DelayDsp::latestDspRevision);
+    const auto revision = GENERATE (0, 1);
     INFO ("preset " << preset << ", revision " << revision);
 
     auto now = presetTargets (preset);

@@ -137,3 +137,13 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [x] Freeze with Pitch +12: the frozen loop holds its pitch instead of climbing.
 - [x] Reverse with Pitch +7: the reversed repeats are higher, each echo once.
 - [x] Type `7`, `-12` and `-0.1` into Pitch: they show `+7.00 st`, `-12.00 st` and `-0.10 st`.
+
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] The Motion page shows Flutter right of Amount, the same size, at 0 %; nothing else moved (100 % and 200 %).
+- [ ] A project saved with v1.7.5 that uses Delay sounds exactly as before.
+- [ ] Tape Echo on a sustained pad, Random 100 % (a new instance): the drift wanders with no ticks, and never sounds wider than Depth.
+- [ ] Flutter 30 % and 100 % on a piano through Tape Echo: a fast, fine tape shimmer; 0 % is gone. Turning it while playing doesn't click.
+- [ ] Four taps on 1/8, 1/4, 3/8 and 1/2 with Feedback 50 % on a snare: turn on Nudge repeats off the grid in EDIT. The stacked repeats blur into a wash; still on the beat. Off again: as before.
+- [ ] A 30 ms tap at Feedback 80 % with Nudge on: no audible change in pitch of the ringing.
+- [ ] Hover over Flutter and over the Nudge checkbox: each tooltip shows.

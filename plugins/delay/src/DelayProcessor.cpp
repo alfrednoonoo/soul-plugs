@@ -243,6 +243,13 @@ fancy::FancyProcessor::Layout createLayout()
                                                .withValueFromStringFunction ([] (const juce::String& text) { return juce::jlimit (-12.0f, 12.0f, fancy::parseNumber (text)); })));
     }
 
+    // Phase 6 round 2 (docs/phase6-design/delay.md), appended: Flutter per tap (P6-DELAY-8) and
+    // Nudge repeats off the grid (P6-DELAY-S2). 0 and off are the delay as it was.
+    for (int tap = 0; tap < delay::maxTaps; ++tap)
+        layout.add (percent (DelayProcessor::id (tap, "flutter"), "Tap " + juce::String (tap + 1) + " Flutter", 0.0f));
+
+    layout.add (toggle ("offGrid", "Nudge repeats off the grid", false));
+
     return layout;
 }
 
@@ -311,7 +318,7 @@ DelayProcessor::DelayProcessor()
                                     value ("mult"), value ("fb"), value ("lp"), value ("hp"), value ("bits"), value ("width"), value ("vol"),
                                     value ("pan"), value ("ping"), value ("inloop"), value ("sat"),
                                     value ("char"), value ("charAmt"), value ("modRate"), value ("modDepth"), value ("modRand"), value ("diff"),
-                                    value ("modShape"), value ("modStereo"), value ("reverse"), value ("pitch") };
+                                    value ("modShape"), value ("modStereo"), value ("reverse"), value ("pitch"), value ("flutter") };
     }
 
     // Phase 6 (P6-DELAY-4): rings only for the taps in use.
@@ -432,6 +439,7 @@ DelayDsp::TapSpec DelayProcessor::readTap (int tap) const
 
     spec.reverse = isOn (values.reverse);
     spec.pitchSemitones = (double) load (values.pitch);
+    spec.flutter = (double) load (values.flutter) * 0.01;   // Phase 6 round 2
 
     return spec;
 }
@@ -459,6 +467,7 @@ DelayDsp::Targets DelayProcessor::readTargets() const
 
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();
+    targets.offGrid = read ("offGrid") >= 0.5f;   // Phase 6 round 2 (P6-DELAY-S2)
     return targets;
 }
 
@@ -560,7 +569,7 @@ void DelayProcessor::resetTap (int tap)
 {
     static const char* const suffixes[] { "on", "solo", "mode", "ms", "note", "feel", "mult", "fb", "lp", "hp", "bits", "width", "vol", "pan", "ping", "inloop", "sat",
                                           "char", "charAmt", "modRate", "modDepth", "modRand", "diff", "modShape", "modStereo",
-                                          "reverse", "pitch" };
+                                          "reverse", "pitch", "flutter" };
 
     for (const auto* suffix : suffixes)
     {

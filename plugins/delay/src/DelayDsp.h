@@ -45,6 +45,9 @@ public:
         // tap as it was, to the bit.
         bool reverse = false;
         double pitchSemitones = 0.0;    // -12 to 12
+
+        // Phase 6 round 2 (P6-DELAY-8): fast tape flutter, 0 to 1. 0 is the tap as it was, to the bit.
+        double flutter = 0.0;
     };
 
     struct Targets
@@ -68,11 +71,27 @@ public:
         double hostPpq = 0.0;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-DELAY-1 and P6-DELAY-6.
+        // engine (projects saved before Phase 6); 1 adds P6-DELAY-1 and P6-DELAY-6; 2 (Phase 6
+        // round 2, docs/phase6-design/delay.md) Motion's random part through two one-poles (P6-DELAY-S1).
         int dspRevision = 0;
+
+        // Phase 6 round 2 (P6-DELAY-S2): each tap's time moved to the nearest prime sample count,
+        // within 1 ms. Off is the delay as it was, to the bit.
+        bool offGrid = false;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // P6-DELAY-S1: the walk's gain, so its peak pitch stays within 10 % of Depth (the note's 0.82
+    // came from numpy's noise; with this engine's, 0.82 peaks at 1.107 x Depth and 0.81 at 1.094).
+    static constexpr double walkGain = 0.81;
+
+    // P6-DELAY-8: Flutter 100 % is 3 cents rms around 8 Hz, held under 12 cents, and each tap's read
+    // sits 0.5 ms x Flutter later so the movement never reaches ahead of the tap's time.
+    static constexpr double flutterRmsCents = 3.0, flutterLimitCents = 12.0, flutterHz = 8.0, flutterQ = 0.7, flutterLeadMs = 0.5;
+
+    // P6-DELAY-S2: the prime nearest n within limit samples (n + d before n - d), else n.
+    static int nearestPrime (int n, int limit) noexcept;
 
     // tanh within 5e-4, never above 1 in size (Phase 3 Q2.3).
     static double fastTanh (double x) noexcept;
@@ -95,6 +114,12 @@ public:
 
     // The tap's current delay. Exposed for tests.
     int getDelaySamples (int tap) const noexcept { return taps[(size_t) tap].targetDelay; }
+
+    // P6-DELAY-8: the tap's flutter displacement now, in samples (lead included), for tests.
+    double getFlutterSamples (int tap) const noexcept { return taps[(size_t) tap].flutterNowSamples; }
+
+    // P6-DELAY-S1: the left read's Motion offset now, in samples, for tests.
+    double getMotionSamples (int tap) const noexcept { return taps[(size_t) tap].motionNowSamples; }
 
     // Phase 4 Wave 3: how far ahead of the tap time a pitched tap reads the ring, the shifter's
     // average delay; and the reverse window, for tests.
@@ -200,6 +225,18 @@ private:
         int reverseWindow = 1, reverseK = 0, sinceJump = 1 << 30;
         double reverseDelay = 0.0;
         fancy::dsp::Svf reverseLowpass[2], reverseHighpass[2];
+
+        // Phase 6 round 2. S1: the walk's second one-pole. DELAY-8: Flutter's amount, its noise
+        // and two band-passes, run every flutterStep samples, and the read's displacement in
+        // samples at Flutter 100 % (from, to) between those steps. S2: the time last nudged.
+        double walk2 = 0.0;
+        Smoother flutterAmount;
+        std::uint32_t flutterNoise = 1;
+        double flutterX1[2] {}, flutterX2[2] {}, flutterY1[2] {}, flutterY2[2] {};
+        double flutterFrom = 0.0, flutterTo = 0.0, flutterNowSamples = 0.0, motionNowSamples = 0.0;
+        int flutterCountdown = 0, index = 0;
+        bool flutterRunning = false;
+        int offGridFor = -1, offGridResult = 0;
     };
 
     void updateCoefficients (Tap&) noexcept;
@@ -223,6 +260,10 @@ private:
     int reverseWindowFor (const Tap&) const noexcept;
     void restartReverse (Tap&) noexcept;
     void followHostGrid (Tap&) noexcept;
+
+    // Phase 6 round 2 (P6-DELAY-8).
+    void resetFlutter (Tap&) noexcept;
+    void stepFlutter (Tap&) noexcept;
 
     double rate = 44100.0;
     int ringSize = 0, ringMask = 0, maxDelaySamples = 1, fadeSamples = 1;
@@ -259,4 +300,10 @@ private:
     int pitchLead = 1, reverseFade = 1, shifterWarm = 1;
     bool hostPlaying = false;
     double hostPpq = 0.0, hostBpm = 120.0;
+
+    // Phase 6 round 2. DELAY-8: the step (samples), the band-pass at the step's rate, the noise's
+    // scale to cents, the lead and the leak. S2: Nudge repeats off the grid.
+    int flutterStep = 16;
+    double flutterB0 = 0.0, flutterA1 = 0.0, flutterA2 = 0.0, flutterScale = 0.0, flutterLead = 0.0, flutterLeak = 1.0;
+    bool offGrid = false;
 };

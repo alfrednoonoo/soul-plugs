@@ -96,3 +96,13 @@ Feedback polarity would need a per-tap switch, and there's no free place for one
 ## 6. Order of work and release
 
 One push: revision 2's walk, Flutter, off the grid, their controls, tests, manual and checklist. Then the A/Bs on your clips.
+
+## As built (10 December 2026, branch `p6-delay-rev`)
+
+One push, as section 6 says. Code: `plugins/delay/src/DelayDsp.*`, `DelayProcessor.*`, `DelayEditor.*`. Tests: `tests/DelayRound2Tests.cpp`. A/B file: `docs/research/phase6/ab/delay-round2.json` (`"old": 1`; Flutter and off the grid are settings, judged in REAPER).
+
+- **S1:** revision 2 runs the same targets through two one-poles at 12 x Rate / fs. **The gain is 0.81, not 0.82:** the note's 0.82 came from numpy's noise; with the engine's own noise (an LCG from seed 1) a scratch model of the exact code peaks at 11.07 to 11.09 cents with 0.82 (Depth 10, Rate 0.3 to 10 Hz, one minute), 1.107 x Depth, and at 10.94 with 0.81, inside D1's 10 %. Largest pitch change in a sample: 0.006 cents at 0.8 Hz, 0.085 at 10 Hz. Random 0 renders the sine to the bit.
+- **Flutter:** as section 2, with the displacement integrated per step with a 1 s leak (the model removed drift with a 1 s moving average). With the engine's noise the displacement reaches 5 to 6.4 samples at 48 kHz (the model's 21.5 came from its drift removal), well inside the 24-sample lead, and the clamp at ±lead never acts in ten minutes. Rms 2.83 cents (the soft limit and the band-pass's shape), Welch peak 7.5 Hz, 76 % of the energy in 5 to 15 Hz, 2.3 % above 30 Hz. The per-tap seeds differ, so taps flutter apart.
+- **Off the grid:** the model's table to the sample (12007, 24001, 35999, 48017, 1439 at 48 kHz); repeats of the five taps share no sample in 4 s at 44.1 to 192 kHz (today 11 at 48 kHz).
+- **Layout:** Flutter at (controlsCardX + 78, cardY + 58, 62, 78) in Amount's style; the checkbox at drawer (340, 178, 240, 20). The Motion screenshot's Flutter shows 0 %, as mockup 85.
+- **CPU:** `delay round 2 cpu measurement` (four Tape taps, Random 100 %: revision 1, revision 2, + Flutter, + off the grid). Figures to come from the run.
