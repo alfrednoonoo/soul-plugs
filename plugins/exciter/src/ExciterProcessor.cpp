@@ -385,6 +385,23 @@ void ExciterProcessor::runAnalysis()
     analysed = true;
 }
 
+bool ExciterProcessor::waitForBackgroundWork (int)
+{
+    if (getApvts().getRawParameterValue ("autoGain")->load (std::memory_order_relaxed) < 0.5f)
+        return true;
+
+    bool stale;
+    {
+        const juce::SpinLock::ScopedLockType lock (analysisLock);
+        stale = ! analysed || analysedKey != keyFor (readTargets());
+    }
+
+    if (stale)
+        runAnalysis();
+
+    return true;
+}
+
 void ExciterProcessor::AnalysisThread::run()
 {
     while (! threadShouldExit())

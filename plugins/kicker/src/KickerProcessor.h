@@ -26,6 +26,10 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
 
+    // Auto gain's measurement is current before audio is judged (tests, offline checks): the
+    // analysis thread's timing otherwise decides when the trim moves.
+    bool waitForBackgroundWork (int timeoutMs) override;
+
     ~KickerProcessor() override;
 
     // Phase 4 Wave 1 (docs/kicker.md).

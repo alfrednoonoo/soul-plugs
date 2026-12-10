@@ -22,6 +22,10 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
 
+    // Auto gain's measurement is current before audio is judged (tests, offline checks): the
+    // analysis thread's timing otherwise decides when the trim moves.
+    bool waitForBackgroundWork (int timeoutMs) override;
+
     // Phase 4 Wave 1 (docs/exciter.md): what a private copy of the path does at these settings.
     // THD of a -12 dBFS tone an octave above Freq (Decision 1 A), and the gain it gives pink
     // noise at -18 dBFS RMS, which Auto gain cancels. Deterministic.
