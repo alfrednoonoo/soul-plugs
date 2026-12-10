@@ -359,7 +359,8 @@ RoomEditor::RoomEditor (RoomProcessor& processor)
       lowDecayKnob (parameter ("lowDecay"), "Low decay", purple, drawerKnobStyle, true),
       attackKnob (parameter ("attack"), "Attack", purple, drawerKnobStyle),
       shimmerKnob (parameter ("shimmer"), "Shimmer", purple, drawerKnobStyle),
-      intervalDropdown (parameter ("shimmerPitch"))
+      intervalDropdown (parameter ("shimmerPitch")),
+      randomModCheckbox (parameter ("randomMod"), "Random mod", purple)
 {
     auto& body = getBody();
 
@@ -524,6 +525,12 @@ RoomEditor::RoomEditor (RoomProcessor& processor)
     for (juce::Component* item : std::initializer_list<juce::Component*> {
              &shimmerTitle, &intervalLabel, &shimmerNote, &shimmerKnob, &intervalDropdown })
         drawer.addAndMakeVisible (item);
+
+    // Phase 6 round 2 (reference/phase6/84__room_p6_random_mod_mockup.png): Random mod under Mod
+    // rate, in the space above Auto gain.
+    randomModCheckbox.setBounds (530, 226, 110, 20);
+    randomModCheckbox.setTooltip ("The lines wander at random instead of swaying in sine waves: a smoother tail, with no steady pitch wobble.");
+    drawer.addAndMakeVisible (randomModCheckbox);
 
     body.addChildComponent (drawer);
     editLink.onClick = [this] { drawer.setVisible (! drawer.isVisible()); };

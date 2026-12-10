@@ -93,6 +93,9 @@ private:
     fancy::ui::Knob shimmerKnob;
     fancy::ui::ParamDropdown intervalDropdown;
 
+    // Phase 6 round 2 (reference/phase6/84__room_p6_random_mod_mockup.png): under Mod rate.
+    fancy::ui::ParamCheckbox randomModCheckbox;
+
     // The I/O pill counts the sidechain's two pins.
     int getShownInputs() override
     {

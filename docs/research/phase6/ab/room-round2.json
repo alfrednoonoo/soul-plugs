@@ -1,0 +1,43 @@
+{
+  "name": "Room revision 1 (P6-ROOM-S1 one tone at every Quality and Mod, S2 Shimmer's correlated crossfade, S3 softer early reflections)",
+  "notes": "Revision 0 (what v1.7.5 saves) against 1, at 48 kHz. S1: the defaults (Normal, Mod 25 %) should sound alike, since revision 1's target is that tone; Mod 0 and High should now sound like the defaults too (before, Mod 0 was brighter). A snare and a vocal (the design note's). S2: Shimmer 50 %, Octave up, Decay 3 s. S3: Early reflections 0 dB, Size 30 %, on a snare and a clap. The 96 kHz file (room-round2-96k.json) runs S1 at that rate; for 44.1 kHz, copy it with sampleRate 44100. Random mod (P6-ROOM-5) is a setting, not an engine: judge it in REAPER on a sustained piano and a pad, Mod 25 % and 60 %, off against on.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Room",
+      "path": "%FANCY_VST3%/Soul Room.vst3",
+      "params": {
+        "Wet": "-12",
+        "Dry": "0"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 0,
+      "settings": {
+        "s1-defaults": {},
+        "s1-mod0": {
+          "Mod": "0"
+        },
+        "s1-high": {
+          "Quality": "High"
+        },
+        "s1-eco-mod0": {
+          "Quality": "Eco",
+          "Mod": "0"
+        },
+        "s2-shimmer": {
+          "Shimmer": "50",
+          "Shimmer interval": "Octave up",
+          "Decay": "3"
+        },
+        "s3-reflections": {
+          "Size": "30",
+          "Early reflections": "0"
+        }
+      }
+    }
+  }
+}

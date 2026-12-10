@@ -1,0 +1,30 @@
+{
+  "name": "Room revision 1 at 96 kHz (P6-ROOM-S1)",
+  "notes": "S1 at 96 kHz: revision 0's top end rang longer at 96 kHz (0.85 of Decay at 8 kHz against 0.59 at 48); revision 1 should sound like the 48 kHz defaults. A snare and a vocal.",
+  "sampleRate": 96000,
+  "plugins": [
+    {
+      "label": "Soul Room",
+      "path": "%FANCY_VST3%/Soul Room.vst3",
+      "params": {
+        "Wet": "-12",
+        "Dry": "0"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 0,
+      "settings": {
+        "s1-defaults": {},
+        "s1-mod0": {
+          "Mod": "0"
+        },
+        "s1-high": {
+          "Quality": "High"
+        }
+      }
+    }
+  }
+}

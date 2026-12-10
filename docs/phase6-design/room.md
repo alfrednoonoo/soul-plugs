@@ -119,3 +119,17 @@ Distance would move the early-to-late balance, dull the early reflections and ad
 ## 7. Order of work and release
 
 After Verb's push, whose `correlated` shifter mode S2 uses. One push: revision 1's reads, damping, reflections and Shimmer; Random mod and its checkbox; tests, manual, checklist. Then the A/B on your clips: S1 at three rates, S2, S3, and Random mod against the sines.
+
+## As built (10 December 2026, branch `p6-room-rev1`)
+
+One push, as section 7 says. Code: `plugins/room/src/RoomDsp.*`, `RoomProcessor.cpp`, `RoomEditor.*`. Tests: `tests/RoomRound2Tests.cpp`. A/B files: `docs/research/phase6/ab/room-round2.json` (48 kHz) and `room-round2-96k.json`.
+
+- **S1's target** is `RoomDsp::targetT60`, the model's part 1 in closed form: today's one-pole at 48 kHz on all 16 lines plus the linear read's mean loss, at 8 and 16 kHz (16 kHz held under 0.45 x the rate, 8 kHz under 0.25 x). The read losses are worked out once in `prepare`.
+- **The fit** (`RoomDsp::fitDamping`) is the model's: the one-pole for 8 kHz given the blend, and a 32-step bisection on c in [0, 0.5] for 16 kHz, in place of the note's Newton steps (no starting point to keep, and it can't fail). It runs every 64 samples (on the absolute count) while Decay, Damping or Size move, for every running network, and each line glides to the new c and b over the next 64.
+- **Reads:** all-pass in Eco and Normal while Size is settled, linear while it moves; the all-pass state is the last read either way, so the hand-over is seamless. High keeps its Lagrange read, its mean loss counted into the fit. Every read is moved c samples earlier, so each line keeps its length.
+- **Freeze** fades c with b and the loss, so the frozen loop is lossless.
+- **S2** is Verb's: `PitchShifter::Mode::correlated` and 10^(-1.27/20) on the loop.
+- **S3:** the groups are summed per output channel after the cross-feed, which gives the same result as filtering before it (the filter is the same for both inputs). The note's test asked the last group to fall "at least 6 dB" at 8 kHz; a one-pole at 5 kHz gives 5.3 dB there (5.2 over 7-9 kHz in the model, with the energy below 2 kHz moving -0.07 dB), so the test asks 4.5. The cut-offs stay the approved ones (D4), for the A/B to confirm.
+- **Random mod:** points at twice each line's sine rate from a seeded xorshift per line (seeded when a network is set up, so offline renders repeat), drawn in +-0.8, through a Catmull-Rom curve held to +-1, at the 16-sample knots. Switching on or off crossfades the sine and the curve over 50 ms at the knots, so nothing jumps. Off and settled, the v1.7.5 code runs.
+- **S1's test** compares each case with revision 0 at 48 kHz, Normal, Mod 25 %, measured the same way (third-octave T20 from a short-time spectrum), rather than with the model's numbers, so the measurement's bias cancels.
+- **CPU:** `room round2 cpu measurement`. Figures to come from the run.

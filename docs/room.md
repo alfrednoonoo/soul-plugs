@@ -455,3 +455,12 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Not in step 3:** the gate's linear-domain test (later), P6-ROOM-6 (step 5), P6-ROOM-5 and 7 (step 6).
 - **State:** unchanged. **Tests:** `tests/RoomP6Tests.cpp` against `tests/LegacyRoomV174Dsp.*`.
 - **CPU** (`room p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), Ducking 50 %), Eco, Normal, High: Windows −12 %, −9 %, −4 % (1.186 % to 1.040 % at Eco); Mac −15 %, −5 %, −6 %.
+
+## Phase 6 round 2: DSP revision 1 and Random mod
+
+Approved with the design batch (`docs/phase6-design/room.md`, user, 8 December 2026), where the design, the model and the *As built* are.
+
+- **DSP revision 1, new instances only** (`RoomDsp::latestDspRevision`; Room had no revision before): all-pass reads in Eco and Normal once Size has settled, damping as a blend and a one-pole per line fitted to today's 48 kHz Normal tone at 8 and 16 kHz (P6-ROOM-S1); Shimmer's shifter in correlated mode, trimmed -1.27 dB (S2); early reflections in four groups through one-poles at 14, 10, 7 and 5 kHz (S3). Revision 0 renders as v1.7.5 to the bit.
+- **Parameter, appended:** `randomMod` ("Random mod", off). Off renders the sines to the bit; no `stateVersion` change.
+- **Layout:** the Random mod checkbox at drawer (530, 226, 110 x 20), mockup 84.
+- **Tests:** `tests/RoomRound2Tests.cpp`.

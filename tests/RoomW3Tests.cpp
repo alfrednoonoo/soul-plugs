@@ -304,7 +304,7 @@ TEST_CASE ("Room W3: Shimmer and Interval are appended, and their defaults are t
     const auto indexOf = [&] (const char* id) { return apvts.getParameter (id)->getParameterIndex(); };
     CHECK (indexOf ("shimmer") == indexOf ("duckFrom") + 1);
     CHECK (indexOf ("shimmerPitch") == indexOf ("duckFrom") + 2);
-    CHECK (indexOf ("shimmerPitch") == processor.getParameters().size() - 1);
+    CHECK (indexOf ("shimmerPitch") < processor.getParameters().size()); // Phase 6 round 2 appends Random mod
 
     // The six intervals, in the menu's order, as Verb's.
     auto* interval = apvts.getParameter ("shimmerPitch");
