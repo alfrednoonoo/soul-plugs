@@ -54,6 +54,9 @@ void SpectralFreeze::prepare (double sampleRate)
     pairFft.perform (packed.data(), unpacked.data(), true);
     complexCorrection = std::abs (unpacked[0].real()) > 1.0e-12f ? 1.0 / (double) unpacked[0].real() : 1.0;
 
+    for (auto* buffer : { &captureRe, &captureIm, &captureOutRe, &captureOutIm })
+        buffer->assign ((size_t) size, 0.0f);
+
     stepCos.resize ((size_t) stepCount);
     stepSin.resize ((size_t) stepCount);
 
@@ -114,6 +117,27 @@ int SpectralFreeze::nextStep() noexcept
 
 void SpectralFreeze::capture() noexcept
 {
+    if (pairedCapture)
+    {
+        analysePaired();
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            for (auto& value : magnitude[(size_t) ch])
+                value = std::sqrt (value / (float) numFrames);
+
+            std::fill (accumulator[(size_t) ch].begin(), accumulator[(size_t) ch].end(), 0.0f);
+        }
+
+        position = 0;
+        accumulatorStart = 0;
+
+        for (int offset = 3; offset >= 0; --offset)
+            addFrame (offset);
+
+        return;
+    }
+
     for (int ch = 0; ch < 2; ++ch)
     {
         auto& power = magnitude[(size_t) ch];
@@ -155,6 +179,53 @@ void SpectralFreeze::capture() noexcept
 
     for (int offset = 3; offset >= 0; --offset)
         addFrame (offset);
+}
+
+// P6-VERB-5: each frame's L + iR in one complex transform (unscaled, as JUCE's real-only forward),
+// each channel's spectrum taken from the conjugate symmetry; then the powers and the last frame's
+// phases as capture() takes them.
+void SpectralFreeze::analysePaired() noexcept
+{
+    for (auto& power : magnitude)
+        std::fill (power.begin(), power.end(), 0.0f);
+
+    for (int frame = 0; frame < numFrames; ++frame)
+    {
+        const auto start = historyWrite - size - (numFrames - 1 - frame) * hop;
+
+        for (int n = 0; n < size; ++n)
+        {
+            const auto at = (size_t) ((start + n) & historyMask);
+            captureRe[(size_t) n] = window[(size_t) n] * history[0][at];
+            captureIm[(size_t) n] = window[(size_t) n] * history[1][at];
+        }
+
+        pairFft.performSplit (captureRe.data(), captureIm.data(), captureOutRe.data(), captureOutIm.data(), false);
+
+        for (int k = 0; k < bins; ++k)
+        {
+            const auto j = (size_t) ((size - k) & (size - 1));
+            const auto zr = captureOutRe[(size_t) k], zi = captureOutIm[(size_t) k];
+            const auto wr = captureOutRe[j], wi = captureOutIm[j];
+
+            const double parts[2][2] { { 0.5 * ((double) zr + (double) wr), 0.5 * ((double) zi - (double) wi) },
+                                       { 0.5 * ((double) zi + (double) wi), 0.5 * ((double) wr - (double) zr) } };
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto re = parts[ch][0], im = parts[ch][1];
+                const auto squared = re * re + im * im;
+                magnitude[(size_t) ch][(size_t) k] += (float) squared;
+
+                if (frame == numFrames - 1)
+                {
+                    const auto length = std::sqrt (squared);
+                    phaseRe[(size_t) ch][(size_t) k] = length > 1.0e-20 ? re / length : 1.0;
+                    phaseIm[(size_t) ch][(size_t) k] = length > 1.0e-20 ? im / length : 0.0;
+                }
+            }
+        }
+    }
 }
 
 void SpectralFreeze::addFrame (int offset) noexcept

@@ -3,6 +3,7 @@
 #include "ConvolverKernels.h"
 
 #include <fancy/dsp/CpuPause.h>
+#include <fancy/dsp/SpectralMath.h>
 
 #include <algorithm>
 #include <cmath>
@@ -43,14 +44,86 @@ using kernels::multiplyAccumulate;
 } // namespace
 
 Convolver::Stage::Stage (int blockSize, int irStart, int numPartitions, bool runsOnWorker,
-                         const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight, int irLength)
+                         const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight, int irLength,
+                         bool splitFormat)
     : size (blockSize),
       partitions (numPartitions),
       background (runsOnWorker),
+      split (splitFormat),
       fft (juce::roundToInt (std::log2 ((double) blockSize * 2.0)))
 {
     const auto bins = (size_t) size + 1;
     const auto span = (size_t) size;
+
+    previous.resize (span);
+    jobInput.resize (span);
+    input.resize (span);
+    playing.resize (span);
+    result.resize (span);
+
+    // P6-VERB-1 (revision 1): ComplexFft's split transforms, unscaled both ways.
+    if (split)
+    {
+        const auto n = size * 2;
+        splitFft.prepare (juce::roundToInt (std::log2 ((double) n)));
+
+        for (auto* buffer : { &tRe, &tIm, &fRe, &fIm })
+            buffer->assign ((size_t) n, 0.0f);
+
+        for (auto* buffer : { &irLeftRe, &irLeftIm, &irRightRe, &irRightIm, &lineLeftRe, &lineLeftIm, &lineRightRe, &lineRightIm })
+            buffer->assign (bins * (size_t) partitions, 0.0f);
+
+        // Two real IRs in one complex transform, separated into their spectra, with the inverse's
+        // 1 / n folded in (a power of two, so exact).
+        const auto half = 0.5f / (float) n;
+
+        const auto transformPair = [&] (const float* first, const float* second,
+                                        std::vector<float>& firstRe, std::vector<float>& firstIm,
+                                        std::vector<float>& secondRe, std::vector<float>& secondIm)
+        {
+            for (int p = 0; p < partitions; ++p)
+            {
+                const auto start = irStart + p * size;
+                const auto count = std::clamp (irLength - start, 0, size);
+
+                std::fill (tRe.begin(), tRe.end(), 0.0f);
+                std::fill (tIm.begin(), tIm.end(), 0.0f);
+
+                for (int i = 0; i < count; ++i)
+                {
+                    tRe[(size_t) i] = first[start + i];
+                    tIm[(size_t) i] = second[start + i];
+                }
+
+                splitFft.performSplit (tRe.data(), tIm.data(), fRe.data(), fIm.data(), false);
+
+                const auto at = (size_t) p * bins;
+
+                for (int k = 0; k <= size; ++k)
+                {
+                    const auto j = (size_t) (k == 0 ? 0 : n - k);
+                    const auto zr = fRe[(size_t) k], zi = fIm[(size_t) k], wr = fRe[j], wi = fIm[j];
+
+                    firstRe[at + (size_t) k] = (zr + wr) * half;
+                    firstIm[at + (size_t) k] = (zi - wi) * half;
+                    secondRe[at + (size_t) k] = (zi + wi) * half;
+                    secondIm[at + (size_t) k] = (wr - zr) * half;
+                }
+            }
+        };
+
+        transformPair (irLeft, irRight, irLeftRe, irLeftIm, irRightRe, irRightIm);
+
+        if (crossToLeft != nullptr && crossToRight != nullptr)
+        {
+            for (auto* buffer : { &irCrossLeftRe, &irCrossLeftIm, &irCrossRightRe, &irCrossRightIm })
+                buffer->assign (bins * (size_t) partitions, 0.0f);
+
+            transformPair (crossToLeft, crossToRight, irCrossLeftRe, irCrossLeftIm, irCrossRightRe, irCrossRightIm);
+        }
+
+        return;
+    }
 
     spectraLeft.resize (bins * (size_t) partitions);
     spectraRight.resize (bins * (size_t) partitions);
@@ -58,11 +131,6 @@ Convolver::Stage::Stage (int blockSize, int irStart, int numPartitions, bool run
     delayRight.resize (bins * (size_t) partitions);
     time.resize (span * 2);
     frequency.resize (span * 2);
-    previous.resize (span);
-    jobInput.resize (span);
-    input.resize (span);
-    playing.resize (span);
-    result.resize (span);
 
     const auto n = size * 2;
 
@@ -110,6 +178,9 @@ void Convolver::Stage::clear() noexcept
     for (auto* buffer : { &delayLeft, &delayRight, &previous, &input, &playing, &result })
         std::fill (buffer->begin(), buffer->end(), Complex {});
 
+    for (auto* buffer : { &lineLeftRe, &lineLeftIm, &lineRightRe, &lineRightIm })
+        std::fill (buffer->begin(), buffer->end(), 0.0f);
+
     delayPosition = 0;
     filled = 0;
     state.store (jobIdle, std::memory_order_relaxed);
@@ -117,6 +188,12 @@ void Convolver::Stage::clear() noexcept
 
 void Convolver::Stage::transform() noexcept
 {
+    if (split)
+    {
+        transformSplit();
+        return;
+    }
+
     const auto n = size * 2;
     const auto bins = size + 1;
     const auto copyBytes = (size_t) size * sizeof (Complex);
@@ -189,14 +266,101 @@ void Convolver::Stage::transform() noexcept
     std::memcpy (result.data(), time.data() + size, copyBytes);
 }
 
+// P6-VERB-1 (revision 1): transform() on split spectra. The same steps as above: L + iR of the
+// last two blocks forward, separated into the delay line, the FDL sums (spectral::
+// multiplyAccumulate, oldest pairing as above), rebuilt as L + iR over the whole circle and
+// inverse-transformed. The 1 / n is already in the IR spectra.
+void Convolver::Stage::transformSplit() noexcept
+{
+    const auto n = size * 2;
+    const auto bins = size + 1;
+
+    for (int i = 0; i < size; ++i)
+    {
+        tRe[(size_t) i] = previous[(size_t) i].real();
+        tIm[(size_t) i] = previous[(size_t) i].imag();
+        tRe[(size_t) (size + i)] = jobInput[(size_t) i].real();
+        tIm[(size_t) (size + i)] = jobInput[(size_t) i].imag();
+    }
+
+    previous.swap (jobInput);
+
+    splitFft.performSplit (tRe.data(), tIm.data(), fRe.data(), fIm.data(), false);
+
+    const auto newest = (size_t) delayPosition * (size_t) bins;
+
+    for (int k = 0; k <= size; ++k)
+    {
+        const auto j = (size_t) (k == 0 ? 0 : n - k);
+        const auto zr = fRe[(size_t) k], zi = fIm[(size_t) k], wr = fRe[j], wi = fIm[j];
+
+        lineLeftRe[newest + (size_t) k] = (zr + wr) * 0.5f;
+        lineLeftIm[newest + (size_t) k] = (zi - wi) * 0.5f;
+        lineRightRe[newest + (size_t) k] = (zi + wi) * 0.5f;
+        lineRightIm[newest + (size_t) k] = (wr - zr) * 0.5f;
+    }
+
+    // f holds the left sum and t the right, in their first bins.
+    std::fill (fRe.begin(), fRe.end(), 0.0f);
+    std::fill (fIm.begin(), fIm.end(), 0.0f);
+    std::fill (tRe.begin(), tRe.begin() + bins, 0.0f);
+    std::fill (tIm.begin(), tIm.begin() + bins, 0.0f);
+
+    auto position = delayPosition;
+    const auto cross = ! irCrossLeftRe.empty();
+
+    for (int p = 0; p < partitions; ++p)
+    {
+        const auto ir = (size_t) p * (size_t) bins;
+        const auto line = (size_t) position * (size_t) bins;
+
+        fancy::dsp::spectral::multiplyAccumulate (irLeftRe.data() + ir, irLeftIm.data() + ir, lineLeftRe.data() + line, lineLeftIm.data() + line,
+                                                  fRe.data(), fIm.data(), bins);
+        fancy::dsp::spectral::multiplyAccumulate (irRightRe.data() + ir, irRightIm.data() + ir, lineRightRe.data() + line, lineRightIm.data() + line,
+                                                  tRe.data(), tIm.data(), bins);
+
+        if (cross)
+        {
+            fancy::dsp::spectral::multiplyAccumulate (irCrossLeftRe.data() + ir, irCrossLeftIm.data() + ir, lineRightRe.data() + line, lineRightIm.data() + line,
+                                                      fRe.data(), fIm.data(), bins);
+            fancy::dsp::spectral::multiplyAccumulate (irCrossRightRe.data() + ir, irCrossRightIm.data() + ir, lineLeftRe.data() + line, lineLeftIm.data() + line,
+                                                      tRe.data(), tIm.data(), bins);
+        }
+
+        position = position == 0 ? partitions - 1 : position - 1;
+    }
+
+    delayPosition = (delayPosition + 1) % partitions;
+
+    // Z = L + iR: the mirrored half (above bin `size`) from the conjugates, then the lower half.
+    for (int k = 1; k < size; ++k)
+    {
+        const auto lr = fRe[(size_t) k], li = fIm[(size_t) k], rr = tRe[(size_t) k], ri = tIm[(size_t) k];
+        fRe[(size_t) (n - k)] = lr + ri;
+        fIm[(size_t) (n - k)] = rr - li;
+    }
+
+    for (int k = 0; k <= size; ++k)
+    {
+        const auto rr = tRe[(size_t) k], ri = tIm[(size_t) k];
+        fRe[(size_t) k] -= ri;
+        fIm[(size_t) k] += rr;
+    }
+
+    splitFft.performSplit (fRe.data(), fIm.data(), tRe.data(), tIm.data(), true);
+
+    for (int i = 0; i < size; ++i)
+        result[(size_t) i] = { tRe[(size_t) (size + i)], tIm[(size_t) (size + i)] };
+}
+
 Convolver::Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock,
-                      ConvolverWorker* sharedWorker)
-    : Convolver (irLeft, irRight, nullptr, nullptr, irLength, mode, maxBlock, sharedWorker)
+                      ConvolverWorker* sharedWorker, int revision)
+    : Convolver (irLeft, irRight, nullptr, nullptr, irLength, mode, maxBlock, sharedWorker, revision)
 {
 }
 
 Convolver::Convolver (const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight,
-                      int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker)
+                      int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker, int revision)
     : convolverMode (mode),
       trueStereo (crossToLeft != nullptr && crossToRight != nullptr)
 {
@@ -252,7 +416,7 @@ Convolver::Convolver (const float* irLeft, const float* irRight, const float* cr
                 continue;
 
             stages.push_back (std::make_unique<Stage> (definition.size, definition.irStart, count, definition.background,
-                                                       irLeft, irRight, crossToLeft, crossToRight, length));
+                                                       irLeft, irRight, crossToLeft, crossToRight, length, revision >= 1));
         }
     };
 

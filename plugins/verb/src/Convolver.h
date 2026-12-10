@@ -1,5 +1,7 @@
 #pragma once
 
+#include <fancy/dsp/ComplexFft.h>
+
 #include <juce_core/juce_core.h>
 #include <juce_dsp/juce_dsp.h>
 
@@ -59,13 +61,16 @@ public:
     // irRight may equal irLeft. maxBlock caps the largest partition, at 8192 or 32768.
     // P6-VERB-6: with a shared worker, its background blocks run there (it must outlive the
     // convolver); without one, the convolver starts a worker of its own.
+    // revision is Verb's DSP revision (P6-CORE-1): 0 runs the stages on JUCE's FFT as before;
+    // 1 on fancy::dsp::ComplexFft's split transforms, with split spectra and the 1 / size inverse
+    // scale folded into the IR spectra (Phase 6 step 4, P6-VERB-1).
     Convolver (const float* irLeft, const float* irRight, int irLength, Mode mode, int maxBlock,
-               ConvolverWorker* sharedWorker = nullptr);
+               ConvolverWorker* sharedWorker = nullptr, int revision = 0);
 
     // True stereo: crossToLeft is right in to left out (RL), crossToRight left in to right out
     // (LR). Both null gives the convolver above, to the bit.
     Convolver (const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight,
-               int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker = nullptr);
+               int irLength, Mode mode, int maxBlock, ConvolverWorker* sharedWorker = nullptr, int revision = 0);
 
     bool isTrueStereo() const noexcept { return trueStereo; }
 
@@ -121,14 +126,26 @@ private:
     struct Stage
     {
         Stage (int blockSize, int irStart, int numPartitions, bool runsOnWorker,
-               const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight, int irLength);
+               const float* irLeft, const float* irRight, const float* crossToLeft, const float* crossToRight, int irLength,
+               bool splitFormat = false);
 
         void clear() noexcept;
         void transform() noexcept; // consumes jobInput, fills result
+        void transformSplit() noexcept; // P6-VERB-1
 
         int size;
         int partitions;
         bool background;
+        bool split; // P6-VERB-1: the split-format members below, not the Complex ones
+
+        // P6-VERB-1 (revision 1): the IR spectra (with 1 / (2 size) folded in) and the delay line
+        // as separate real and imaginary arrays, partitions x (size + 1); t and f, 2 x size each,
+        // are the transforms' buffers.
+        fancy::dsp::ComplexFft splitFft;
+        std::vector<float> irLeftRe, irLeftIm, irRightRe, irRightIm;
+        std::vector<float> irCrossLeftRe, irCrossLeftIm, irCrossRightRe, irCrossRightIm;
+        std::vector<float> lineLeftRe, lineLeftIm, lineRightRe, lineRightIm;
+        std::vector<float> tRe, tIm, fRe, fIm;
 
         juce::dsp::FFT fft;
         std::vector<Complex> spectraCrossLeft, spectraCrossRight; // true stereo only: RL and LR

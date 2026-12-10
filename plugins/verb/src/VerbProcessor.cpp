@@ -269,7 +269,7 @@ VerbProcessor::VerbProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false), // Phase 4 Wave 2
-                      createLayout(), factoryPresets()),
+                      createLayout(), factoryPresets(), VerbDsp::latestDspRevision),
       buildThread (*this)
 {
     if (const auto xml = juce::XmlDocument::parse (settingsFile()))
@@ -343,6 +343,8 @@ VerbDsp::Targets VerbProcessor::readTargets()
     targets.freeze = read ("freeze") >= 0.5f;
     targets.shimmer = read ("shimmer") * 0.01;
     targets.shimmerRatio = std::exp2 (shimmerSemitones[juce::jlimit (0, 5, juce::roundToInt (read ("shimmerPitch")))] / 12.0);
+
+    targets.dspRevision = getDspRevision();   // Phase 6 (P6-CORE-1)
     return targets;
 }
 
@@ -356,7 +358,8 @@ bool VerbProcessor::buildPending()
 {
     return requestedBuild.load() != completedBuild.load()
         || builtMode.load() != (int) readMode()
-        || builtMaxBlock.load() != readMaxBlock();
+        || builtMaxBlock.load() != readMaxBlock()
+        || builtRevision.load() != getDspRevision();   // a project of another revision rebuilds
 }
 
 void VerbProcessor::buildNow()
@@ -374,12 +377,13 @@ void VerbProcessor::buildNow()
 
     const auto mode = readMode();
     const auto maxBlock = readMaxBlock();
+    const auto revision = getDspRevision();
     const auto notFound = resolver.resolve (chain, folder);
 
     auto built = verb::buildIr (chain, buildRate.load());
 
     // A true-stereo IR (Phase 3 Q2.8) has the cross paths as channels 2 (RL) and 3 (LR).
-    const auto makeConvolver = [this, mode, maxBlock] (const juce::AudioBuffer<float>& audio)
+    const auto makeConvolver = [this, mode, maxBlock, revision] (const juce::AudioBuffer<float>& audio)
     {
         const auto trueStereo = audio.getNumChannels() >= 4;
 
@@ -387,7 +391,7 @@ void VerbProcessor::buildNow()
         return std::make_unique<Convolver> (audio.getReadPointer (0), audio.getReadPointer (1),
                                             trueStereo ? audio.getReadPointer (2) : nullptr,
                                             trueStereo ? audio.getReadPointer (3) : nullptr,
-                                            audio.getNumSamples(), mode, maxBlock, &convolverWorker);
+                                            audio.getNumSamples(), mode, maxBlock, &convolverWorker, revision);
     };
 
     auto convolver = makeConvolver (built.audio);
@@ -417,6 +421,7 @@ void VerbProcessor::buildNow()
 
     builtMode.store ((int) mode);
     builtMaxBlock.store (maxBlock);
+    builtRevision.store (revision);
     completedBuild.store (request);
 }
 
