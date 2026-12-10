@@ -76,6 +76,10 @@ public:
     void prepare (double sampleRate);
     void reset();
 
+    // MULTICOMP-S2 in revision 2's Linear phase (on by default); off gives revision 1's 4095-tap
+    // bands on the new engine, for decision D5 (docs/phase6-design/core.md) and the tests.
+    void setScaledTransitions (bool scaled) noexcept { crossover2.setScaledTransitions (scaled); }
+
     void setTargets (const Targets& targets) noexcept { current = targets; }
     void snapToTargets (const Targets& targets) noexcept;
 

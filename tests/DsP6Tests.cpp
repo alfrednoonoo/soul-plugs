@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iostream>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -101,9 +102,14 @@ struct Render
 // channel count half-way, which a host can't do without preparing again, but which shows the
 // right channel and detector catching up exactly (P6-DS-6).
 template <typename Dsp, typename Targets>
-Render render (Targets targets, int numMain, const Stereo& input, const Stereo* key, int numKey, bool changeHalfWay, int numMainSecondHalf = 0)
+Render render (Targets targets, int numMain, const Stereo& input, const Stereo* key, int numKey, bool changeHalfWay, int numMainSecondHalf = 0,
+               bool scaledTransitions = true)
 {
     Dsp dsp;
+
+    if constexpr (requires { dsp.setScaledTransitions (true); })
+        dsp.setScaledTransitions (scaledTransitions);
+
     dsp.setTargets (targets);
     dsp.setSynchronousDesign (true);
     dsp.prepare (rate);
@@ -158,7 +164,8 @@ bool sameBits (const std::vector<float>& a, const std::vector<float>& b)
 }
 
 template <typename Dsp, typename Targets>
-Render renderVariant (int variant, int revision, int numMain, int numKey, bool changeHalfWay, int numMainSecondHalf = 0)
+Render renderVariant (int variant, int revision, int numMain, int numKey, bool changeHalfWay, int numMainSecondHalf = 0,
+                      bool scaledTransitions = true)
 {
     Targets t;
     configure (t, variant);
@@ -168,7 +175,7 @@ Render renderVariant (int variant, int revision, int numMain, int numKey, bool c
 
     static const auto input = programme();
     static const auto key = keyProgramme();
-    return render<Dsp> (t, numMain, input, &key, numKey, changeHalfWay, numMainSecondHalf);
+    return render<Dsp> (t, numMain, input, &key, numKey, changeHalfWay, numMainSecondHalf, scaledTransitions);
 }
 
 void requireIdentical (const Render& now, const Render& old)
@@ -428,7 +435,9 @@ TEST_CASE ("DS P6 step 4: revision 2 is revision 1 to the bit outside Linear pha
                       renderVariant<DeEsser, DeEsser::Targets> (variant, 1, numMain, numKey, changeHalfWay));
 }
 
-TEST_CASE ("DS P6 step 4: revision 2's Linear phase is revision 1's within -100 dB, a mono bus turning stereo too", "[ds][p6]")
+// With MULTICOMP-S2 off, the engine move alone: LinearCrossover2 against LinearCrossover. S2 itself
+// (shorter transitions at high crossovers) is a sound change, judged by the A/B (core.md D5).
+TEST_CASE ("DS P6 step 4: revision 2's Linear phase, S2 off, is revision 1's within -100 dB, a mono bus turning stereo too", "[ds][p6]")
 {
     const auto variant = GENERATE (4, 6, 12);
     const auto changeHalfWay = GENERATE (false, true);
@@ -439,7 +448,7 @@ TEST_CASE ("DS P6 step 4: revision 2's Linear phase is revision 1's within -100 
     if (numMain == 2 && secondHalf != 0)
         return;
 
-    const auto now = renderVariant<DeEsser, DeEsser::Targets> (variant, 2, numMain, numKey, changeHalfWay, secondHalf);
+    const auto now = renderVariant<DeEsser, DeEsser::Targets> (variant, 2, numMain, numKey, changeHalfWay, secondHalf, false);
     const auto before = renderVariant<DeEsser, DeEsser::Targets> (variant, 1, numMain, numKey, changeHalfWay, secondHalf);
     const auto db = differenceDb (now, before);
 
@@ -447,4 +456,22 @@ TEST_CASE ("DS P6 step 4: revision 2's Linear phase is revision 1's within -100 
                      << numKey << " sidechain, then " << secondHalf << ": " << db << " dB");
     CHECK (now.latency == before.latency);
     CHECK (db < -100.0);
+}
+
+// S2 on (revision 2 as it ships until D5's A/B): the same latency, finite output, and its
+// difference from revision 1 printed for the A/B note.
+TEST_CASE ("DS P6 step 4: revision 2's Linear phase with S2 keeps the latency", "[ds][p6]")
+{
+    const auto variant = GENERATE (4, 6, 12);
+
+    const auto now = renderVariant<DeEsser, DeEsser::Targets> (variant, 2, 2, 0, false);
+    const auto before = renderVariant<DeEsser, DeEsser::Targets> (variant, 1, 2, 0, false);
+    const auto db = differenceDb (now, before);
+
+    std::cout << "DS variant " << variant << ": revision 2 with S2 differs from revision 1 by " << db << " dB" << std::endl;
+    CHECK (now.latency == before.latency);
+    CHECK (std::isfinite (db));
+
+    for (size_t i = 0; i < now.audio.left.size(); ++i)
+        REQUIRE ((std::isfinite (now.audio.left[i]) && std::isfinite (now.audio.right[i])));
 }
