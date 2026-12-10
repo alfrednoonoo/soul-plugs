@@ -44,6 +44,7 @@ constexpr double channelsFadeMs = 5.0;   // Channels' fade out and in
 // Phase 6 round 2 (docs/phase6-design/sature.md).
 constexpr double dynamicShift = 0.4;                         // S3: the bias shift at Dynamic 100 % (D3)
 constexpr double dynamicAttackMs = 5.0, dynamicReleaseMs = 100.0;
+constexpr double dynamicHighPassHz = 50.0;                   // S3 as built: Dynamic's own part above this (user, 10 December 2026)
 constexpr double bumpHz = 60.0, bumpQ = 1.0, maxBumpDb = 3.0;  // S4: the Neve 542's 15 ips bump
 constexpr int driftStep = 32;                                // SATURE-6: the walk steps every 32 samples
 constexpr double driftHz = 0.5, driftCorrelation = 0.7;
@@ -332,6 +333,7 @@ void SatureDsp::updateRateDependent()
     envelopeAttack = 1.0 - std::exp (-1.0 / (dynamicAttackMs * 0.001 * processRate));
     envelopeRelease = 1.0 - std::exp (-1.0 / (dynamicReleaseMs * 0.001 * processRate));
     bumpCoefficients.set (bumpHz, bumpQ, processRate);
+    dynamicHighPassCoefficients.set (dynamicHighPassHz, 0.70710678118654752, processRate);
     cachedEmphasisTape = -1.0;   // the emphasis is worked out again
 }
 
@@ -416,8 +418,37 @@ double SatureDsp::saturateExtended (Extras& extras, int ch, int i, double in, do
         shift += chunkDriftBias[(size_t) ch][(size_t) i];
 
     const auto dc = shift == 0.0 ? chunkDc[(size_t) i] : curve.shape (curve.bias + shift);
+    double y;
 
-    auto y = adaa != nullptr ? adaa->process (curve, u + shift, shapeChanged, dc) : curve.shape (u + shift + curve.bias) - dc;
+    if (extrasNow.dynamic && chunkDynamic[(size_t) i] != 0.0)
+    {
+        // S3 as built (docs/phase6-design/sature.md): the moving bias changes the curve's asymmetry,
+        // so the DC it makes rises with a note, which shape (bias + shift) alone doesn't take off.
+        // Dynamic's own part, the curve at the moved bias less the curve without Dynamic's shift,
+        // passes a 50 Hz high-pass, so that rise can't thump. The second curve starts from the
+        // first's state, which it shares while Dynamic's shift is 0.
+        if (! extras.dynamicRunning)
+        {
+            if (adaa != nullptr)
+                extras.plainAdaa = *adaa;
+
+            extras.dynamicHighPass.reset();
+            extras.dynamicRunning = true;
+        }
+
+        const auto plainShift = extrasNow.drift ? chunkDriftBias[(size_t) ch][(size_t) i] : 0.0;
+        const auto plainDc = plainShift == 0.0 ? chunkDc[(size_t) i] : curve.shape (curve.bias + plainShift);
+        const auto plain = adaa != nullptr ? extras.plainAdaa.process (curve, u + plainShift, shapeChanged, plainDc)
+                                           : curve.shape (u + plainShift + curve.bias) - plainDc;
+        const auto moved = adaa != nullptr ? adaa->process (curve, u + shift, shapeChanged, dc) : curve.shape (u + shift + curve.bias) - dc;
+        y = plain + extras.dynamicHighPass.tick (dynamicHighPassCoefficients, moved - plain).high;
+    }
+    else
+    {
+        extras.dynamicRunning = false;
+        y = adaa != nullptr ? adaa->process (curve, u + shift, shapeChanged, dc) : curve.shape (u + shift + curve.bias) - dc;
+    }
+
     y = loss.process (y, tapeCoefficient, tapeAmount);
     y = toneTilt.process (chunkTilt[(size_t) i], y) * gain;
 

@@ -393,7 +393,9 @@ TEST_CASE ("Sature Dynamic makes no DC step when a burst starts", "[sature][p6r2
     const auto moving = render (t, burst, rate);
 
     // What Dynamic changes, through two one-poles at 10 Hz: the 220 Hz harmonics fall away and a
-    // step in DC would remain.
+    // step in DC would remain. The moving bias's DC alone reached -37.6 dB (run 48648416457);
+    // Dynamic's own part now passes a 50 Hz high-pass (the model: -28.1 dB without it, -58.6 with
+    // it, before auto gain's -9.5 dB at Drive 12).
     const auto c = 1.0 - std::exp (-2.0 * pi * 10.0 / rate);
     auto a = 0.0, b = 0.0, largest = 0.0;
 

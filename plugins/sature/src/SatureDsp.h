@@ -124,11 +124,19 @@ private:
         double envelope = 0.0;
         fancy::dsp::Svf bump;
 
+        // S3 as built: the curve without Dynamic's shift, and Dynamic's own part's high-pass.
+        fancy::dsp::saturation::Adaa plainAdaa;
+        fancy::dsp::Svf dynamicHighPass;
+        bool dynamicRunning = false;
+
         void reset() noexcept
         {
             tiltIn.reset(); tapeIn.reset(); tapeOut.reset(); tiltOut.reset();
             envelope = 0.0;
             bump.reset();
+            plainAdaa.reset();
+            dynamicHighPass.reset();
+            dynamicRunning = false;
         }
     };
 
@@ -322,6 +330,7 @@ private:
     std::array<double, maxChunk> chunkBump {}, chunkDynamic {};        // per input sample
     double envelopeAttack = 0.0, envelopeRelease = 0.0;                // S3: 5 and 100 ms at the process rate
     fancy::dsp::SvfCoefficients bumpCoefficients;                      // S4: 60 Hz, Q 1, at the process rate
+    fancy::dsp::SvfCoefficients dynamicHighPassCoefficients;           // S3: 50 Hz Butterworth, at the process rate
 
     // P6-SATURE-6: each channel's walk, stepped every 32 samples, and what it gives each sample:
     // Drive's gain, the bias, and auto gain's answer to the moved Drive (mid band, then each outer band).
