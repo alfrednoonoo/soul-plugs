@@ -196,7 +196,11 @@ TEST_CASE ("Limit round 2 S3: low sines at 10 dB of reduction aren't distorted",
 
     CAPTURE (today, revised);
     CHECK (revised < -100.0);
-    CHECK (today > -90.0);
+
+    // Today's ripple, so the test can tell: at 100 Hz with Auto release on, today is already clean
+    // (-98.4 dB in CI), as 100 Hz's 5 ms half-period is within its fast path.
+    if (hz < 100.0 || ! autoRelease)
+        CHECK (today > -90.0);
 }
 
 TEST_CASE ("Limit round 2 S1, S3: the dense mix is as loud as today", "[limit][p6r2]")
