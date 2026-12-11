@@ -323,6 +323,23 @@ TEST_CASE ("Comp revision 2: Auto release takes the distortion off bass", "[comp
     }
 }
 
+TEST_CASE ("Comp revision 2: Auto release stays clean on bass with a short Attack and peak detection", "[comp][p6r2]")
+{
+    // With Attack 0.1 ms the envelope sits on each peak, and the next lands a rounding error or a
+    // sampling step under it: the hold must restart there too. Model: 40 Hz -126 dB, 55 Hz -62
+    // without the tolerance and -126 with it.
+    for (const auto hz : { 40.0, 55.0 })
+    {
+        auto t = autoTargets (2);
+        t.attackMs = 0.1;
+        t.rmsMs = 0.0;
+        const auto revised = thdDb (render (t, sine (hz, 0.5, (int) (2.0 * rate))).left, hz);
+
+        INFO (hz << " Hz, Attack 0.1 ms, peak detection: revision 2 " << revised << " dB");
+        CHECK (revised < -80.0);
+    }
+}
+
 TEST_CASE ("Comp revision 2: Auto release holds 16 ms, and a longer Hold wins", "[comp][p6r2]")
 {
     // DC at 0 dBFS, then -40 dBFS, through an infinite ratio at -40 dB with peak detection: the
