@@ -652,3 +652,17 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged. No parameter, latency or layout change.
 - **Tests:** `tests/EqP6Tests.cpp` against `tests/LegacyEqV174Dsp.*`, a frozen v1.7.4 engine; model `docs/research/phase6/eq-model.py`.
 - **CPU** (`eq p6 cpu`, run 46554131758, Windows, v1.7.4 against today in the same run): 8 bells −42 %, 24 bells −32 %, 24 Brickwall cuts −29 %, 8 dynamic bells −6 %. The Mac runner's figures moved by under 7 % either way.
+
+## Phase 6 round 2 (v1.7.6)
+
+Design: `docs/phase6-design/eq.md` (approved), with its *As built*.
+
+- **DSP revision 2, new instances only** (revisions 0 and 1 are unchanged, proven against `tests/LegacyEqV175Dsp.*` and `tests/LegacyLinearPhase2V175.*`):
+  - EQ-S1: Character's output is `x + (ADAA(curve) - (u + u_prev) / 2) / drive`, Warm's DC blocker on the added part.
+  - EQ-S2: a dynamic band's change holds for half the period of its detector's lower edge (bell, notch: `f (sqrt (1 + 1/4Q^2) - 1/2Q)`; low shelf Freq/2; high shelf and Tilt Freq), counted in 8-sample control steps, restarting when `|target| >= |change|`.
+  - EQ-S4: spectral levels over 1/6 octave (`SpectralStage::setSixthOctave`), behind `EqDsp::spectralSixthOctave` (on) until its ABX.
+  - EQ-6: LinearPhase2 windows with Hann at revision 2.
+  - EQ-S3 (K-weighted Auto gain) is built behind `EqDsp::autoGainLoudness`, **off**: see the *As built*.
+- **Every project:** `firLength` gains "32768" and "65536" (indices 4 and 5), on LinearPhase2 at any revision (latency L/2 + L/16: 18432 and 36864 at 48 kHz); `bellShape` (Constant, Proportional; default Constant; not automatable; appended), Proportional scaling a bell's Q by `sqrt (max (|Gain|, 0.75) / 12)` in `EqProcessor::readBand`, and Match dividing it back out; the Air 40k preset.
+- **State:** one parameter appended, one choice list grown. EDIT drawer: Bell shape at (124, 188, 110, 24) with its label at (24, 188), as mockup 94.
+- **Tests:** `tests/EqRound2Tests.cpp`. Measurement: `eq round 2 linear phase callback measurement` (EQ-10).

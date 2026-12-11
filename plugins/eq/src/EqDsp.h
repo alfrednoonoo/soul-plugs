@@ -48,11 +48,27 @@ public:
         int character = characterClean;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the engine
-        // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5).
+        // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5);
+        // 2 is Phase 6 round 2 (docs/phase6-design/eq.md): Character adds only the curve's bend
+        // (EQ-S1), dynamic bands hold through their lowest cycle (EQ-S2), Auto gain is K-weighted
+        // (EQ-S3), spectral levels over 1/6 octave (EQ-S4, behind spectralSixthOctave) and a Hann
+        // window for Linear phase (EQ-6).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // EQ-S4 is in revision 2 only if its ABX hears it: a build switch until then.
+    static constexpr bool spectralSixthOctave = true;
+
+    // EQ-S3, off: the note's model tilted its "4.5 dB/oct" mix by 0.45 dB/oct. On a real 4.5 dB/oct
+    // spectrum the K-weighted trim misses by up to 1.5 LU where today's misses by 0.55, so it waits
+    // for the user's decision (round 2's As built in docs/phase6-design/eq.md).
+    static constexpr bool autoGainLoudness = false;
+
+    // EQ-6: FIR lengths 32768 and 65536 (indices 4 and 5) run on LinearPhase2 at any revision,
+    // since no project from before has them.
+    static constexpr int firstNewLength = 4;
 
     // The channel count is the bus's, when it's known: Linear phase designs for it (a mono bus
     // treats every band as Stereo). process() corrects it if the host sends something else.
@@ -145,6 +161,7 @@ private:
         std::array<std::array<std::array<double, 2>, eq::maxSections>, maxChannels> state {};
         std::array<double, maxChannels> meanSquare {};
         double change = 0.0;
+        int holdLeft = 0;   // EQ-S2 (revision 2): control steps the change still holds before it may release
         eq::Channel channel = eq::Channel::stereo;
         bool designed = false;
     };
@@ -222,6 +239,10 @@ private:
     fancy::dsp::Smoother autoTrim, soloMix;
     std::array<eq::BandSpec, eq::maxBands> autoBands;
     bool autoValid = false;
+    int autoRevision = 0;
+
+    // EQ-S3 (revision 2): BS.1770's K-weighting's power at each of Auto gain's points, for the rate.
+    std::array<double, 96> autoWeights {};
     std::atomic<float> autoGainDb { 0.0f };
 
     eq::BandFilter soloFilter;
@@ -235,6 +256,7 @@ private:
     {
         fancy::dsp::saturation::Adaa adaa;
         double dcInput = 0.0, dcOutput = 0.0;
+        double previousU = 0.0;   // EQ-S1 (revision 2): the curve's input a sample ago, for its linear part
     };
 
     void runCharacter (float* const* channels, int numChannels, int numSamples) noexcept;

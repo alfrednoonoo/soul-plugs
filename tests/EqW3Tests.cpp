@@ -508,12 +508,12 @@ TEST_CASE ("EQ W3: Spectral is appended per band and older states load it off", 
 
     EqProcessor processor;
     const auto& parameters = processor.getParameters();
-    const auto count = parameters.size();
-    REQUIRE (count > eq::maxBands);
+    const auto count = parameters.size();   // the last is Phase 6 round 2's Bell shape
+    REQUIRE (count > eq::maxBands + 1);
 
     for (int band = 0; band < eq::maxBands; ++band)
     {
-        const auto* parameter = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameters[count - eq::maxBands + band]);
+        const auto* parameter = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameters[count - 1 - eq::maxBands + band]);
         REQUIRE (parameter != nullptr);
         CHECK (parameter->paramID == EqProcessor::id (band, "spectral"));
         CHECK (parameter->getValue() == 0.0f);

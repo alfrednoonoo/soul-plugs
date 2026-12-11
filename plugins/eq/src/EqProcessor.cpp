@@ -93,7 +93,7 @@ fancy::FancyProcessor::Layout createLayout (const Flag& logScale)
     layout.add (toggle ("bypass", "Bypass", false));
 
     layout.add (std::make_unique<Choice> (juce::ParameterID { "phase", 1 }, "Phase", juce::StringArray { "Minimum", "Linear" }, 0));
-    layout.add (std::make_unique<Choice> (juce::ParameterID { "firLength", 1 }, "FIR length", juce::StringArray { "2048", "4096", "8192", "16384" }, 2));
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "firLength", 1 }, "FIR length", juce::StringArray { "2048", "4096", "8192", "16384", "32768", "65536" }, 2));   // Phase 6 round 2 (EQ-6): the last two appended
     layout.add (std::make_unique<Choice> (juce::ParameterID { "oversampling", 1 }, "Oversampling", juce::StringArray { "Off", "2x", "4x" }, 0));
 
     // A meta parameter: switching it moves every band's frequency to a new 0-1 position, which an
@@ -189,12 +189,15 @@ fancy::FancyProcessor::Layout createLayout (const Flag& logScale)
     for (int band = 0; band < eq::maxBands; ++band)
         layout.add (toggle (EqProcessor::id (band, "spectral"), "Band " + juce::String (band + 1) + " Spectral", false));
 
+    // Phase 6 round 2 (EQ-S5, docs/phase6-design/eq.md), appended: Constant is every bell as before.
+    layout.add (setting ("bellShape", "Bell shape", { "Constant", "Proportional" }, 0));
+
     return layout;
 }
 
 // Choice indices, as the parameter's list has them.
 constexpr float lowShelf = 0.0f, highShelf = 1.0f, bell = 2.0f, lowPass = 4.0f, highPass = 5.0f;
-constexpr float slope24 = 3.0f;
+constexpr float slope6 = 0.0f, slope24 = 3.0f;
 
 std::vector<fancy::FactoryPreset> createPresets()
 {
@@ -206,6 +209,10 @@ std::vector<fancy::FactoryPreset> createPresets()
         { "Smile", { { "b1type", lowShelf }, { "b1freq", 120.0f }, { "b1gain", 3.0f }, { "b2freq", 800.0f }, { "b2gain", -2.0f }, { "b2q", 0.7f },
                      { "b4type", highShelf }, { "b4freq", 7000.0f }, { "b4gain", 3.0f } } },
         { "Air", { { "b4type", highShelf }, { "b4freq", 12000.0f }, { "b4gain", 3.0f } } },
+
+        // Phase 6 round 2 (EQ-S7): a first-order shelf above the audio band, as a 40 kHz air shelf
+        // sounds below 20 kHz (within 0.19 dB at 48 kHz).
+        { "Air 40k", { { "b4type", highShelf }, { "b4freq", 22250.0f }, { "b4gain", 4.0f }, { "b4slope", slope6 } } },
         { "Telephone", { { "b1type", highPass }, { "b1freq", 300.0f }, { "b1slope", slope24 }, { "b3type", bell }, { "b3freq", 1500.0f }, { "b3gain", 3.0f },
                          { "b4type", lowPass }, { "b4freq", 3400.0f }, { "b4slope", slope24 } } },
         { "Linear Master", { { "phase", 1.0f }, { "b1type", highPass }, { "b1freq", 25.0f }, { "b1slope", slope24 }, { "b4type", highShelf }, { "b4freq", 10000.0f }, { "b4gain", 1.0f } } },
@@ -217,6 +224,7 @@ std::vector<fancy::FactoryPreset> createPresets()
         { "Vocal Presence", "Vocals" },
         { "Smile", "Tone" },
         { "Air", "Tone" },
+        { "Air 40k", "Tone" },
         { "Telephone", "Effects" },
         { "Linear Master", "Mastering" },
     });
@@ -263,6 +271,7 @@ EqProcessor::EqProcessor (SharedFlag logScaleFlag)
                                          apvts.getRawParameterValue (id (band, "reach")),
                                          apvts.getRawParameterValue (id (band, "spectral")) };
 
+    bellShapeValue = apvts.getRawParameterValue ("bellShape");
     apvts.addParameterListener ("logFreq", this);
 }
 
@@ -307,6 +316,11 @@ eq::BandSpec EqProcessor::readBand (int band)
     spec.frequencyHz = (double) values.frequency->load (std::memory_order_relaxed);
     spec.gainDb = (double) values.gain->load (std::memory_order_relaxed);
     spec.q = (double) values.q->load (std::memory_order_relaxed);
+
+    // EQ-S5: a Proportional bell's Q follows its set Gain, so the graph, Match, the detectors and
+    // the audio all draw the same curve.
+    if (spec.type == eq::BandType::band && isProportional())
+        spec.q = proportionalQ (spec.q, spec.gainDb);
     spec.order = eq::slopeOrders[juce::jlimit (0, 6, juce::roundToInt (values.slope->load (std::memory_order_relaxed)))];
     spec.channel = (eq::Channel) juce::jlimit (0, 4, juce::roundToInt (values.channel->load (std::memory_order_relaxed)));
     return spec;
@@ -676,7 +690,13 @@ int EqProcessor::applyMatch (const std::vector<eq::BandSpec>& fitted)
         setParameter (id (target, "type"), (float) (int) band.type);
         setParameter (id (target, "freq"), (float) band.frequencyHz);
         setParameter (id (target, "gain"), (float) band.gainDb);
-        setParameter (id (target, "q"), (float) band.q);
+        // EQ-S5: in Proportional, the Q that the shape turns into the fitted one.
+        auto q = band.q;
+
+        if (band.type == eq::BandType::band && isProportional())
+            q = juce::jlimit (0.1, 30.0, band.q / proportionalQ (1.0, band.gainDb));
+
+        setParameter (id (target, "q"), (float) q);
         setParameter (id (target, "used"), 1.0f);
 
         // As the parameters hold them, so an edit can be told from rounding.

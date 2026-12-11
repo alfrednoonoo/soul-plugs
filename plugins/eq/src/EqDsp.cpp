@@ -53,6 +53,37 @@ constexpr double warmNegativeLimit = 4.0;
 constexpr double dcBlockerHz = 5.0;
 constexpr double characterFadeMs = 10.0;
 
+// EQ-S3: BS.1770-4's K-weighting at a frequency, as power: its shelf (+4 dB from about 1.7 kHz)
+// and its high pass (38 Hz), each a bilinear biquad from the standard's analog values at the rate.
+double kWeightingPower (double hz, double rate) noexcept
+{
+    const auto biquadPower = [hz, rate] (double b0, double b1, double b2, double a1, double a2)
+    {
+        const auto w = 2.0 * std::numbers::pi * hz / rate;
+        const auto c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2.0 * w), s2 = std::sin (2.0 * w);
+        const auto nRe = b0 + b1 * c1 + b2 * c2, nIm = -(b1 * s1 + b2 * s2);
+        const auto dRe = 1.0 + a1 * c1 + a2 * c2, dIm = -(a1 * s1 + a2 * s2);
+        return (nRe * nRe + nIm * nIm) / (dRe * dRe + dIm * dIm);
+    };
+
+    // The shelf: f0 1681.97 Hz, gain 4.00 dB, Q 0.7072.
+    auto k = std::tan (std::numbers::pi * 1681.974450955533 / rate);
+    const auto vh = std::pow (10.0, 3.999843853973347 / 20.0);
+    const auto vb = std::pow (vh, 0.4996667741545416);
+    auto q = 0.7071752369554196;
+    auto a0 = 1.0 + k / q + k * k;
+    const auto shelf = biquadPower ((vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0,
+                                    2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0);
+
+    // The high pass: f0 38.14 Hz, Q 0.5003.
+    k = std::tan (std::numbers::pi * 38.13547087602444 / rate);
+    q = 0.5003270373238773;
+    a0 = 1.0 + k / q + k * k;
+    const auto highPass = biquadPower (1.0, -2.0, 1.0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0);
+
+    return shelf * highPass;
+}
+
 fancy::dsp::saturation::Curve characterCurve (bool warm) noexcept
 {
     fancy::dsp::saturation::Curve curve;
@@ -85,6 +116,9 @@ void EqDsp::prepare (double newSampleRate, int numChannels)
     sampleRate = newSampleRate;
     busChannels.store (std::clamp (numChannels, 1, (int) maxChannels));
 
+    for (int point = 0; point < autoGainPoints; ++point)
+        autoWeights[(size_t) point] = kWeightingPower (20.0 * std::pow (1000.0, ((double) point + 0.5) / (double) autoGainPoints), sampleRate);
+
     for (int stages = 1; stages <= numOversamplers; ++stages)
     {
         auto oversampler = std::make_unique<Oversampler> (2);
@@ -114,7 +148,7 @@ void EqDsp::prepare (double newSampleRate, int numChannels)
     for (auto& delay : detectorDelay)
         delay.assign ((size_t) detectorDelayLength, 0.0f);
 
-    const auto maxLatency = std::max ({ linear.getMaxLatencySamples(), oversamplerLatencies[0] + spectral.getLatency(),
+    const auto maxLatency = std::max ({ linear.getMaxLatencySamples(), linear2.getMaxLatencySamples(), oversamplerLatencies[0] + spectral.getLatency(),
                                         oversamplerLatencies[1] + spectral.getLatency() });
 
     dryLength = maxLatency + maxChunk + 1;
@@ -157,6 +191,7 @@ void EqDsp::reset()
         detector.state = {};
         detector.meanSquare = {};
         detector.change = 0.0;
+        detector.holdLeft = 0;
         liveChange[b].store (0.0f, std::memory_order_relaxed);
     }
 
@@ -191,7 +226,7 @@ EqDsp::Config EqDsp::configFor (const Targets& targets) const noexcept
     config.oversampling = targets.linearPhase ? 0 : targets.oversampling;
 
     // Phase 6 step 4: revision 1's Linear phase is LinearPhase2, switched as any other change.
-    config.newLinear = targets.linearPhase && targets.dspRevision >= 1;
+    config.newLinear = targets.linearPhase && (targets.dspRevision >= 1 || targets.firLength >= firstNewLength);
 
     // Phase 4 Wave 3: the stage runs, and its latency counts, only while a band is spectral.
     for (size_t b = 0; b < (size_t) eq::maxBands && ! targets.linearPhase; ++b)
@@ -204,7 +239,7 @@ EqDsp::Config EqDsp::configFor (const Targets& targets) const noexcept
 int EqDsp::latencyOf (const Config& config) const noexcept
 {
     if (config.linearPhase)
-        return linear.getLatencySamples (config.firLength);
+        return config.newLinear ? linear2.getLatencySamples (config.firLength) : linear.getLatencySamples (config.firLength);
 
     return (config.oversampling > 0 ? oversamplerLatencies[(size_t) (config.oversampling - 1)] : 0)
          + (config.spectral ? spectral.getLatency() : 0);
@@ -343,6 +378,23 @@ void EqDsp::runDetectors (const float* const* main, int numMain, const float* co
         const auto release = std::exp (-(double) controlInterval / (std::max (0.01, settings.releaseMs) * 0.001 * sampleRate));
         const auto notch = spec.type == eq::BandType::notch;
 
+        // EQ-S2 (revision 2): the change holds for half the period of the detector's lower -3 dB
+        // edge before it may release, as MultiComp's bands do (MULTICOMP-S1), so it doesn't follow
+        // a bass note's waveform. The edge: Freq/2 for a low shelf, Freq for a high shelf or Tilt,
+        // and the band pass's lower edge otherwise. In control steps of 8 samples.
+        const auto holding = current.dspRevision >= 2;
+        auto holdSteps = 0;
+
+        if (holding)
+        {
+            const auto q = std::max (0.01, spec.q);
+            const auto edgeHz = spec.type == eq::BandType::lowShelf ? 0.5 * spec.frequencyHz
+                              : (spec.type == eq::BandType::highShelf || spec.type == eq::BandType::tilt)
+                                    ? spec.frequencyHz
+                                    : spec.frequencyHz * (std::sqrt (1.0 + 1.0 / (4.0 * q * q)) - 1.0 / (2.0 * q));
+            holdSteps = (int) std::lround (0.5 / std::max (1.0, edgeHz) * sampleRate / (double) controlInterval);
+        }
+
         for (int i = 0; i < numSamples; ++i)
         {
             auto loudest = 0.0;
@@ -392,6 +444,22 @@ void EqDsp::runDetectors (const float* const* main, int numMain, const float* co
 
                 if (notch)
                     target = std::min (0.0, target);
+            }
+
+            if (holding)
+            {
+                // The hold restarts whenever the target reaches the change: with >=, a target held
+                // at the full Range keeps it.
+                if (std::abs (target) >= std::abs (change))
+                {
+                    detector.holdLeft = holdSteps;
+                }
+                else if (detector.holdLeft > 0)
+                {
+                    --detector.holdLeft;
+                    changes[(size_t) i] = change;
+                    continue;
+                }
             }
 
             const auto coefficient = std::abs (target) > std::abs (change) ? attack : release;
@@ -527,12 +595,15 @@ void EqDsp::updateLinearDesign (const Targets& targets) noexcept
         return;
 
     // The engine the wanted settings' revision selects; a change of revision forces a design.
-    if (targets.dspRevision >= 1)
-        linear2.design (targets.bands, targets.firLength, busChannels.load() >= 2);
+    // EQ-6: the two long lengths are LinearPhase2's at any revision; revision 2 windows with Hann.
+    const auto newLinear = targets.dspRevision >= 1 || targets.firLength >= firstNewLength;
+
+    if (newLinear)
+        linear2.design (targets.bands, targets.firLength, busChannels.load() >= 2, targets.dspRevision >= 2);
     else
         linear.design (targets.bands, targets.firLength, busChannels.load() >= 2);
 
-    linearCorrectionNew.store (targets.dspRevision >= 1, std::memory_order_relaxed);
+    linearCorrectionNew.store (newLinear, std::memory_order_relaxed);
 
     designedBands = targets.bands;
     designedLength = targets.firLength;
@@ -1102,6 +1173,7 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
                 spectralBands[(size_t) b] = isSpectral (b);
 
             spectral.setBands (current.bands, current.dynamics, spectralBands);
+            spectral.setSixthOctave (spectralSixthOctave && current.dspRevision >= 2);   // EQ-S4
             spectral.process (signal, numChannels, numSamples, numKey > 0 ? sidechainChunk : nullptr, numKey);
 
             runDetectors (delayedMain, numChannels, delayedKey, numKey, numSamples);
@@ -1228,6 +1300,31 @@ void EqDsp::process (float* const* channels, int numChannels, int numSamples,
 
 double EqDsp::shapeCharacter (int character, CharacterState& state, double x) const noexcept
 {
+    if (current.dspRevision >= 2)
+    {
+        // EQ-S1: the input plus what the curve changes, the curve's output minus its own linear part
+        // (ADAA's two-sample mean), as Soul Comp's Character. Quiet material passes untouched, and
+        // only the added harmonics carry ADAA's half-sample average. Warm's DC blocker is on them.
+        const auto warm = character != characterSubtle;
+        const auto drive = warm ? warmDrive : subtleDrive;
+        const auto u = drive * x;
+        const auto shaped = state.adaa.process (warm ? warmCurve : subtleCurve, u, false, 0.0);
+        const auto linear = 0.5 * (u + state.previousU);
+        state.previousU = u;
+
+        auto added = (shaped - linear) / drive;
+
+        if (warm)
+        {
+            const auto y = added - state.dcInput + dcCoefficient * state.dcOutput;
+            state.dcInput = added;
+            state.dcOutput = y;
+            added = y;
+        }
+
+        return x + added;
+    }
+
     if (character == characterSubtle)
         return state.adaa.process (subtleCurve, subtleDrive * x, false, 0.0) / subtleDrive;
 
@@ -1288,7 +1385,7 @@ void EqDsp::runCharacter (float* const* channels, int numChannels, int numSample
 
     for (auto& states : characterStates)
         for (auto& state : states)
-            if (! std::isfinite (state.adaa.previousIntegral) || ! std::isfinite (state.dcOutput))
+            if (! std::isfinite (state.adaa.previousIntegral) || ! std::isfinite (state.dcOutput) || ! std::isfinite (state.previousU))
                 state = {};
 
     if (characterFade >= 1.0)
@@ -1300,10 +1397,11 @@ void EqDsp::runCharacter (float* const* channels, int numChannels, int numSample
 // count at their static gain. Recomputed only when a band changes.
 void EqDsp::updateAutoGain() noexcept
 {
-    if (autoValid && autoBands == current.bands)
+    if (autoValid && autoBands == current.bands && autoRevision == current.dspRevision)
         return;
 
     autoBands = current.bands;
+    autoRevision = current.dspRevision;
     autoValid = true;
 
     std::array<eq::BandFilter, eq::maxBands> filters;
@@ -1322,7 +1420,8 @@ void EqDsp::updateAutoGain() noexcept
     }
 
     const auto mono = busChannels.load() < 2;
-    auto sum = 0.0;
+    const auto loudness = autoGainLoudness && current.dspRevision >= 2;   // EQ-S3: each point K-weighted too
+    auto sum = 0.0, weights = 0.0;
 
     for (int point = 0; point < autoGainPoints; ++point)
     {
@@ -1330,6 +1429,9 @@ void EqDsp::updateAutoGain() noexcept
 
         if (hz >= 0.49 * sampleRate)
             continue;
+
+        const auto weight = loudness ? autoWeights[(size_t) point] : 1.0;
+        weights += weight;
 
         const auto sinHalf = std::sin (juce::MathConstants<double>::pi * hz / sampleRate);
         const auto sinSquared = sinHalf * sinHalf;
@@ -1349,10 +1451,10 @@ void EqDsp::updateAutoGain() noexcept
                 right *= power;
         }
 
-        sum += 0.5 * (left + right);
+        sum += weight * 0.5 * (left + right);
     }
 
-    const auto average = sum / (double) autoGainPoints;
+    const auto average = loudness ? sum / std::max (weights, 1.0e-30) : sum / (double) autoGainPoints;
     autoGainDb.store ((float) std::clamp (-10.0 * std::log10 (std::max (average, 1.0e-12)), -24.0, 24.0), std::memory_order_relaxed);
 }
 

@@ -376,6 +376,10 @@ private:
     fancy::ui::ParamDropdown characterDropdown;
     juce::Label characterLabel;
 
+    // Phase 6 round 2 (EQ-S5, mockup 94): Bell shape, the first column's fifth row.
+    fancy::ui::ParamDropdown bellShapeDropdown;
+    juce::Label bellShapeLabel;
+
     // Phase 4 Wave 2 item 46: the Bands | List switch, the list and the group link.
     fancy::ui::ParamSegments viewSwitch;
     std::unique_ptr<BandList> bandList;

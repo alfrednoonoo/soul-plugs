@@ -112,6 +112,56 @@ void SpectralStage::prepare (double sampleRate)
         calibration = 0.5 / sum;
     }
 
+    // EQ-S4: 1/6 octave round bin k is k 2^(-1/12) to k 2^(1/12), about 0.1155 k bins wide, taken
+    // as k - h to k + h with h = round (0.0578 k), at least 1. Each half-width is calibrated as the
+    // three bins are: the sine's power inside it, averaged over a sine on a bin and halfway.
+    {
+        const auto n = frames.getFrameLength();
+        const auto spread = 0.5 * (std::exp2 (1.0 / 12.0) - std::exp2 (-1.0 / 12.0));
+
+        halfWidth.assign ((size_t) bins, 1);
+
+        for (int k = 0; k < bins; ++k)
+            halfWidth[(size_t) k] = std::max (1, (int) std::lround (spread * (double) k));
+
+        // Past 8 bins the window's sidelobes hold under 0.001 dB, so wider windows take 8's figure.
+        const auto widest = std::min (halfWidth.back(), 8);
+        const auto k0 = n / 8;
+        std::vector<double> binPower ((size_t) (2 * widest + 1), 0.0);
+        widthCalibration.assign ((size_t) halfWidth.back() + 1, calibration);
+
+        for (const auto offset : { 0.0, 0.5 })
+        {
+            for (int k = k0 - widest; k <= k0 + widest; ++k)
+            {
+                auto re = 0.0, im = 0.0;
+
+                for (int i = 0; i < n; ++i)
+                {
+                    const auto window = std::sqrt (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * (double) i / (double) n));
+                    const auto x = window * std::cos (2.0 * std::numbers::pi * ((double) k0 + offset) * (double) i / (double) n);
+                    re += x * std::cos (2.0 * std::numbers::pi * (double) k * (double) i / (double) n);
+                    im -= x * std::sin (2.0 * std::numbers::pi * (double) k * (double) i / (double) n);
+                }
+
+                binPower[(size_t) (k - k0 + widest)] += 0.5 * (re * re + im * im);
+            }
+        }
+
+        auto inside = binPower[(size_t) widest];
+
+        for (int h = 1; h <= widest; ++h)
+        {
+            inside += binPower[(size_t) (widest - h)] + binPower[(size_t) (widest + h)];
+            widthCalibration[(size_t) h] = 0.5 / inside;
+        }
+
+        for (int h = widest + 1; h < (int) widthCalibration.size(); ++h)
+            widthCalibration[(size_t) h] = widthCalibration[(size_t) widest];
+
+        prefix.assign ((size_t) bins + 1, 0.0);
+    }
+
     curveBin.resize (curvePoints);
     curveFraction.resize (curvePoints);
     const auto binHz = rate / (double) frames.getFftLength();
@@ -239,6 +289,22 @@ const std::vector<float>& SpectralStage::levelsFor (bool key, int domain) noexce
         }
 
         power[(size_t) k] = re * re + im * im;
+    }
+
+    if (sixthOctave)
+    {
+        // EQ-S4: a running sum, so each bin's window costs two reads.
+        for (int k = 0; k < bins; ++k)
+            prefix[(size_t) k + 1] = prefix[(size_t) k] + (double) power[(size_t) k];
+
+        for (int k = 0; k < bins; ++k)
+        {
+            const auto h = halfWidth[(size_t) k];
+            const auto sum = prefix[(size_t) std::min (bins, k + h + 1)] - prefix[(size_t) std::max (0, k - h)];
+            out[(size_t) k] = powerToDb ((float) (std::max (sum, 0.0) * widthCalibration[(size_t) h]) + 1.0e-30f);
+        }
+
+        return out;
     }
 
     for (int k = 0; k < bins; ++k)

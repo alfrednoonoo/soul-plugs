@@ -28,7 +28,8 @@ namespace eq
 class LinearPhase2
 {
 public:
-    static constexpr int numLengths = 4;
+    // Phase 6 round 2 (EQ-6): 32768 and 65536 appended to 2048-16384, at the same 16 partitions.
+    static constexpr int numLengths = 6;
     static constexpr int numPartitions = 16;
 
     void prepare (double sampleRate);
@@ -36,7 +37,8 @@ public:
     void setLength (int lengthIndex) noexcept;
     void clear() noexcept;
 
-    void design (const std::array<BandSpec, maxBands>& bands, int lengthIndex, bool stereoBus = true) noexcept;
+    // hann: EQ's revision 2 windows the impulse with Hann (round 2, EQ-6); before, Blackman.
+    void design (const std::array<BandSpec, maxBands>& bands, int lengthIndex, bool stereoBus = true, bool hann = false) noexcept;
     void process (float* const* channels, int numChannels, int numSamples) noexcept;
 
     bool hasFilter() const noexcept { return convolver.hasKernels(); }

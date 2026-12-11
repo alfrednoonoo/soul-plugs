@@ -6,7 +6,9 @@
 
 #include <fancy/plugin/FancyProcessor.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <memory>
 
 class EqProcessor final : public fancy::FancyProcessor,
@@ -33,6 +35,11 @@ public:
 
     // Reads the band's parameters. It's used by the audio and worker threads and by the graph.
     eq::BandSpec readBand (int band);
+
+    // EQ-S5 (docs/phase6-design/eq.md): Bell shape Proportional scales a bell's Q by
+    // sqrt (max (|Gain|, 0.75 dB) / 12 dB), so 12 dB is Constant's width, 3 dB twice as wide.
+    static double proportionalQ (double q, double gainDb) noexcept { return q * std::sqrt (std::max (std::abs (gainDb), 0.75) / 12.0); }
+    bool isProportional() const noexcept { return bellShapeValue != nullptr && bellShapeValue->load (std::memory_order_relaxed) >= 0.5f; }
     bool isBandUsed (int band);
 
     EqDsp::Targets readTargets();
@@ -125,6 +132,7 @@ private:
     SharedFlag logScale;
     std::array<BandValues, eq::maxBands> bandValues {};
     std::array<DynamicValues, eq::maxBands> dynamicValues {};
+    std::atomic<float>* bellShapeValue = nullptr;
     EqDsp dsp;
     DesignThread designThread;
 

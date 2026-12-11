@@ -105,9 +105,10 @@ Dynamic bands add no latency. In Compact mode the floating card widens while the
 | Setting | Options | Default | What it does |
 |---|---|---|---|
 | Phase | Minimum, Linear | Minimum | Linear keeps every frequency time-aligned, at the cost of latency. Use it for multi-mic or parallel work |
-| FIR length | 2048–16384 | 8192 | Linear mode only. Longer holds low-frequency detail better and adds latency. The graph's total curve shows what the chosen length really does: a 60 Hz bell at +6 dB, Q 2, draws about +3 dB at 2048 and +5.4 dB at 8192 |
+| FIR length | 2048–65536 | 8192 | Linear mode only. Longer holds low-frequency detail better and adds latency. The graph's total curve shows what the chosen length really does: a 60 Hz bell at +6 dB, Q 2, draws about +3 dB at 2048 and +5.4 dB at 8192. 32768 and 65536 are for very low, narrow bands and Brickwall cuts on a master; their latency (0.4 and 0.8 s) is for mixing and rendering, not for playing through |
 | Oversampling | Off, 2x, 4x | Off | Minimum mode only. Rarely needed, because the filters already hold their shape |
 | Slope | 6–48 dB/oct, Brickwall (96) | 12 dB/oct | For the selected band. Brickwall is for Low pass and High pass; a shelf or Tilt set to it stays at 48 dB/oct |
+| Bell shape | Constant, Proportional | Constant | For every Band (bell) type band. Constant keeps a bell's width at any gain. Proportional widens small boosts and cuts and narrows large ones, as many console EQs do: at Q 1 a 3 dB bell is twice as wide, 12 dB is unchanged, 18 dB a fifth narrower. The width follows the band's set Gain, so a dynamic bell keeps its width while it moves; with its Gain at 0 dB it is at its widest (a quarter of Q). Q's knob shows the value you set; the graph draws the real curve, and Match fits through it |
 | Analyzer | Off, Pre, Post | Post | Before or after the EQ. The graph's corner shows which |
 | Size | 4096, 8192, 16384 | 8192 | Larger shows more low-frequency detail and reacts more slowly |
 | Window | Hann, Blackman-Harris | Blackman-Harris | Blackman-Harris separates a loud tone from nearby quiet ones better |
@@ -166,6 +167,8 @@ A sine at -12 dBFS reads -12 dB on the right-hand scale. The analyzer shows the 
 | Linear, 4096 | 2304 samples |
 | Linear, 8192 | 4608 samples |
 | Linear, 16384 | 9216 samples |
+| Linear, 32768 | 18432 samples |
+| Linear, 65536 | 36864 samples |
 
 At 88.2 kHz and above, Linear's FIR is 2, 4 or 8 times longer in samples, so its latency in ms stays about the same.
 
@@ -249,6 +252,23 @@ The header has, between the I/O pill and the output knob:
 - **≈ Compare** plays the input instead of the output, at the volume that matches the output's loudness, so you hear what the plugin does without a change in loudness fooling you. While it's on, the button is lit and shows the matching gain, such as **+2.4 dB**. The match is measured while Compare is off, over the last 3 seconds, and holds while it's on; it stays within ±24 dB, and isn't updated while either signal is quieter than -70 LUFS. Compare isn't a parameter: it can't be automated, isn't saved and turns off when you close the window. It's separate from **ON**.
 
 Adding, deleting and resetting bands, and dragging them on the graph, are undo steps too.
+
+## New in 1.7.6
+
+A Soul EQ you insert from 1.7.6 on gets the first list; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- **Character** adds only its harmonics. Subtle and Warm used to dull the top end as well (2 dB at 10 kHz, 12 dB at 20 kHz with Oversampling off); now quiet material passes flat to 20 kHz and the harmonics are the same as before.
+- **Dynamic bands** low down no longer follow a bass note's waveform. A dynamic bell at 40-200 Hz with a short Attack used to wobble with each cycle and add distortion; the cut now holds through the note's cycle, and its timing is otherwise as before.
+- **Spectral** bands read each frequency's level over a sixth of an octave instead of three FFT bins, so their cut is steadier on noisy material such as cymbals and breath.
+- **Linear phase** shapes its filter with a Hann window, which holds the curve a little closer at every length.
+
+**Every project, as new choices:**
+
+- **Bell shape** in the EDIT drawer (see the table): Constant, as before, or Proportional.
+- **FIR length** 32768 and 65536.
+- A factory preset, **Air 40k** (Tone): a gentle 6 dB/oct shelf of +4 dB that sounds like a 40 kHz air shelf below 20 kHz.
 
 ## New in 1.7.5
 

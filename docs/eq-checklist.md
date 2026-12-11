@@ -186,6 +186,17 @@ Tell me "EQ OK", or list which items failed and what you saw. Once it's OK, I'll
 - [ ] Write automation while dragging band 2: band 3's lane is written too. Play automation on band 2 alone: band 3 doesn't move.
 - [ ] Save on List and reopen: it opens on List. Compact mode hides the switch; groups still move from the handles.
 
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] A project saved with v1.7.5 that uses Character, dynamic bands, spectral bands and Linear phase opens and sounds as before; a new Soul EQ gets revision 2.
+- [ ] Character Subtle and Warm on a mix with air, Oversampling Off, A/B against an old instance: the new one keeps its top end; the colour is the same.
+- [ ] A dynamic bell at an 808's or a bass's fundamental (60-100 Hz), Attack 1 ms, Release 20 ms, Range -6: no added grit; the cut still comes and goes with the notes.
+- [ ] A spectral band on a cymbal-heavy drum bus, Threshold just under the bed: the cut is steadier and less "watery" than in an old instance.
+- [ ] EDIT drawer: Bell shape sits under Slope, with its tooltip. Proportional: a 3 dB bell draws wider, a 12 dB bell the same; the Q knob doesn't move. Shelves don't change.
+- [ ] Match in Proportional: the fitted bands draw the curve Match showed.
+- [ ] FIR length lists 32768 and 65536; REAPER's PDC shows 18432 and 36864 samples at 48 kHz, and playback lines up.
+- [ ] The Air 40k preset loads band 4 as a 6 dB/oct high shelf at 22.25 kHz, +4 dB.
+
 ## Mac (docs/mac.md, step 5)
 
 On a Mac (Apple silicon, and Intel if one is available), after installing with `install.sh`:
