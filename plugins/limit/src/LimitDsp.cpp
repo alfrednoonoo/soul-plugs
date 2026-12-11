@@ -32,7 +32,8 @@ fancy::dsp::TruePeakLimiter::Settings LimitDsp::limiterSettings (const Targets& 
     settings.window = std::max (1, (int) std::lround (targets.lookaheadMs / 1000.0 * rate));
 
     const auto releaseScale = targets.style == dense ? 0.5 : 1.0;
-    settings.releaseMs = targets.releaseMs * releaseScale;
+    const auto isSafe = targets.style == safe;
+    settings.releaseMs = isSafe ? std::max (targets.releaseMs, safeReleaseFloorMs) : targets.releaseMs * releaseScale;
     settings.slowReleaseMs = std::min (8.0 * targets.releaseMs, 2000.0) * releaseScale;
     settings.autoRelease = targets.autoRelease;
     settings.linearRelease = targets.linearRelease;
@@ -41,6 +42,15 @@ fancy::dsp::TruePeakLimiter::Settings LimitDsp::limiterSettings (const Targets& 
     settings.truePeak = targets.truePeak;
     settings.alignedSamplePeak = true;
     settings.holdPendingOnReshape = targets.dspRevision >= 1;   // P6-LIMIT-1; the bands share it
+
+    // Phase 6 round 2: revision 2's hold and latched weight (LIMIT-S1, S3); Safe's longer hold and
+    // crest weight in any revision, since no older project can have chosen it (LIMIT-S5). The
+    // bands share these too.
+    const auto revised = targets.dspRevision >= 2;
+    settings.maxHoldMs = safeHoldMs;
+    settings.holdMs = isSafe ? safeHoldMs : revised ? revisedHoldMs : 0.0;
+    settings.latchedWeight = isSafe || revised;
+    settings.crestWeight = isSafe || (revised && crestAutoRelease);
 
     // Oversampled, the samples are already close together: the midpoint is enough here, and
     // the guard measures the output exactly.
@@ -175,7 +185,7 @@ void LimitDsp::prepare (double sampleRate)
 
     loudness.prepare (sampleRate);
 
-    for (auto* smoother : { &inputGain, &ceilingGain, &outputGain, &bypassMix, &clipCeiling })
+    for (auto* smoother : { &inputGain, &ceilingGain, &outputGain, &bypassMix, &clipCeiling, &clipShape })
         smoother->setTime (smoothingMs, sampleRate);
 
     switchGain.setTime (switchFadeMs / 5.0, sampleRate);
@@ -264,6 +274,7 @@ void LimitDsp::snapToTargets (const Targets& targets) noexcept
     bypassMix.snapTo (targets.bypass ? 1.0 : 0.0);
     switchGain.snapTo (1.0);
     clipCeiling.snapTo (dbToGain (12.0 - std::clamp (targets.clipAmountDb, 0.0, 12.0)));
+    clipShape.snapTo (std::clamp (targets.clipShape, 0.0, 1.0));
 
     const auto factor = 1 << active.oversampling;
     limiterFor (active).setSettings (limiterSettings (targets, rate * factor, factor, rate));
@@ -365,11 +376,13 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
     outputGain.setTarget (outputTargetFor (settings));
     bypassMix.setTarget (settings.bypass ? 1.0 : 0.0);
     clipCeiling.setTarget (dbToGain (12.0 - std::clamp (settings.clipAmountDb, 0.0, 12.0)));
+    clipShape.setTarget (std::clamp (settings.clipShape, 0.0, 1.0));
 
     // 1. Into the limiter's scale: the signal pushed up by -Threshold, over the ceiling's gain.
     std::array<double, maxChunk> ceilings {}, inputs {};
     std::array<float, maxChunk> reductions {};
     std::array<double, maxChunk> clipCeilings {};   // Phase 4 Wave 2
+    std::array<double, maxChunk> clipShapes {};     // Phase 6 round 2
     std::array<double, maxChunk> clipRatios {};     // P6-LIMIT-3: the most the clipper took, as a ratio
     auto* a = scratch[0].data();
     auto* b = scratch[1].data();
@@ -418,6 +431,7 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
         b[i] = (float) (r / ceiling);
         reductions[(size_t) i] = 1.0f;
         clipCeilings[(size_t) i] = clipCeiling.next();
+        clipShapes[(size_t) i] = clipShape.next();
         clipRatios[(size_t) i] = 0.0;
     }
 
@@ -442,8 +456,9 @@ void LimitDsp::processChunk (float* const* channels, int numChannels, int numSam
         {
             const auto clipAt = clipCeilings[(size_t) baseIndex];
             const auto before = std::max (std::abs (x), std::abs (y));
-            x = softClip (x, clipAt);
-            y = softClip (y, clipAt);
+            const auto shape = clipShapes[(size_t) baseIndex];
+            x = softClip (x, clipAt, shape);
+            y = softClip (y, clipAt, shape);
             const auto after = std::max (std::abs (x), std::abs (y));
 
             if (before > after && after > 0.0)
@@ -616,7 +631,10 @@ void LimitDsp::processBands (float* a, float* b, int numSamples, bool listen) no
 
     crossover.process (a, b, signals, stride, numSamples);
 
-    const auto headroom = dbToGain (-bandHeadroomDb);
+    // Phase 6 round 2 (LIMIT-10): coupled, the bands work to the ceiling itself, each given the
+    // share of the cut the sum needs.
+    const auto coupled = current.coupled;
+    const auto headroom = coupled ? 1.0 : dbToGain (-bandHeadroomDb);
     const auto push = 1.0 / headroom;
     std::array<float, maxBands> smallest;
     smallest.fill (1.0f);
@@ -624,6 +642,24 @@ void LimitDsp::processBands (float* a, float* b, int numSamples, bool listen) no
     for (int i = 0; i < numSamples; ++i)
     {
         double sumLeft = 0.0, sumRight = 0.0, inLeft = 0.0, inRight = 0.0;
+        std::array<double, maxBands> required;
+        required.fill (-1.0);
+
+        if (coupled)
+        {
+            std::array<double, maxBands> magnitudes {};
+            double fullLeft = 0.0, fullRight = 0.0;
+
+            for (int band = 0; band < count; ++band)
+            {
+                const auto l = signals[(band * 2) * stride + i], r = signals[(band * 2 + 1) * stride + i];
+                magnitudes[(size_t) band] = std::max (std::abs (l), std::abs (r));
+                fullLeft += l;
+                fullRight += r;
+            }
+
+            coupledGains (magnitudes.data(), count, std::max (std::abs (fullLeft), std::abs (fullRight)), required.data());
+        }
 
         for (int band = 0; band < count; ++band)
         {
@@ -632,7 +668,7 @@ void LimitDsp::processBands (float* a, float* b, int numSamples, bool listen) no
             auto r = signals[(band * 2 + 1) * stride + i] * push;
             double delayed[2];
 
-            limiter.process (l, r, 1.0, delayed);
+            limiter.process (l, r, 1.0, delayed, required[(size_t) band]);
 
             sumLeft += l * headroom;
             sumRight += r * headroom;
@@ -663,6 +699,68 @@ void LimitDsp::processBands (float* a, float* b, int numSamples, bool listen) no
         {
         }
     }
+}
+
+double LimitDsp::softClip (double x, double ceiling, double shape) noexcept
+{
+    if (shape <= 0.0)
+        return softClip (x, ceiling);
+
+    const auto a = std::abs (x);
+
+    if (shape >= 1.0)
+        return x < 0.0 ? -std::min (a, ceiling) : std::min (a, ceiling);
+
+    const auto knee = ceiling * std::pow (10.0, -6.0 * (1.0 - shape) / 20.0);
+
+    if (a <= knee)
+        return x;
+
+    const auto span = 2.0 * (ceiling - knee);
+    const auto y = a < knee + span ? a - (a - knee) * (a - knee) / (2.0 * span) : ceiling;
+    return x < 0.0 ? -y : y;
+}
+
+void LimitDsp::coupledGains (const double* magnitudes, int count, double sum, double* gains) noexcept
+{
+    auto total = 0.0;
+
+    for (int b = 0; b < count; ++b)
+    {
+        gains[b] = 1.0;
+        total += magnitudes[b];
+    }
+
+    if (sum <= 1.0 || total <= 0.0)
+        return;
+
+    // What the bands may keep together: the sum's own cut, applied to their magnitudes.
+    const auto allowed = total / sum;
+
+    // Water-filling: the level T where the bands' magnitudes, each capped at T, add up to that.
+    std::array<double, maxBands> sorted {};
+    std::copy (magnitudes, magnitudes + count, sorted.begin());
+    std::sort (sorted.begin(), sorted.begin() + count);
+
+    auto below = 0.0;
+    auto level = sorted[(size_t) count - 1];
+
+    for (int k = 0; k < count; ++k)
+    {
+        const auto candidate = (allowed - below) / (double) (count - k);
+
+        if (candidate <= sorted[(size_t) k])
+        {
+            level = candidate;
+            break;
+        }
+
+        below += sorted[(size_t) k];
+    }
+
+    for (int b = 0; b < count; ++b)
+        if (magnitudes[b] > level)
+            gains[b] = level / magnitudes[b];
 }
 
 double LimitDsp::softClip (double x, double ceiling) noexcept

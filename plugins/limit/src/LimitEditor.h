@@ -147,6 +147,7 @@ private:
         juce::Label crossoverLabel;
         fancy::ui::ParamSegments bandsSegments;
         fancy::ui::ParamDropdown crossoverDropdown;
+        fancy::ui::ParamCheckbox coupledCheckbox;   // Phase 6 round 2 (LIMIT-10, mockup 89)
         std::array<std::unique_ptr<fancy::ui::Knob>, LimitDsp::maxBands> releaseKnobs;
         std::array<float, LimitDsp::maxBands> shown {};
         int bands = 1;
@@ -194,6 +195,7 @@ private:
     // Phase 4 Wave 2 (reference/phase4/49__limit_w2_mockup.png): the clipper.
     fancy::ui::ParamCheckbox clipCheckbox;
     fancy::ui::Knob clipKnob;
+    fancy::ui::Knob clipShapeKnob;   // Phase 6 round 2 (LIMIT-S6, mockup 90)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LimitEditor)
 };

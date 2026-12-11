@@ -419,7 +419,8 @@ LimitEditor::LimitEditor (LimitProcessor& processor)
       releaseCurveDropdown (parameter ("releaseCurve")),
       dcCheckbox (parameter ("dcFilter"), "5 Hz high-pass", limitRed),
       clipCheckbox (parameter ("clip"), "Clip before limiting", limitRed),
-      clipKnob (parameter ("clipAmount"), "Clip", limitRed, Knob::tightStyle)
+      clipKnob (parameter ("clipAmount"), "Clip", limitRed, Knob::tightStyle),
+      clipShapeKnob (parameter ("clipShape"), "Shape", limitRed, Knob::tightStyle)
 {
     auto& body = getBody();
 
@@ -436,9 +437,10 @@ LimitEditor::LimitEditor (LimitProcessor& processor)
     setUpLabel (targetLabel, "Target", juce::Justification::centredRight);
 
     styleLabel.setBounds (leftX, rowY, 36, rowHeight);
-    styleSegments.setBounds (52, rowY + 1, 172, 24);
+    styleSegments.setBounds (52, rowY + 1, 228, 24);   // Phase 6 round 2: Safe's segment (mockup 89)
     styleSegments.setTextHeight (labelHeight);
-    styleSegments.setTooltip ("Clean: smoothest. Punchy: reduces later, so transients keep their front. Dense: faster release, more consistent loudness.");
+    styleSegments.setTooltip ("Clean: smoothest. Punchy: reduces later, so transients keep their front. Dense: faster release, more consistent loudness. "
+                              "Safe: never distorts, with a slower release, for acoustic and classical music.");
 
     targetLabel.setBounds (410, rowY, 52, rowHeight);
     targetDropdown.setBounds (470, rowY + 1, contentRight - 470, 24);
@@ -581,6 +583,11 @@ LimitEditor::LimitEditor (LimitProcessor& processor)
     clipKnob.setTooltip ("How hard the clipper works: its ceiling sits this much under Ceiling + 12 dB. 2 to 4 dB is the usual range.");
     drawer.addAndMakeVisible (clipCheckbox);
     drawer.addAndMakeVisible (clipKnob);
+
+    // Phase 6 round 2 (mockup 90): the clipper's shape, under Clip, Clip's size.
+    clipShapeKnob.setBounds (556, 364, 76, 92);
+    clipShapeKnob.setTooltip ("The clipper's knee: soft rounds the peaks from 6 dB under the clip level, hard cuts them flat at it. Use oversampling with hard.");
+    drawer.addAndMakeVisible (clipShapeKnob);
 
     body.addChildComponent (drawer);
     editLink.onClick = [this] { drawer.setVisible (! drawer.isVisible()); };
@@ -754,7 +761,8 @@ LimitEditor::BandsCard::BandsCard (LimitProcessor& processor)
     : strip (processor),
       limitProcessor (processor),
       bandsSegments (*processor.getApvts().getParameter ("bands"), limitRed, colours::bgWell),
-      crossoverDropdown (*processor.getApvts().getParameter ("crossoverType"))
+      crossoverDropdown (*processor.getApvts().getParameter ("crossoverType")),
+      coupledCheckbox (*processor.getApvts().getParameter ("coupled"), "Coupled", limitRed)
 {
     setUpLabel (crossoverLabel, "Crossover", juce::Justification::centredLeft);
     crossoverLabel.setBounds (277, 5, 62, 24);
@@ -773,6 +781,10 @@ LimitEditor::BandsCard::BandsCard (LimitProcessor& processor)
 
     strip.setBounds (12, 34, 486, (int) BandStrip::stripHeight + 13);
 
+    // Phase 6 round 2 (mockup 89): between the band count and Crossover.
+    coupledCheckbox.setBounds (192, 7, 84, 20);
+    coupledCheckbox.setTooltip ("The bands share the reduction the whole signal needs, cutting the loudest band first, instead of each limiting on its own.");
+
     for (int band = 0; band < LimitDsp::maxBands; ++band)
     {
         auto& parameter = *processor.getApvts().getParameter (LimitProcessor::bandReleaseId (band));
@@ -785,7 +797,7 @@ LimitEditor::BandsCard::BandsCard (LimitProcessor& processor)
         releaseKnobs[(size_t) band] = std::move (knob);
     }
 
-    for (juce::Component* item : std::initializer_list<juce::Component*> { &crossoverLabel, &bandsSegments, &crossoverDropdown, &strip })
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &crossoverLabel, &bandsSegments, &crossoverDropdown, &coupledCheckbox, &strip })
         addAndMakeVisible (item);
 
     refreshBands();
@@ -802,6 +814,10 @@ void LimitEditor::BandsCard::refreshBands()
 
     for (int band = 0; band < LimitDsp::maxBands; ++band)
         releaseKnobs[(size_t) band]->setVisible (count > 1 && band < count);
+
+    // Phase 6 round 2: with one band there's nothing to couple.
+    coupledCheckbox.setEnabled (count > 1);
+    coupledCheckbox.setAlpha (count > 1 ? 1.0f : 0.4f);
 
     if (count != bands)
     {
@@ -978,6 +994,7 @@ void LimitEditor::onTick (float seconds)
 
     // Phase 4 Wave 2: the Clip knob dims while the clipper is off.
     clipKnob.setAlpha (processor.readTargets().clip ? 1.0f : 0.4f);
+    clipShapeKnob.setAlpha (processor.readTargets().clip ? 1.0f : 0.4f);   // Phase 6 round 2
 
     thresholdMeter.update (processor.inputMeter, false, seconds);
     gainMeter.update (reduction, reduction, seconds);

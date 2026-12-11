@@ -122,3 +122,14 @@ Model (part 3), a kick in band 1 and a pad in band 2, 6 dB over the ceiling toge
 ## 7. Order of work and release
 
 One push: revision 2 (S1, S3, and S2 behind a build switch until its A/B), Safe, Clip shape, Coupled, their controls, tests, manual and checklist. Then the A/Bs on your clips.
+
+## As built (11 December 2026, branch `p6-limit-rev`)
+
+One push, as section 7 says. Code: `fancy-core` `TruePeakLimiter.h` (`holdMs`, `maxHoldMs`, `latchedWeight`, `crestWeight`, and `process`'s external required gain), `plugins/limit/src/LimitDsp.*`, `LimitProcessor.cpp`, `LimitEditor.*`. Tests: `tests/LimitRound2Tests.cpp`. A/B file: `docs/research/phase6/ab/limit-round2.json` (`"old": 1`; Safe, Shape and Coupled are settings, judged in REAPER).
+
+- **S1 and S3** as section 1. Every other user of `TruePeakLimiter` (Comp, MultiComp, Limit's guard and older revisions) leaves the new settings at 0 and off, so it's unchanged to the bit. Tests run the limiter with `LimitDsp::limiterSettings`, the model's own case; the dense mix uses this generator's noise (the model gives +0.04 to +0.10 dB over three seeds).
+- **S2** is built (`crestWeight`) and Safe uses it; for the other styles `LimitDsp::crestAutoRelease` stays false until its A/B (D2). To A/B it, flip that constant on a branch.
+- **Safe:** the hold allocation is for 25 ms at each limiter's rate (at 8x, 9600 samples a pipeline).
+- **Coupled:** magnitudes are max(|L|, |R|) per band and of the sum, at the base rate in the limiter's scale (Ceiling 1). The external required gain goes through a copy of the peak history so it meets its sample. With Coupled on the bands get no 3 dB push.
+- **Style automation:** appending Safe moves the normalised positions of the other choices; the manual says so.
+- **CPU:** `limit round 2 cpu measurement` (revision 1, revision 2, Safe, 3 bands, 3 bands coupled). Figures to come from the run.

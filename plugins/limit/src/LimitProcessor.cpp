@@ -51,7 +51,7 @@ fancy::FancyProcessor::Layout createLayout()
             .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseMs (text); })));
 
     layout.add (fancy::percentParameter ("link", "Link", 100.0f));
-    layout.add (std::make_unique<Choice> (juce::ParameterID { "style", 1 }, "Style", juce::StringArray { "Clean", "Punchy", "Dense" }, 0));
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "style", 1 }, "Style", juce::StringArray { "Clean", "Punchy", "Dense", "Safe" }, 0)); // Safe: Phase 6 round 2
 
     // Display only: the marker on the LUFS bar.
     layout.add (std::make_unique<Choice> (
@@ -134,6 +134,11 @@ fancy::FancyProcessor::Layout createLayout()
                 .withStringFromValueFunction ([] (float value, int) { return timeText (value); })
                 .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseMs (text); })));
 
+    // Phase 6 round 2, appended (docs/phase6-design/limit.md): the clipper's knee (LIMIT-S6) and
+    // coupled bands (LIMIT-10). 0 and off are the old sound.
+    layout.add (fancy::percentParameter ("clipShape", "Clip shape", 0.0f));
+    layout.add (toggle ("coupled", "Coupled", false));
+
     return layout;
 }
 
@@ -208,6 +213,8 @@ LimitDsp::Targets LimitProcessor::readTargets() const
     targets.linearRelease = isOn ("releaseCurve");
     targets.clip = isOn ("clip");                          // Phase 4 Wave 2
     targets.clipAmountDb = (double) read ("clipAmount");
+    targets.clipShape = (double) read ("clipShape") / 100.0;   // Phase 6 round 2
+    targets.coupled = isOn ("coupled");
 
     // Phase 4 Wave 3.
     targets.bands = juce::jlimit (1, LimitDsp::maxBands, juce::roundToInt (read ("bands")) + 1);

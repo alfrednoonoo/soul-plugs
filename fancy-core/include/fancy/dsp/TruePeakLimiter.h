@@ -70,7 +70,22 @@ public:
         // under every peak still in the hold). Off is v1.7.4's, where a pending peak could reach
         // the final clamp (docs/research/phase6/limit-model.py).
         bool holdPendingOnReshape = false;
+
+        // Phase 6 round 2 (docs/phase6-design/limit.md, Limit only). LIMIT-S3: the short minimum
+        // spans the window plus holdMs, so the gain holds that long before any release; the
+        // latency doesn't change. maxHoldMs is the longest prepare() allows for. 0 is as before.
+        double holdMs = 0.0, maxHoldMs = 0.0;
+
+        // LIMIT-S1: Auto release's weight is judged only while the reduction is there and not
+        // falling, and kept through the release, with no floor. LIMIT-S2: the weight comes from the
+        // input's crest factor (peak envelope over its 300 ms RMS): 6 dB or less is sustained,
+        // 14 dB or more a transient. Off is the weight as before.
+        bool latchedWeight = false;
+        bool crestWeight = false;
     };
+
+    // LIMIT-S2's crest factor to weight: (14 - crest) / 8, clamped.
+    static constexpr double crestSustainedDb = 6.0, crestTransientDb = 14.0;
 
     void prepare (double sampleRate)
     {
@@ -97,6 +112,8 @@ public:
         sustainCoefficients[0] = 1.0 - std::exp (-1.0 / (0.3 * sampleRate));
         sustainCoefficients[1] = 1.0 - std::exp (-1.0 / (0.02 * sampleRate));
         longHold = std::max (maxWindow, (int) std::lround (0.03 * sampleRate));
+        maxHold = holdSamplesFor (std::max (settings.holdMs, settings.maxHoldMs));
+        hold = std::min (holdSamplesFor (settings.holdMs), maxHold);
 
         for (auto& line : delayLines)
             line.assign ((size_t) lookahead + 1, 0.0);
@@ -106,7 +123,7 @@ public:
 
         for (auto& pipeline : pipelines)
         {
-            pipeline.shortMinimum.allocate (maxWindow + 2);
+            pipeline.shortMinimum.allocate (maxWindow + maxHold + 2);
             pipeline.longMinimum.allocate (longHold + 2);
 
             for (auto& stage : pipeline.stages)
@@ -137,7 +154,12 @@ public:
             pipeline.longMinimum.clear();
             pipeline.releasing = pipeline.slow = 1.0;
             pipeline.sustained = pipeline.recent = 0.0;
+            pipeline.weight = 0.0;
+            pipeline.meanSquare = 1.0e-12;
+            pipeline.peakEnvelope = 1.0e-6;
         }
+
+        requiredHistory.fill (1.0);
 
         configureStages (1.0);
 
@@ -168,6 +190,9 @@ public:
             slowReleaseCoefficient = 1.0 - std::exp (-1.0 / (settings.slowReleaseMs / 1000.0 * rate));
             slowLinearStep = std::exp (1.0 / std::max (1.0, settings.slowReleaseMs / 1000.0 * rate));
         }
+
+        if (settings.holdMs != current.holdMs)
+            hold = std::min (holdSamplesFor (settings.holdMs), maxHold);
 
         const auto wasLinked = current.link >= 1.0;
 
@@ -205,10 +230,42 @@ public:
 
     // Replaces left and right with the limited, delayed signal. While amount is 0 the
     // signal is only delayed. delayed, if given, receives the delayed input before the gain.
-    void process (double& left, double& right, double amount, double* delayed = nullptr) noexcept
+    // Phase 6 round 2 (LIMIT-10): a required gain of 0 to 1 given from outside replaces the one
+    // from the peaks, for both channels, timed as the peaks are; below 0, the peaks'.
+    void process (double& left, double& right, double amount, double* delayed = nullptr, double externalRequired = -1.0) noexcept
     {
-        const auto peakLeft = peakOf (0, left);
-        const auto peakRight = peakOf (1, right);
+        auto peakLeft = peakOf (0, left);
+        auto peakRight = peakOf (1, right);
+
+        if (externalRequired >= 0.0)
+        {
+            // Written where the samples are, and read where the peak's sample is (with True peak
+            // off, the one the interpolator centres on), so it meets the sample it belongs to.
+            requiredHistory[(size_t) historyPosition] = requiredHistory[(size_t) (historyPosition + historySize)] = externalRequired;
+            const auto required = requiredHistory[(size_t) (historyPosition + historySize - (current.truePeak ? 0 : interpolatorDelay))];
+            peakLeft = peakRight = required < 1.0 ? 1.0 / std::max (required, 1.0e-9) : 1.0;
+        }
+
+        // LIMIT-S2: the input's peak envelope and mean square, linked as the gain is.
+        if (current.crestWeight)
+        {
+            const auto follow = [this] (Pipeline& pipeline, double x)
+            {
+                const auto c = sustainCoefficients[0];   // 300 ms
+                pipeline.peakEnvelope = std::max (x, pipeline.peakEnvelope + c * (x - pipeline.peakEnvelope));
+                pipeline.meanSquare += c * (x * x - pipeline.meanSquare);
+            };
+
+            if (current.link >= 1.0)
+            {
+                follow (pipelines[0], std::max (std::abs (left), std::abs (right)));
+            }
+            else
+            {
+                follow (pipelines[0], std::abs (left));
+                follow (pipelines[1], std::abs (right));
+            }
+        }
 
         // Phase 6 (P6-CORE-5): every ring buffer wraps on a compare, not an integer %.
         if (++historyPosition == historySize)
@@ -384,7 +441,7 @@ private:
         // Required gain in, released gain out: still at or below every required gain within the window.
         double step (double required, TruePeakLimiter& owner) noexcept
         {
-            const auto held = shortMinimum.push (required, owner.sampleIndex, owner.window);
+            const auto held = shortMinimum.push (required, owner.sampleIndex, owner.window + owner.hold);
 
             if (owner.current.linearRelease)
                 releasing = std::min ({ held, releasing * owner.linearStep, 1.0 });
@@ -406,8 +463,28 @@ private:
             sustained += (depth - sustained) * owner.sustainCoefficients[0];
             recent += (depth - recent) * owner.sustainCoefficients[1];
 
-            const auto weight = recent > 1.0e-9 ? std::clamp (sustained / recent, 0.0, 1.0) : 0.0;
-            return releasing + (slow - releasing) * weight;
+            // Phase 6 round 2 (LIMIT-S1, S2): judged while the reduction is there and not falling,
+            // and kept through the release.
+            if (owner.current.latchedWeight || owner.current.crestWeight)
+            {
+                if (depth > 0.0 && depth >= recent)
+                {
+                    if (owner.current.crestWeight)
+                    {
+                        const auto crestDb = 20.0 * std::log10 (peakEnvelope / std::sqrt (std::max (meanSquare, 1.0e-30)));
+                        weight = std::clamp ((crestTransientDb - crestDb) / (crestTransientDb - crestSustainedDb), 0.0, 1.0);
+                    }
+                    else
+                    {
+                        weight = std::clamp (sustained / recent, 0.0, 1.0);
+                    }
+                }
+
+                return releasing + (slow - releasing) * weight;
+            }
+
+            const auto ratio = recent > 1.0e-9 ? std::clamp (sustained / recent, 0.0, 1.0) : 0.0;
+            return releasing + (slow - releasing) * ratio;
         }
 
         double smooth (double value, Shape shape) noexcept
@@ -425,7 +502,10 @@ private:
         SlidingMinimum shortMinimum, longMinimum;
         std::array<MovingAverage, 3> stages;
         double releasing = 1.0, slow = 1.0, sustained = 0.0, recent = 0.0;
+        double weight = 0.0, meanSquare = 1.0e-12, peakEnvelope = 1.0e-6;   // Phase 6 round 2
     };
+
+    int holdSamplesFor (double ms) const noexcept { return ms > 0.0 ? (int) std::lround (ms * 0.001 * rate) : 0; }
 
     int resolveWindow (const Settings& settings) const noexcept
     {
@@ -579,6 +659,7 @@ private:
     Settings current;
     double rate = 48000.0;
     int window = 96, maxWindow = 96, lookahead = 104, longHold = 1440;
+    int hold = 0, maxHold = 0;   // Phase 6 round 2 (LIMIT-S3), in samples
     double releaseCoefficient = 0.001, slowReleaseCoefficient = 0.0001;
     double linearStep = 1.0, slowLinearStep = 1.0;
     std::array<double, 2> sustainCoefficients { 0.0001, 0.001 };
@@ -589,6 +670,7 @@ private:
     std::array<std::array<double, maxTaps>, maxPhases> taps {};
     std::array<std::array<double, maxPhases + 1>, maxTaps> tapsByTap {};
     std::array<int, 2> quietRun { maxTaps, maxTaps };
+    std::array<double, 2 * maxTaps> requiredHistory {};   // LIMIT-10, as history
     std::array<Pipeline, 2> pipelines;
     std::array<double, 2> lastGain { 1.0, 1.0 };
 

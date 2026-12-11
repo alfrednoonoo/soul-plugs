@@ -204,7 +204,7 @@ TEST_CASE ("Limit P6: revision 1 with settings that don't move, Output at 0 dB, 
     // P6-LIMIT-4 changes the output with Dither on and Output or Gain lock off 0 dB.
     n.outputGain = o.outputGain = 1.0;
     n.gainLock = o.gainLock = false;
-    n.dspRevision = LimitDsp::latestDspRevision;
+    n.dspRevision = 1;   // revision 2 (Phase 6 round 2) holds and latches Auto release
 
     INFO ("variant " << variant);
     requireIdentical (render<LimitDsp> (n, false), render<LegacyLimitV174Dsp> (o, false));
@@ -220,7 +220,7 @@ TEST_CASE ("Limit P6: revision 1 without Dither moves like v1.7.4 except while L
     configure (n, variant);
     configure (o, variant);
     n.dither = o.dither = 0;
-    n.dspRevision = LimitDsp::latestDspRevision;
+    n.dspRevision = 1;   // revision 2 (Phase 6 round 2) holds and latches Auto release
 
     LimitDsp dspNow;
     LegacyLimitV174Dsp dspOld;

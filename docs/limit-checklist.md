@@ -79,3 +79,14 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [x] Each band's Release knob changes how fast that band's red recovers; double-click resets it; click its value to type one.
 - [x] Listen to removed with 3 bands plays what's taken away; the output never passes Ceiling (dBTP with True peak) at 2, 3 or 4 bands.
 - [x] Render offline twice at 3 bands: the renders match.
+
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] The Style switch shows Clean, Punchy, Dense and Safe; Auto to target hasn't moved (mockup 89, 100 % and 200 %). The BANDS header shows Coupled between the band count and Crossover, greyed at one band.
+- [ ] EDIT shows Shape under Clip at 0 %, dimmed while Clip before limiting is off (mockup 90).
+- [ ] A project saved with v1.7.5 that uses Limit sounds exactly as before.
+- [ ] A new instance on a master with a lone loud hit: the gain comes back smoothly, no sudden jump a third of a second later. A bass-heavy track at 6 to 10 dB of reduction: no fuzz on the low notes.
+- [ ] Safe on a solo piano at 3 to 4 dB: clean, with a slow, even release. Release below 200 ms makes no difference in Safe.
+- [ ] Clip 3 dB on a drum bus: Shape 100 % sounds harder and snappier than 0 %; with oversampling Off it's harsher still. Turning Shape while playing doesn't click.
+- [ ] Two bands, a kick and pad loop 6 dB over: with Coupled on, the pad stops ducking between kicks; the output never passes Ceiling.
+- [ ] Hover over Safe, Shape and Coupled: each tooltip shows.

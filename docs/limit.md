@@ -482,3 +482,15 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/LimitP6Tests.cpp` against `tests/LegacyLimitV174Dsp.*`, a frozen v1.7.4 copy on the frozen v1.7.4 limiter and crossover.
 - **CPU** (`limit p6 cpu`, run 46490731468, Windows, median of five, 48 kHz, 128 samples, 12 dB pushed, the frozen v1.7.4 engine against a new instance in the same run; this includes step 2's P6-CORE-5): 4x with True peak 2.373 % to 2.125 % (−10 %), oversampling off 1.461 % to 1.260 % (−14 %), 4x with the clipper 2.424 % to 2.172 % (−10 %). The `limit w3 cpu` ratios rose in this run (four bands add 3.10 x Comp, against the Wave 3 target of 2.5 x) only because the Catch2 reference is now a faster Comp (0.271 % against 0.584 % in run 45897768844): four bands add 0.842 %, less than Wave 3's 1.217 %.
+
+## Phase 6 round 2
+
+Design note: `docs/phase6-design/limit.md` (approved 8 December 2026); its *As built* has the details.
+
+- **DSP revision 2** (new instances only): LIMIT-S1, Auto release's weight latched while the reduction is there and not falling (`TruePeakLimiter::Settings::latchedWeight`), and LIMIT-S3, a 12 ms hold (`holdMs`: the short minimum spans the window plus the hold). Both reach the band limiters through `bandSettings`.
+- **LIMIT-S2** (`crestWeight`, the input's crest factor) is in the core but off for Clean, Punchy and Dense until its A/B (`LimitDsp::crestAutoRelease`, D2).
+- **Safe** (LIMIT-S5): Style's fourth choice. Clean's shape, a 25 ms hold, Release floored at 200 ms, and the crest weight with Auto release, in any revision.
+- **Appended parameters:** `clipShape` ("Clip shape", 0-100 %, default 0) and `coupled` ("Coupled", default off). Their defaults are the old sound, to the bit; no migration.
+- **Clip shape (LIMIT-S6):** `LimitDsp::softClip (x, ceiling, shape)`, the knee at -6 (1 - shape) dB; 0 calls the old curve, 1 is a hard clip. Smoothed over 20 ms.
+- **Coupled (LIMIT-10):** per base-rate sample, `LimitDsp::coupledGains` water-fills the bands' linked magnitudes against the sum's cut; each band limiter takes that as its required gain (`TruePeakLimiter::process`'s `externalRequired`, timed as the band's sample peak), working to Ceiling instead of 3 dB under.
+- **Tests:** `tests/LimitRound2Tests.cpp`; `LimitP6Tests`' v1.7.4 comparisons pinned to revision 1.
