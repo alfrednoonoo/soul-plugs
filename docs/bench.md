@@ -94,7 +94,7 @@ Every test starts each plugin fresh, in stereo with no sidechain, after a settli
 | `aliasing` | `frequencies` (5000, 10000, 15000), `level` (0) | The loudest non-harmonic component, the number of them, and their total, against the fundamental. Plots the spectrum |
 | `null` | | Output minus input, on pink noise and on a sine. For plugins set to be neutral; below -120 dBFS is a null |
 | `clicks` | `param`, `from`, `to` (here or per plugin), `period` (0.05 s), `seconds` (2) | A 1 kHz sine while the parameter jumps between two values. Counts bursts over the plugin's own static figure; a click-free plugin reads close to it |
-| `revisions` | `clips` (a folder), `settings` (`["preset"]`), `params`, `output` | Soul plugins only: the old engine against the new on your clips. See "Hearing a change" below |
+| `revisions` | `clips` (a folder), `settings` (`["preset"]`), `params`, `output`, `old` (0) | Soul plugins only: the old engine against the new on your clips. See "Hearing a change" below |
 
 ## Reading the results
 
@@ -122,8 +122,10 @@ A Phase 6 fix that changes the sound reaches new instances only; a project saved
 }
 ```
 
+   `old` (P6-BENCH-3) is the old engine's revision: 0, the default, as a project from before Phase 6; a later one as a project saved at it (round 2's files use the revision the last release saves, so only round 2's changes differ). `output` is the folder the setting folders and `report.md` go in, so give each plugin its own.
+
    `settings` names each setting to compare: `preset` is the plugin entry as written; any other name adds its own `params` on top (an exaggerated `extreme` makes the change easy to hear first). A list of names works too, with the extra params under `"params": { "extreme": { … } }`.
-3. **Run** `tools\FancyBench.exe run <file>`. For each setting and clip it renders the plugin twice from fresh instances: once as a project saved before Phase 6 loads it (FancyBench takes the revision out of the plugin's state and loads it back, and stops if the plugin then doesn't say revision 0), once as a new instance. Renders go to `<clips>/renders/<label>/<setting>/<clip>/` (or `output`): `old.wav`, `new.wav`, `difference.wav` (new minus old) and `new-matched.wav` (new at old's loudness), 32-bit float, each aligned for its own latency. `report.md` beside them gives the levels, the difference against the signal over the clip and in its worst 400 ms window, the difference per octave, and step 1's verdict.
+3. **Run** `tools\FancyBench.exe run <file>`. For each setting and clip it renders the plugin twice from fresh instances: once as a project saved before Phase 6 loads it (FancyBench takes the revision out of the plugin's state, or sets it to `old`, and loads it back, and stops if the plugin then doesn't say that revision), once as a new instance. Renders go to `<clips>/renders/<label>/<setting>/<clip>/` (or `output`): `old.wav`, `new.wav`, `difference.wav` (new minus old) and `new-matched.wav` (new at old's loudness), 32-bit float, each aligned for its own latency. `report.md` beside them gives the levels, the difference against the signal over the clip and in its worst 400 ms window, the difference per octave, and step 1's verdict.
 4. **Step 1.** If the report says **inaudible** for every clip (the difference at least 60 dB under the signal in every 400 ms window, and under -90 dBFS where the signal is under -70 dBFS), the change ships with no listening.
 5. **Otherwise, listen.** First to `difference.wav`, to learn what changed. Then ABX `old.wav` against `new-matched.wav` blind in Lacinato ABX (Windows and Mac) or foobar2000's ABX comparator, 16 trials. 12 or more right counts as heard; then a second blind round, "which do you prefer", 16 trials.
 6. **Send back** `report.md` and the ABX scores (not the audio). They go in the item's *As built*.

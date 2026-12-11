@@ -48,8 +48,8 @@ inline bool findSoulState (const juce::MemoryBlock& data, BinaryXmlSpan& span, s
 }
 
 // A plugin's component state (our state, then whatever the VST3 wrapper appends) with the
-// dspRevision attribute taken out of our state, the rest unchanged.
-inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce::MemoryBlock& rewritten)
+// dspRevision attribute taken out of our state (revision 0) or set to `revision`, the rest unchanged.
+inline juce::Result withDspRevision (const juce::MemoryBlock& component, juce::MemoryBlock& rewritten, int revision)
 {
     BinaryXmlSpan span;
     std::unique_ptr<juce::XmlElement> xml;
@@ -57,7 +57,10 @@ inline juce::Result withoutDspRevision (const juce::MemoryBlock& component, juce
     if (! findSoulState (component, span, xml))
         return juce::Result::fail ("no Soul plugin state in the component state");
 
-    xml->removeAttribute ("dspRevision");
+    if (revision <= 0)
+        xml->removeAttribute ("dspRevision");
+    else
+        xml->setAttribute ("dspRevision", revision);
 
     juce::MemoryBlock state;
     juce::AudioProcessor::copyXmlToBinary (*xml, state);
@@ -105,9 +108,10 @@ inline int hostedDspRevision (juce::AudioPluginInstance& instance)
     return componentStateOf (instance, head, component) ? dspRevisionOf (component) : -1;
 }
 
-// Makes a hosted Soul plugin run its old engine: its state, without the revision, loaded back, as
-// a host loads a v1.7.4 project. Fails, changing nothing, unless the state then says revision 0.
-inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
+// Makes a hosted Soul plugin run an old engine: its state, with the revision taken out (0, as a
+// host loads a v1.7.4 project) or set to `revision` (as a host loads a project saved at it), loaded
+// back. Fails unless the state then says that revision.
+inline juce::Result loadAsRevision (juce::AudioPluginInstance& instance, int revision)
 {
     std::unique_ptr<juce::XmlElement> head;
     juce::MemoryBlock component;
@@ -116,7 +120,7 @@ inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
         return juce::Result::fail ("the plugin's state isn't a VST3 state FancyBench can read");
 
     juce::MemoryBlock rewritten;
-    const auto result = withoutDspRevision (component, rewritten);
+    const auto result = withDspRevision (component, rewritten, revision);
 
     if (result.failed())
         return result;
@@ -131,8 +135,8 @@ inline juce::Result loadAsRevisionZero (juce::AudioPluginInstance& instance)
 
     const auto now = hostedDspRevision (instance);
 
-    if (now != 0)
-        return juce::Result::fail ("after loading the state without its revision, the plugin says revision " + juce::String (now));
+    if (now != std::max (0, revision))
+        return juce::Result::fail ("after loading the state at revision " + juce::String (std::max (0, revision)) + ", the plugin says revision " + juce::String (now));
 
     return juce::Result::ok();
 }

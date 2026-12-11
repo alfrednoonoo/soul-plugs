@@ -529,7 +529,9 @@ int smoke (const juce::StringArray& args)
 
     // 6. Phase 6 (P6-BENCH-1): the old engine, by its state. Soul Gate's revision 1 holds its
     // level on a bass note (P6-GATE-2), so a 40 Hz tone swelling through Threshold sounds different
-    // at revisions 0 and 1; Soul EQ has no sound-changing revision, so its two renders null exactly.
+    // at revisions 0 and 1. P6-BENCH-3: Soul EQ loaded at its own newest revision (the test's
+    // "old") renders as a fresh instance, to the bit (EQ has had a sound-changing revision since
+    // round 2, so revision 0 no longer nulls).
     {
         constexpr double rate = 48000.0;
         juce::AudioBuffer<float> clip (2, (int) (3.0 * rate));
@@ -555,8 +557,8 @@ int smoke (const juce::StringArray& args)
             {
                 const auto entry = entryFor (bundle (name));
                 int latencyOld = 0, latencyNew = 0, revisionOld = -1, revisionNew = -1;
-                const auto oldAudio = renderEngine (spec, entry, clip, rate, true, latencyOld, revisionOld);
                 const auto newAudio = renderEngine (spec, entry, clip, rate, false, latencyNew, revisionNew);
+                const auto oldAudio = renderEngine (spec, entry, clip, rate, true, latencyOld, revisionOld, {}, nullptr, differ ? 0 : revisionNew);
 
                 auto peak = 0.0;
 
@@ -564,8 +566,8 @@ int smoke (const juce::StringArray& args)
                     for (int i = 0; i < clip.getNumSamples(); ++i)
                         peak = std::max (peak, std::abs ((double) newAudio.getSample (ch, i) - (double) oldAudio.getSample (ch, i)));
 
-                const auto passed = revisionOld == 0 && (differ ? revisionNew >= 1 && peak > 1.0e-4 : peak == 0.0);
-                checks.report (juce::String (name) + ": A/B of revision 0 against the newest " + (differ ? "differs" : "nulls exactly"), passed,
+                const auto passed = differ ? revisionOld == 0 && revisionNew >= 1 && peak > 1.0e-4 : revisionOld == revisionNew && revisionNew >= 1 && peak == 0.0;
+                checks.report (juce::String (name) + (differ ? ": A/B of revision 0 against the newest differs" : ": A/B of the newest revision, loaded, against a fresh instance nulls exactly"), passed,
                               "revisions " + juce::String (revisionOld) + " and " + juce::String (revisionNew) + ", largest difference "
                                   + juce::String (peak, 7));
             }

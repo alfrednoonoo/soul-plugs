@@ -239,8 +239,13 @@ TEST_CASE ("DSP revision: FancyBench's rewrite of a component state loads as rev
     CHECK (bench::dspRevisionOf (component) == 3);
 
     juce::MemoryBlock rewritten;
-    REQUIRE (bench::withoutDspRevision (component, rewritten).wasOk());
+    REQUIRE (bench::withDspRevision (component, rewritten, 0).wasOk());
     CHECK (bench::dspRevisionOf (rewritten) == 0);
+
+    // P6-BENCH-3: set to an older revision, as a project saved at it.
+    juce::MemoryBlock atTwo;
+    REQUIRE (bench::withDspRevision (component, atTwo, 2).wasOk());
+    CHECK (bench::dspRevisionOf (atTwo) == 2);
 
     // The trailer is still at the end, unchanged.
     REQUIRE (rewritten.getSize() > trailer.getDataSize());
@@ -255,6 +260,6 @@ TEST_CASE ("DSP revision: FancyBench's rewrite of a component state loads as rev
 
     // Something that isn't a Soul plugin's state is refused, and nothing is written.
     juce::MemoryBlock foreign ("not a state", 11), untouched;
-    CHECK (bench::withoutDspRevision (foreign, untouched).failed());
+    CHECK (bench::withDspRevision (foreign, untouched, 0).failed());
     CHECK (bench::dspRevisionOf (foreign) == -1);
 }

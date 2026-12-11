@@ -202,6 +202,11 @@ juce::Result parseTestFile (const juce::String& text, TestSpec& spec)
         if (revisions["clips"].toString().isEmpty())
             return fail ("the revisions test needs \"clips\", the folder of your recordings");
 
+        // P6-BENCH-3: "old", the old engine's revision, a whole number from 0.
+        if (revisions.hasProperty ("old") && (! (revisions["old"].isInt() || revisions["old"].isInt64() || revisions["old"].isDouble())
+                                              || (double) revisions["old"] < 0.0 || (double) revisions["old"] != std::floor ((double) revisions["old"])))
+            return fail ("the revisions test's \"old\" is the old engine's revision: a whole number, 0 or more");
+
         std::vector<std::pair<juce::String, juce::var>> settings;
         const auto list = revisions["settings"];
 
