@@ -39,7 +39,7 @@ Use the dropdown to load a preset and **+** to save your own. User presets are s
 
 ## Latency and phase
 
-Latency is 0 samples with Clip oversampling and Ceiling Off (the defaults); each reports its own latency while it's on. The filtered signal is minimum-phase, so it stays aligned with the dry signal at Freq, apart from a small phase lead from a 15 Hz filter that keeps DC and infrasonic energy out of the wet path. At 50 Hz, wet and dry at equal level sum to about +5.8 dB. The sum is smaller at the bottom of the Freq range.
+Latency is 0 samples with Clip oversampling, Ceiling and Lookahead Off (the defaults); each reports its own latency while it's on. Lookahead adds 5, 10 or 20 ms (240, 480 or 960 samples at 48 kHz), in Sub mode only, and switching the mode or the Lookahead while playing dips the sound for 5 ms on each side of the change. The filtered signal is minimum-phase, so it stays aligned with the dry signal at Freq, apart from a small phase lead from a 15 Hz filter that keeps DC and infrasonic energy out of the wet path. At 50 Hz, wet and dry at equal level sum to about +5.8 dB. The sum is smaller at the bottom of the Freq range.
 
 ## Using it in other hosts
 
@@ -86,12 +86,14 @@ In **⚙ EDIT** (Sub):
 | Sub low-pass | 60–250 Hz | 120 Hz | Smooths the sub: nothing it adds goes much above this |
 | Output, Soft clip | | | As in Boost |
 | Mono sub | on/off | on | The same sub in both channels, from L+R. Off: each channel makes its own |
+| Lookahead | Off, 5, 10, 20 ms | Off | Delays the kick, but not what the sub listens to, so the sub can start with the kick instead of a few milliseconds after it. 10 ms brings the sub's first 10 ms within about 5 dB of a perfect sub; 20 ms matches it. Adds that much latency, in Sub mode only |
 
 Switching mode while playing crossfades over 20 ms. Presets **Sub: Deep 808**, **Sub: Tight Punch** and **Sub: Tom Drop** are in the Kick category.
 
 ## More controls
 
 - **Sub length:** ends the sub this long after each hit, with a short fade, so a long tail doesn't run into the next kick. Off at the top.
+- **Boost length:** in Boost mode the drawer's **Length** knob is Boost length: it ends the boost this long after each hit, with a short fade, so the boom doesn't hang on into the next kick. The punch stays; 120 ms keeps all of it on a typical kick, 60 ms starts to trim it. Off at the top. Make-room and Invert sub stay dimmed in Boost.
 - **Make-room:** cuts the source kick's lowest end below its frequency (60 Hz by default), so the sub has it to itself.
 - **Invert sub:** flips the sub, for kicks whose own low end cancels it.
 - **Sub meter:** the thin bar between In and Out shows the sub's level.
@@ -119,6 +121,19 @@ While Duck is above 0, a red **DUCK** tag shows beside EDIT on the main window, 
 ## Credits
 
 UI design based on "ReaPlugs (vst GUI)" by Eugene Reznik, CC BY 4.0 — https://www.figma.com/community/file/967866927752067729. Modified from the original.
+
+## New in 1.7.6
+
+A Soul Kicker you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- **Each hit gets its own sub.** Sub used to carry the last hit's pitch and the place in its cycle into the next kick, so a kick whose pitch falls started its sub far too low and then overshot, and at 120 to 200 BPM the sub met each kick at a different point in its cycle, so kick plus sub changed level from hit to hit (by up to 1.4 dB) or flipped every other hit. Now Sub finds each hit as the kick's low end rises, starts the sub with the kick's own first cycle, and measures the pitch afresh: every hit sounds the same at any tempo, in phase with the kick, and in tune about five times more closely. The sub's first 10 ms are quieter than before, since it no longer plays the old tail there; **Lookahead** brings them back.
+- **A cleaner sub.** Its level follows the kick's peak over 25 ms instead of rippling with each cycle, which put about 3 % distortion on the sub (now under 0.03 %). A held sub comes out about 0.7 dB louder at the same Sub setting; Auto gain takes it out. The sub rings on about 35 ms longer after a note stops.
+- **Auto gain** matches loudness (BS.1770) instead of level, so the low end it adds doesn't leave a preset quieter than the input: Sub: Deep 808 was 1.3 LU quieter, now level.
+- **Sub length's** fade is smoother, so the end of each sub puts much less above the sub itself (about 20 dB less above 200 Hz).
+
+**Every project, as new settings (Off by default, so nothing changes until you use them):** **Lookahead** in Sub mode, and **Boost length** on the Length knob in Boost mode.
 
 ## New in 1.7.5
 

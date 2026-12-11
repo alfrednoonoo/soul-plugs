@@ -64,6 +64,12 @@ private:
     };
 
     fancy::ui::Knob subLengthKnob, roomFreqKnob, ceilingKnob;
+
+    // Phase 6 round 2 (mockup 96): Lookahead beside Mono sub, and Boost length on the Length
+    // knob's place in Boost mode.
+    fancy::ui::Knob boostLengthKnob;
+    fancy::ui::ParamDropdown lookaheadDropdown;
+    juce::Label lookaheadLabel;
     fancy::ui::ParamCheckbox roomCheckbox, polarityCheckbox, autoGainCheckbox;
     SubMeter subMeter;
 

@@ -1,0 +1,39 @@
+{
+  "name": "Kicker revision 2 (KICKER-S1 each hit's own sub; KICKER-1 the sub's level over 25 ms; KICKER-S3 Auto gain by loudness; KICKER-S4 Sub length's raised cosine)",
+  "notes": "Revision 1 (v1.7.5) against 2, matched in loudness. Clips: a kick whose pitch falls, kick loops at 120 and 160 BPM, an 808 line with glides. s1: Sub at -6 dB, Cutoff 100, -1 oct; listen to every hit's start and level. k1: Sub: Deep 808 on the 808 line. s3: Auto gain on, Sub: Deep 808, toggling Bypass. s4: Sub length 150 ms on the 808 line. S2 (Lookahead Off against 10 and 20 ms) and S5 (Boost length Off against 60 and 120 ms) are settings, not revisions: compare them in REAPER after S1's A/B.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Kicker",
+      "path": "%FANCY_VST3%/Soul Kicker.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-sub": {
+          "Mode": "Sub",
+          "Sub": "-6"
+        },
+        "k1-deep-808": {
+          "Mode": "Sub",
+          "Cutoff": "90",
+          "Sub": "0"
+        },
+        "s3-auto-gain": {
+          "Mode": "Sub",
+          "Cutoff": "90",
+          "Sub": "0",
+          "Auto gain": "On"
+        },
+        "s4-sub-length": {
+          "Mode": "Sub",
+          "Sub length": "150"
+        }
+      }
+    }
+  }
+}

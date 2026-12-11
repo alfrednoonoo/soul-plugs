@@ -15,7 +15,7 @@ target_sources(fancy-tests PRIVATE BenchTests.cpp PortabilityTests.cpp
 target_include_directories(fancy-tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/bench/src)
 
 if("FANCY_HAS_KICKER=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE KickerTests.cpp KickerSubTests.cpp KickerW1Tests.cpp KickerW2Tests.cpp KickerP6Tests.cpp)
+    target_sources(fancy-tests PRIVATE KickerTests.cpp KickerSubTests.cpp KickerW1Tests.cpp KickerW2Tests.cpp KickerP6Tests.cpp KickerRound2Tests.cpp)
 endif()
 
 if("FANCY_HAS_EXCITER=1" IN_LIST fancy_screen_defs)

@@ -115,6 +115,18 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (std::make_unique<Choice> (juce::ParameterID { "clipOs", 1 }, "Clip oversampling", juce::StringArray { "Off", "2x", "4x" }, 0,
                                           juce::AudioParameterChoiceAttributes {}.withAutomatable (false)));
 
+    // Phase 6 round 2 (docs/phase6-design/kicker.md), appended. Off and Off are Kicker as it was.
+    // Lookahead (KICKER-S2) sets the latency, so, as Clip oversampling, it isn't automatable.
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "subLookahead", 1 }, "Lookahead", KickerProcessor::lookaheadNames(), 0,
+                                          juce::AudioParameterChoiceAttributes {}.withAutomatable (false)));
+    // Boost length (KICKER-S5): Sub length's range, skew and Off.
+    layout.add (fancy::floatParameter (
+        "boostLen", "Boost length", fancy::logRange (20.0f, 2000.0f, 1.0f), 2000.0f,
+        juce::AudioParameterFloatAttributes {}
+            .withLabel ("ms")
+            .withStringFromValueFunction ([] (float value, int) { return value >= 1999.5f ? juce::String ("Off") : juce::String (juce::roundToInt (value)) + " ms"; })
+            .withValueFromStringFunction ([] (const juce::String& text) { return text.trim().equalsIgnoreCase ("off") ? 2000.0f : juce::jlimit (20.0f, 2000.0f, fancy::parseMs (text)); })));
+
     return layout;
 }
 
@@ -196,7 +208,26 @@ KickerDsp::Targets KickerProcessor::readTargets() const
     targets.roomCut = read ("roomCut") >= 0.5f;
     targets.roomHz = (double) read ("roomFreq");
     targets.subPolarity = read ("subPolarity") >= 0.5f;
+
+    // Phase 6 round 2.
+    targets.dspRevision = getDspRevision();
+    targets.subLookaheadMs = lookaheadMs (juce::roundToInt (read ("subLookahead")));
+    const auto boostLength = read ("boostLen");
+    targets.boostLengthMs = boostLength >= 1999.5f ? 0.0 : (double) boostLength;
     return targets;
+}
+
+// KICKER-S2: Lookahead's choices.
+const juce::StringArray& KickerProcessor::lookaheadNames()
+{
+    static const juce::StringArray names { "Off", "5 ms", "10 ms", "20 ms" };
+    return names;
+}
+
+double KickerProcessor::lookaheadMs (int index) noexcept
+{
+    constexpr double choices[] { 0.0, 5.0, 10.0, KickerDsp::maxLookaheadMs };
+    return choices[juce::jlimit (0, 3, index)];
 }
 
 float KickerProcessor::read (const char* parameterId) const
@@ -241,7 +272,7 @@ void KickerProcessor::prepareAudio (double sampleRate, int)
     delayWrite = 0;
     duckDb.store (0.0f, std::memory_order_relaxed);
 
-    setLatencySamples (clipOversampler.getLatency() + ceiling.getLatencySamples ((double) read ("ceiling"), getDspRevision() >= 1));
+    setLatencySamples (dsp.getLatencySamples() + clipOversampler.getLatency() + ceiling.getLatencySamples ((double) read ("ceiling"), getDspRevision() >= 1));
 }
 
 void KickerProcessor::reset()
@@ -375,7 +406,7 @@ void KickerProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Midi
 
     outputMeter.push (channels, numChannels, numSamples);
 
-    const auto latency = clipOversampler.getLatency() + ceiling.getLatencySamples (ceilingDb, precise);
+    const auto latency = dsp.getLatencySamples() + clipOversampler.getLatency() + ceiling.getLatencySamples (ceilingDb, precise);
 
     if (getLatencySamples() != latency)
         setLatencySamples (latency);
@@ -434,10 +465,9 @@ void KickerProcessor::processChunk (float* const* channels, int numChannels, int
         padLines = {};
     }
 
-    for (int ch = 0; ch < numChannels; ++ch)
-        dryBuffer.copyFrom (ch, 0, channels[ch], numSamples);
-
-    const KickerDsp::Deferred deferred { clipBuffer.data(), bypassBuffer.data() };
+    // The engine leaves the input the bypass mixes back in dryBuffer: delayed with the dry path
+    // while Lookahead is on (KICKER-S2).
+    const KickerDsp::Deferred deferred { clipBuffer.data(), bypassBuffer.data(), dryBuffer.getArrayOfWritePointers() };
     dsp.process (channels, numChannels, numSamples, gain, &deferred);
 
     // The soft clip, oversampled while it's on; each oversampled sample takes its base sample's amount.
@@ -586,11 +616,13 @@ juce::AudioProcessorEditor* KickerProcessor::createEditor()
 KickerProcessor::AnalysisKey KickerProcessor::keyFor (const KickerDsp::Targets& t) noexcept
 {
     return { t.frequencyHz, t.q, t.wetGain, t.dryGain, t.monoWet ? 1.0 : 0.0, t.softClip ? 1.0 : 0.0, t.sub ? 1.0 : 0.0, t.subCutoffHz,
-             (double) t.subDivisions, t.subGain, t.subSensitivityGain, t.subLowpassHz, t.subLengthMs, t.roomCut ? t.roomHz : 0.0 };
+             (double) t.subDivisions, t.subGain, t.subSensitivityGain, t.subLowpassHz, t.subLengthMs, t.roomCut ? t.roomHz : 0.0,
+             (double) t.dspRevision, t.boostLengthMs };
 }
 
 // A reference kick: a body falling from 120 to 50 Hz with a 150 ms decay, every half second,
-// peaking at -6 dBFS. The gain is the output's RMS against the input's over the last second.
+// peaking at -6 dBFS. The gain is the output's RMS against the input's over the last second;
+// from revision 2 (KICKER-S3), their loudness: both through BS.1770's K-weighting first.
 float KickerProcessor::measureGainDb (const KickerDsp::Targets& settings)
 {
     constexpr double rate = 48000.0;
@@ -599,6 +631,7 @@ float KickerProcessor::measureGainDb (const KickerDsp::Targets& settings)
     auto targets = settings;
     targets.outputGain = 1.0;
     targets.bypass = false;
+    targets.subLookaheadMs = 0.0; // a delay doesn't change the level
 
     const auto total = (int) (2.0 * rate);
     std::vector<float> left ((size_t) total), right ((size_t) total);
@@ -630,10 +663,48 @@ float KickerProcessor::measureGainDb (const KickerDsp::Targets& settings)
 
     double in = 0.0, out = 0.0;
 
-    for (int i = total / 2; i < total; ++i)
+    if (settings.dspRevision >= 2)
     {
-        in += (double) input[(size_t) i] * (double) input[(size_t) i];
-        out += (double) left[(size_t) i] * (double) left[(size_t) i];
+        // BS.1770-4's two K-weighting stages at 48 kHz, over the whole render, then the same
+        // last second.
+        const auto kWeight = [total] (const std::vector<float>& x)
+        {
+            struct Stage { double b0, b1, b2, a1, a2; };
+            constexpr Stage stages[] { { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 },
+                                       { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 } };
+            std::vector<double> y (x.begin(), x.end());
+
+            for (const auto& f : stages)
+            {
+                double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+
+                for (int i = 0; i < total; ++i)
+                {
+                    const auto v = y[(size_t) i];
+                    const auto r = f.b0 * v + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2;
+                    x2 = x1, x1 = v, y2 = y1, y1 = r;
+                    y[(size_t) i] = r;
+                }
+            }
+
+            return y;
+        };
+
+        const auto kIn = kWeight (input), kOut = kWeight (left);
+
+        for (int i = total / 2; i < total; ++i)
+        {
+            in += kIn[(size_t) i] * kIn[(size_t) i];
+            out += kOut[(size_t) i] * kOut[(size_t) i];
+        }
+    }
+    else
+    {
+        for (int i = total / 2; i < total; ++i)
+        {
+            in += (double) input[(size_t) i] * (double) input[(size_t) i];
+            out += (double) left[(size_t) i] * (double) left[(size_t) i];
+        }
     }
 
     return (float) (10.0 * std::log10 (std::max (out, 1.0e-30) / std::max (in, 1.0e-30)));

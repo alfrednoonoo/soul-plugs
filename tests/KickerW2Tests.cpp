@@ -29,6 +29,22 @@ constexpr double pi = 3.14159265358979323846;
 
 int samples (double seconds) { return (int) std::lround (seconds * rate); }
 
+// The processor as a project saved at `revision` loads it (Phase 6 round 2: a new instance runs
+// revision 2, whose sub isn't v1.7.0's).
+void loadAtRevision (fancy::FancyProcessor& processor, int revision)
+{
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    xml->setAttribute (fancy::FancyProcessor::dspRevisionProperty, revision);
+
+    juce::MemoryBlock saved;
+    juce::AudioProcessor::copyXmlToBinary (*xml, saved);
+    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+    REQUIRE (processor.getDspRevision() == revision);
+}
+
 void set (KickerProcessor& processor, const char* id, float value)
 {
     auto& parameter = *processor.getApvts().getParameter (id);
@@ -131,6 +147,7 @@ TEST_CASE ("Kicker with Duck 0 and Clip oversampling Off renders as v1.7.0", "[k
     set (processor, "softClip", setting.softClip);
     set (processor, "wet", -6.0f);
     set (processor, "duckFrom", setting.hostSync ? 1.0f : 0.0f);
+    loadAtRevision (processor, 1);
     const auto output = render (processor, input, &key, 256, setting.sidechainBus);
 
     // v1.7.0's engine with the targets v1.7.0's processor read from those settings (its

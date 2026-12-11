@@ -92,6 +92,16 @@ Tell me "Kicker OK", or list which boxes failed. Once it's OK, I'll start the Ex
 - [ ] **Soft clip** on, a loud bright kick driven into it: **Clip oversampling 4x** sounds cleaner on the click (less grit). REAPER's track shows the added latency (68 samples at 48 kHz) only while it's on, and the kick stays in time with the other tracks; Off removes it.
 - [ ] Render with Duck and 4x on: the render matches playback.
 
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] A project saved with v1.7.5 opens and sounds as before (same renders); a new Soul Kicker gets revision 2.
+- [ ] Sub mode, Sub at -6 dB, on a kick whose pitch falls, looped at 120 and 160 BPM: every hit sounds the same, and the sub is in tune with the kick from its start. Against v1.7.5 the hits no longer change level or thin out every other one.
+- [ ] Sub: Deep 808 on an 808 line: a held note's sub is clean (no buzz on the sub alone, with Dry at -inf).
+- [ ] Auto gain on, Sub: Deep 808: toggling the ON pill leaves the loudness about the same.
+- [ ] Sub length 150 ms on an 808 line: each sub ends without a click.
+- [ ] Sub mode, the drawer: **Lookahead** sits beside Mono sub; 10 ms reports 480 samples at 48 kHz and REAPER keeps the kick in time; the sub's start is fuller. In Boost it's hidden and adds no latency. Switching Boost and Sub while playing doesn't click.
+- [ ] Boost mode, the drawer: **Length** is bright and reads Off; at 120 ms the boom stops after each hit and the punch stays. Make-room and Invert sub stay dimmed.
+
 ## Mac (docs/mac.md, step 5)
 
 On a Mac (Apple silicon, and Intel if one is available), after installing with `install.sh`:

@@ -252,3 +252,16 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
   - P6-CORE-6: the output ceiling holds the true peak as Soul Limit does; its latency is shorter (64 samples at 48 kHz, not 104).
 - **Not in step 3:** P6-KICKER-1, 3 and 5 (step 5), P6-KICKER-6 (step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/KickerP6Tests.cpp`, `tests/CoreCeilingTests.cpp`.
+
+## Phase 6 round 2 (v1.7.6)
+
+Design: `docs/phase6-design/kicker.md` (approved), with its *As built*.
+
+- **DSP revision 2, new instances only** (revisions 0 and 1 are unchanged, proven against `tests/LegacyKickerV175Dsp.h`):
+  - KICKER-S1: each hit gets its own sub. A hit is the detector band's 0.5 ms / 10 ms peak passing twice its 40 ms average, above Sensitivity, 40 ms after the last; the sub restarts from the band's last upward crossing (2 ms crossfade), at Cutoff's pitch, and measures its period from the next two crossings. A start from silence counts its first crossing and starts at Cutoff's pitch too.
+  - KICKER-1: the sub's level follows the band's peak over 25 ms (a running maximum), then 1 ms / 30 ms.
+  - KICKER-S3: Auto gain's measurement compares BS.1770 K-weighted levels.
+  - KICKER-S4: Sub length's 20 ms fade is a raised cosine (a recursive rotation), not an exponential in dB.
+- **Every project:** `subLookahead` ("Lookahead": Off, 5, 10, 20 ms, not automatable; Sub mode only; the dry and Boost paths, the bypass and Duck's gain are delayed, the generators aren't; latency reported) and `boostLen` ("Boost length", 20 ms to 2 s, Off at the top, Sub length's range; the Boost path's share fades in over 2 ms at each hit found below 150 Hz, holds, and fades out over 20 ms). Both appended, Off by default.
+- **Editor (mockup 96):** Lookahead's label and dropdown at drawer (150, 190) and (222, 190, 70, 24), Mono sub's bounds narrowed to (32, 192, 110, 20); in Boost mode the Length knob is Boost length, at full brightness.
+- **Tests:** `tests/KickerRound2Tests.cpp`.

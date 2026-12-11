@@ -44,6 +44,10 @@ public:
     static double syncStepBeats (int index) noexcept;
     static constexpr int defaultSyncRate = 6; // 1/4
 
+    // Phase 6 round 2 (KICKER-S2): Lookahead's choices and their times.
+    static const juce::StringArray& lookaheadNames();
+    static double lookaheadMs (int index) noexcept;
+
     // The duck applied in the last block, in dB, for the UI and tests.
     float getDuckDb() const noexcept { return duckDb.load (std::memory_order_relaxed); }
 
@@ -58,7 +62,7 @@ private:
     fancy::dsp::TempoTrigger::Position readPosition();
 
     // Phase 4 Wave 1: Auto gain's measure, on a background thread (synchronous offline).
-    using AnalysisKey = std::array<double, 14>;
+    using AnalysisKey = std::array<double, 16>;
     static AnalysisKey keyFor (const KickerDsp::Targets& targets) noexcept;
     void runAnalysis();
 

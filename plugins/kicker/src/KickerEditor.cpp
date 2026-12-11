@@ -61,6 +61,8 @@ KickerEditor::KickerEditor (KickerProcessor& processor)
       subLengthKnob (parameter ("subLen"), "Length", colours::uiRed, Knob::tightStyle),
       roomFreqKnob (parameter ("roomFreq"), "Make-room", colours::uiRed, Knob::tightStyle),
       ceilingKnob (parameter ("ceiling"), "Ceiling", colours::uiTeal, Knob::tightStyle),
+      boostLengthKnob (parameter ("boostLen"), "Length", colours::uiRed, Knob::tightStyle),
+      lookaheadDropdown (parameter ("subLookahead")),
       roomCheckbox (parameter ("roomCut"), "Make-room"),
       polarityCheckbox (parameter ("subPolarity"), "Invert sub"),
       autoGainCheckbox (parameter ("autoGain"), "Auto gain"),
@@ -114,7 +116,7 @@ KickerEditor::KickerEditor (KickerProcessor& processor)
     sensitivityKnob.setTooltip ("Below this level Sub stays silent, so bleed and noise don't make sub.");
     subLowpassKnob.setBounds (90, 60, 84, 99);
     subLowpassKnob.setTooltip ("Smooths the sub: nothing it adds goes much above this.");
-    subMonoCheckbox.setBounds (32, 192, 200, 20);
+    subMonoCheckbox.setBounds (32, 192, 110, 20); // its own text's width, so Lookahead fits beside it (mockup 96)
     subMonoCheckbox.setTooltip ("The same sub in both channels, made from L+R. Off: each channel makes its own.");
 
     drawer.addAndMakeVisible (drawerOutputKnob);
@@ -123,6 +125,15 @@ KickerEditor::KickerEditor (KickerProcessor& processor)
     // Phase 4 Wave 1: the Sub group under Soft clip (dimmed in Boost), then Auto gain and Ceiling.
     subLengthKnob.setBounds (14, 250, 66, 80);
     subLengthKnob.setTooltip ("Ends the sub this long after each hit, with a short fade, so a long tail doesn't run into the next kick. Off at the top.");
+
+    // Phase 6 round 2 (mockup 96).
+    boostLengthKnob.setBounds (14, 250, 66, 80);
+    boostLengthKnob.setTooltip ("Ends the boost this long after each hit, with a short fade, so the boom doesn't hang on. Off at the top.");
+    setUpLabel (lookaheadLabel, "Lookahead", 13.0f, colours::textSecondary);
+    lookaheadLabel.setBounds (150, 190, 70, 24);
+    lookaheadDropdown.setBounds (222, 190, 70, 24);
+    lookaheadDropdown.setTooltip ("Delays the kick so the sub can start with it. Latency is reported.");
+    addLatencyNote (lookaheadDropdown);
     roomFreqKnob.setBounds (84, 250, 66, 80);
     roomFreqKnob.setTooltip ("Where Make-room cuts the source kick.");
     roomCheckbox.setBounds (156, 262, 110, 20);
@@ -142,7 +153,8 @@ KickerEditor::KickerEditor (KickerProcessor& processor)
     subMeter.setInterceptsMouseClicks (false, false);
     body.addChildComponent (subMeter);
 
-    for (juce::Component* item : std::initializer_list<juce::Component*> { &qKnob, &monoCheckbox, &sensitivityKnob, &subLowpassKnob, &subMonoCheckbox })
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &qKnob, &monoCheckbox, &sensitivityKnob, &subLowpassKnob, &subMonoCheckbox,
+                                                                           &boostLengthKnob, &lookaheadLabel, &lookaheadDropdown })
         drawer.addChildComponent (item);
 
     // Phase 4 (mockup 63; drawer coordinates are the mockup's window coordinates less 73, knobs
@@ -186,7 +198,8 @@ KickerEditor::KickerEditor (KickerProcessor& processor)
     addLatencyNote (clipOsDropdown);
 
     mainItems = { &qKnob, &drawerOutputKnob, &sensitivityKnob, &subLowpassKnob, &monoCheckbox, &softClipCheckbox, &subMonoCheckbox,
-                  &subLengthKnob, &roomFreqKnob, &roomCheckbox, &polarityCheckbox, &autoGainCheckbox, &ceilingKnob };
+                  &subLengthKnob, &roomFreqKnob, &roomCheckbox, &polarityCheckbox, &autoGainCheckbox, &ceilingKnob,
+                  &boostLengthKnob, &lookaheadLabel, &lookaheadDropdown };
     syncItems = { &syncTitle, &rateLabel, &duckRateDropdown, &duckShapeKnob };
     duckItems = { &duckTitle, &duckKnob, &duckReleaseKnob, &duckFromLabel, &duckFromDropdown, &clipTitle, &clipOsLabel, &clipOsDropdown, &clipNote };
 
@@ -226,7 +239,7 @@ void KickerEditor::showDrawerPage (int page)
 
     if (page == mainPage)
     {
-        for (juce::Component* item : std::initializer_list<juce::Component*> { &drawerOutputKnob, &softClipCheckbox, &subLengthKnob, &roomFreqKnob,
+        for (juce::Component* item : std::initializer_list<juce::Component*> { &drawerOutputKnob, &softClipCheckbox, &roomFreqKnob,
                                                                                &roomCheckbox, &polarityCheckbox, &autoGainCheckbox, &ceilingKnob })
             item->setVisible (true);
 
@@ -269,6 +282,12 @@ void KickerEditor::updateMode()
     subLowpassKnob.setVisible (onMain && sub);
     subMonoCheckbox.setVisible (onMain && sub);
 
+    // Phase 6 round 2 (mockup 96): Lookahead in Sub; Length is Sub length in Sub, Boost length in Boost.
+    lookaheadLabel.setVisible (onMain && sub);
+    lookaheadDropdown.setVisible (onMain && sub);
+    subLengthKnob.setVisible (onMain && sub);
+    boostLengthKnob.setVisible (onMain && ! sub);
+
     // Sub's drawer has three knobs in a row; Boost's has two.
     drawerOutputKnob.setBounds (sub ? juce::Rectangle<int> (172, 60, 84, 99) : juce::Rectangle<int> (142, 60, 90, 99));
     softClipCheckbox.setBounds (32, 224, 200, 20);
@@ -282,7 +301,8 @@ void KickerEditor::onTick (float seconds)
         subMeter.setVisible (sub);
         subMeter.update (dynamic_cast<KickerProcessor&> (getFancyProcessor()).takeSubPeak(), seconds);
 
-        for (auto* item : std::initializer_list<juce::Component*> { &subLengthKnob, &roomFreqKnob, &roomCheckbox, &polarityCheckbox })
+        // Phase 6 round 2: Length stays bright in Boost, as Boost length.
+        for (auto* item : std::initializer_list<juce::Component*> { &roomFreqKnob, &roomCheckbox, &polarityCheckbox })
             item->setAlpha (sub ? 1.0f : 0.4f);
     }
 
@@ -343,6 +363,13 @@ std::vector<ShellEditor::PopupOpener> KickerEditor::getPopupOpeners()
     openers.push_back ({ "value-freq", [this] { updateMode(); freqKnob.openValueEditor(); } });
     openers.push_back ({ "dropdown-duck-from", [this] { drawer.setVisible (true); showDrawerPage (duckPage); duckFromDropdown.click(); } });
     openers.push_back ({ "dropdown-clip-oversampling", [this] { drawer.setVisible (true); showDrawerPage (duckPage); clipOsDropdown.click(); } });
+    openers.push_back ({ "dropdown-lookahead", [this]
+                         {
+                             setValue (parameter ("mode"), 1.0f);
+                             drawer.setVisible (true);
+                             showDrawerPage (mainPage);
+                             lookaheadDropdown.click();
+                         } });
     return openers;
 }
 
