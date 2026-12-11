@@ -138,3 +138,16 @@ Tooltips:
 ## 9. Order of work and release
 
 After Comp's push, which adds the hold and the feed-forward term to `Compression.h`. One push: revision 2 (S1 and S4), S5's defaults, S6 to S8 and the drawer pages, tests, manual and checklist, with S3's CPU measured in the same run. S3's default then waits for that number. Then the A/Bs on your clips.
+
+## As built (11 December 2026, branch `p6-multicomp-rev`)
+
+One push, as section 9 says. Code: `plugins/multicomp/src/MultiCompDsp.*`, `MultiCompProcessor.*`, `MultiCompEditor.*`, `fancy-core` `ViewTabs::setNames`. Tests: `tests/MultiCompRound2Tests.cpp`. A/B file: `docs/research/phase6/ab/multicomp-round2.json` (`"old": 2`; S5, Crest, Adaptive and Optical are settings, judged in REAPER).
+
+- **Revision 3, not 2.** Step 4's linear-phase rewrite took revision 2, so S1 and S4 are revision 3. Revisions 0 to 2 keep their code; the legacy and P6 tests cover them.
+- **S1:** the hold is set when a crossover moves, from the sanitised crossovers; Auto release and plain release both get it (D1). The Optical follower gets the same hold.
+- **S4:** the input term reads the band's audio where it's compressed (after the lookahead ring, where the output the loop hears is), through a second set of the detector EQ's filters and a second RMS. Expanders (Ratio under 1:1) leave it out: their loop is as it was. With Upward on, the lift is Comp's blend (output term at the up slope, input term at its square, Max lift caps the sum, the Floor reads the input).
+- **S6:** the note's figures assumed another attack. At Attack 1 ms, Release 100 ms and the note's click, a scratch model of the code gives 3.3 dB on the click with Crest Off, 4.2 at 12 dB and 7.2 at 6 dB. The test checks that order, as the note's test line says.
+- **S7:** model, band 1 at -21 dB RMS through a 600 Hz crossover: band 2 reduces 3.0, 0.83 and 0 dB at 0, 50 and 100 %.
+- **S8:** within 0.25 dB of a stand-alone `OpticalFollower` given the same step at 0.05, 0.1 and 0.3 s (scratch model). Normal and Optical cross near 0.3 s, so the test checks their difference at 0.05 and 0.1 s only.
+- **Layout:** as mockup 88. The drawer opens on General; the Band page hides the slopes, and General hides the band's controls. Screenshot `multicomp-band-page`.
+- **S3:** `multicomp round 2 cpu measurement` prints Dynamic phase against LR 24 at 4 and 8 bands, and round 2's own costs. The default stays LR 24 until the figures are in (D2). Figures to come from the run.

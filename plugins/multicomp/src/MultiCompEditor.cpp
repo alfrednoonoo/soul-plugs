@@ -515,6 +515,48 @@ MultiCompEditor::MultiCompEditor (MultiCompProcessor& processor)
             drawer.addChildComponent (knob);
     }
 
+    // Phase 6 round 2 (mockup 88): every band's Detector, Crest and Adaptive; the selected band's
+    // show on the Band page.
+    styleLabel (opticalLabel, "Detector", colours::textPrimary, juce::Justification::centredLeft);
+    opticalLabel.setBounds (24, 60, 80, 24);
+    drawer.addChildComponent (opticalLabel);
+
+    for (int band = 0; band < maxBands; ++band)
+    {
+        const auto colour = multiBandColour (band);
+
+        opticalDropdowns.push_back (std::make_unique<ParamDropdown> (bandParameter (processor, band, "opto")));
+        crestKnobs.push_back (std::make_unique<Knob> (bandParameter (processor, band, "crest"), "Crest", colour, Knob::smallStyle));
+        adaptiveKnobs.push_back (std::make_unique<Knob> (bandParameter (processor, band, "adapt"), "Adaptive", colour, Knob::smallStyle));
+
+        auto& optical = *opticalDropdowns.back();
+        auto& crest = *crestKnobs.back();
+        auto& adaptive = *adaptiveKnobs.back();
+
+        optical.setBounds (110, 60, 130, 24);
+        crest.setBounds (300, 40, 70, 99);
+        adaptive.setBounds (380, 40, 70, 99);
+
+        optical.setTooltip ("Optical: a slower, smoother release that eases off the longer the band has been compressing, like Soul Comp's Optical.");
+        crest.setTooltip ("The band also reacts to hits this many dB above its average level. Off listens to the average only. Matters most with a long RMS size.");
+        adaptive.setTooltip (band == 0 ? juce::String ("Band 1 has no band below it to follow.")
+                                       : juce::String ("Raises this band's threshold while the band below is compressing, so a loud bass doesn't pull down the bands above it."));
+
+        // Band 1 has no band below.
+        if (band == 0)
+        {
+            adaptive.setEnabled (false);
+            adaptive.setAlpha (0.4f);
+        }
+
+        for (juce::Component* item : std::initializer_list<juce::Component*> { &optical, &crest, &adaptive })
+            drawer.addChildComponent (item);
+    }
+
+    drawerTabs.setBounds (90, 12, 150, 22);
+    drawerTabs.onChange = [this] (int page) { showDrawerPage (page); };
+    drawer.addAndMakeVisible (drawerTabs);
+
     // Phase 4 Wave 2 (item 25): a slope per crossover.
     for (int crossover = 0; crossover < multicomp::maxCrossovers; ++crossover)
     {
@@ -527,7 +569,14 @@ MultiCompEditor::MultiCompEditor (MultiCompProcessor& processor)
     drawer.addAndMakeVisible (drawerNotes);
 
     body.addChildComponent (drawer);
-    editLink.onClick = [this] { drawer.setVisible (! drawer.isVisible()); };
+    editLink.onClick = [this]
+    {
+        // Phase 6 round 2: the drawer opens on General.
+        if (! drawer.isVisible())
+            showDrawerPage (0);
+
+        drawer.setVisible (! drawer.isVisible());
+    };
     addLatencyNote (crossoverDropdown);
     addLatencyNote (limitCheckbox);
 
@@ -628,10 +677,44 @@ void MultiCompEditor::updateSelection()
     for (int band = 0; band < maxBands; ++band)
         bandEditors[(size_t) band]->setVisible (band == selectedBand);
 
-    // Phase 4 Wave 2: the drawer's detector EQ follows the selected band tab.
-    for (int i = 0; i < (int) detectorKnobs.size(); ++i)
-        detectorKnobs[(size_t) i]->setVisible (i / 3 == selectedBand);
+    // Phase 4 Wave 2: the drawer's detector EQ follows the selected band tab. Phase 6 round 2: on
+    // the Band page, with the band's Detector, Crest and Adaptive.
+    drawerTabs.setNames ({ "General", "Band " + juce::String (selectedBand + 1) });
 
+    if (selectedBand != drawerBand)
+        showDrawerPage (drawerPage);
+    else
+        layoutSlopes();
+
+    drawerNotes.repaint();
+}
+
+void MultiCompEditor::showDrawerPage (int page)
+{
+    drawerPage = page;
+    drawerBand = selectedBand;
+    drawerTabs.setSelected (page);
+
+    const auto bandPage = page == 1;
+
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &attack90Checkbox, &logCheckbox, &drawerOutputKnob,
+                                                                           &lookaheadKnob, &latencyLabel, &setAllCaption })
+        item->setVisible (! bandPage);
+
+    opticalLabel.setVisible (bandPage);
+
+    for (int i = 0; i < (int) detectorKnobs.size(); ++i)
+        detectorKnobs[(size_t) i]->setVisible (bandPage && i / 3 == selectedBand);
+
+    for (int band = 0; band < maxBands; ++band)
+    {
+        const auto shown = bandPage && band == selectedBand;
+        opticalDropdowns[(size_t) band]->setVisible (shown);
+        crestKnobs[(size_t) band]->setVisible (shown);
+        adaptiveKnobs[(size_t) band]->setVisible (shown);
+    }
+
+    shownCrossovers = -1;   // so layoutSlopes shows or hides the slopes for this page
     layoutSlopes();
     drawerNotes.repaint();
 }
@@ -664,7 +747,7 @@ void MultiCompEditor::layoutSlopes()
                 dropdown.setBounds (slopeX + slopeRowWidth - slopeDropdownWidth, slopeRowY + i * slopeRowStep, slopeDropdownWidth, slopeRowHeight);
             }
 
-            dropdown.setVisible (i < count);
+            dropdown.setVisible (i < count && drawerPage == 0);   // Phase 6 round 2: General only
         }
 
         drawerNotes.repaint();
@@ -693,16 +776,23 @@ void MultiCompEditor::DrawerNotes::paint (juce::Graphics& g)
     const auto dot = " " + juce::String::charToString (0x00b7) + " ";
     const auto titleFont = font (Weight::semiBold, 10.5f).withExtraKerningFactor (0.06f);
 
-    // BAND N, DETECTOR EQ, its caption, and CROSSOVER SLOPES with each row's crossover.
-    juce::AttributedString title;
-    title.append ("BAND " + juce::String (band + 1), titleFont, colour);
-    title.append (dot + "DETECTOR EQ", titleFont, colours::textSecondary);
-    title.draw (g, juce::Rectangle<float> (24.0f, (float) detectorTitleY, 260.0f, 14.0f));
+    // BAND N, DETECTOR EQ and its caption on the Band page; CROSSOVER SLOPES with each row's
+    // crossover on General (Phase 6 round 2).
+    if (editor.drawerPage == 1)
+    {
+        juce::AttributedString title;
+        title.append ("BAND " + juce::String (band + 1), titleFont, colour);
+        title.append (dot + "DETECTOR EQ", titleFont, colours::textSecondary);
+        title.draw (g, juce::Rectangle<float> (24.0f, (float) detectorTitleY, 260.0f, 14.0f));
+
+        g.setColour (colours::textSecondary);
+        g.setFont (font (Weight::regular, 11.0f));
+        g.drawFittedText ("Shapes only what band " + juce::String (band + 1) + "'s detector hears, never its audio. Follows the selected band tab.",
+                          juce::Rectangle<int> (24, detectorCaptionY, 260, 30), juce::Justification::topLeft, 2, 1.0f);
+        return;
+    }
 
     g.setColour (colours::textSecondary);
-    g.setFont (font (Weight::regular, 11.0f));
-    g.drawFittedText ("Shapes only what band " + juce::String (band + 1) + "'s detector hears, never its audio. Follows the selected band tab.",
-                      juce::Rectangle<int> (24, detectorCaptionY, 260, 30), juce::Justification::topLeft, 2, 1.0f);
 
     const auto count = processor.getNumBands() - 1;
 
@@ -824,6 +914,12 @@ void MultiCompEditor::showPreview (bool drawerOpen)
 
     updateSelection();
     drawer.setVisible (drawerOpen);
+}
+
+void MultiCompEditor::showBandPagePreview()
+{
+    showPreview (true);
+    showDrawerPage (1);
 }
 
 void MultiCompEditor::showHistoryPreview()
