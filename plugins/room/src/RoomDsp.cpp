@@ -171,17 +171,24 @@ double RoomDsp::loopEnergy (double sizeValue, double decaySeconds, int numLines)
 
 double RoomDsp::linearReadLossDb (double hz, double rate) noexcept
 {
-    const auto cosine = std::cos (twoPi * hz / rate);
-    constexpr int steps = 2000;
-    auto sum = 0.0;
+    // The mean of 1 - 2 fr (1 - fr) (1 - cos w) over fr in [0, 1) is 1 - (1 - cos w) / 3.
+    return -10.0 * std::log10 (1.0 - (1.0 - std::cos (twoPi * hz / rate)) / 3.0);
+}
 
-    for (int k = 0; k < steps; ++k)
+double RoomDsp::lagrangeLossAtDb (double fraction, double w) noexcept
+{
+    const auto fr = fraction;
+    const double h[4] { -fr * (fr - 1.0) * (fr - 2.0) / 6.0, (fr + 1.0) * (fr - 1.0) * (fr - 2.0) / 2.0,
+                        -(fr + 1.0) * fr * (fr - 2.0) / 2.0, (fr + 1.0) * fr * (fr - 1.0) / 6.0 };
+    auto re = 0.0, im = 0.0;
+
+    for (int j = 0; j < 4; ++j)
     {
-        const auto fr = (double) k / steps;
-        sum += 10.0 * std::log10 (std::max (1.0e-30, 1.0 - 2.0 * fr * (1.0 - fr) * (1.0 - cosine)));
+        re += h[j] * std::cos (w * (j - 1));
+        im -= h[j] * std::sin (w * (j - 1));
     }
 
-    return -sum / steps;
+    return -10.0 * std::log10 (std::max (1.0e-30, re * re + im * im));
 }
 
 double RoomDsp::lagrangeReadLossDb (double hz, double rate) noexcept
@@ -191,22 +198,9 @@ double RoomDsp::lagrangeReadLossDb (double hz, double rate) noexcept
     auto sum = 0.0;
 
     for (int k = 0; k < steps; ++k)
-    {
-        const auto fr = (double) k / steps;
-        const double h[4] { -fr * (fr - 1.0) * (fr - 2.0) / 6.0, (fr + 1.0) * (fr - 1.0) * (fr - 2.0) / 2.0,
-                            -(fr + 1.0) * fr * (fr - 2.0) / 2.0, (fr + 1.0) * fr * (fr - 1.0) / 6.0 };
-        auto re = 0.0, im = 0.0;
+        sum += std::pow (10.0, -0.1 * lagrangeLossAtDb ((double) k / steps, w));
 
-        for (int j = 0; j < 4; ++j)
-        {
-            re += h[j] * std::cos (w * (j - 1));
-            im -= h[j] * std::sin (w * (j - 1));
-        }
-
-        sum += 10.0 * std::log10 (std::max (1.0e-30, re * re + im * im));
-    }
-
-    return -sum / steps;
+    return -10.0 * std::log10 (std::max (1.0e-30, sum / steps));
 }
 
 double RoomDsp::targetT60 (double hz, double decayValue, double dampingValue, double sizeValue) noexcept
@@ -214,8 +208,11 @@ double RoomDsp::targetT60 (double hz, double decayValue, double dampingValue, do
     return targetT60 (hz, decayValue, dampingValue, sizeValue, linearReadLossDb (hz, 48000.0));
 }
 
-// Today's engine at 48 kHz: each line's damping one-pole, plus the linear read's mean loss, as a
-// rate of decay; their mean over the 16 lines gives the T60.
+// Today's engine at 48 kHz: each line's damping one-pole, plus the linear read's mean loss. The
+// Hadamard mix sends the sound through every line in turn, so the tail loses the lines' mean loss
+// per pass over their mean length (not the mean of each line's own rate, which weighs the short
+// lines' read loss too heavily and made the target darker than today: 16 kHz 0.26 of Decay
+// against the 0.33 measured on revision 0).
 double RoomDsp::targetT60 (double hz, double decayValue, double dampingValue, double sizeValue, double readLossDb) noexcept
 {
     constexpr double rate = 48000.0;
@@ -223,7 +220,7 @@ double RoomDsp::targetT60 (double hz, double decayValue, double dampingValue, do
     const auto highs = t * (1.0 - 0.7 * std::clamp (dampingValue, 0.0, 1.0));
     const auto scale = sizeScale (std::clamp (sizeValue, 0.0, 1.0));
     const auto cosine = std::cos (twoPi * hz / rate);
-    auto sum = 0.0;
+    auto sum = 0.0, length = 0.0;
 
     for (const auto ms : lineMsTable)
     {
@@ -232,10 +229,11 @@ double RoomDsp::targetT60 (double hz, double decayValue, double dampingValue, do
         const auto r = std::pow (10.0, -3.0 * d / (rate * highs)) / g;
         const auto b = (1.0 - r) / (1.0 + r);
         const auto magnitude = g * (1.0 - b) / std::sqrt (1.0 - 2.0 * b * cosine + b * b);
-        sum += (-20.0 * std::log10 (magnitude) + readLossDb) * rate / d;
+        sum += -20.0 * std::log10 (magnitude) + readLossDb;
+        length += d;
     }
 
-    return 60.0 / (sum / (double) lineMsTable.size());
+    return 60.0 / (sum / length * rate);
 }
 
 namespace
@@ -909,9 +907,10 @@ void RoomDsp::runKnot() noexcept
     lastLowDecay = lowDecay.getCurrent();
 
     // Phase 6 round 2 (P6-ROOM-S1): revision 1's damping is solved again every 64 samples while
-    // Decay, Damping or Size move, each line gliding to it over the next 64.
+    // Decay, Damping, Size or Mod (High's read loss) move, each line gliding to it over the next 64.
     if (revision >= 1 && knotStart % solveStep == 0
-        && (decay.getCurrent() != solvedDecay || damping.getCurrent() != solvedDamping || size.getCurrent() != solvedSize))
+        && (decay.getCurrent() != solvedDecay || damping.getCurrent() != solvedDamping || size.getCurrent() != solvedSize
+            || mod.getCurrent() != solvedMod))
     {
         for (auto& network : networks)
             if (network.running)
@@ -1027,6 +1026,8 @@ void RoomDsp::solveDamping (Network& network, bool now) noexcept
     const auto t = decay.getCurrent();
     const auto dampingNow = damping.getCurrent();
     const auto sizeNow = size.getCurrent();
+    const auto modNow = mod.getCurrent();
+    const auto depthSamples = modNow * modMaxMs * sampleRate * 0.001;
     const double wanted[2] { targetT60 (fitHz[0], t, dampingNow, sizeNow, fitLoss48[0]),
                              targetT60 (fitHz[1], t, dampingNow, sizeNow, fitLoss48[1]) };
     const auto progress = now ? 1.0 : std::min (1.0, (double) (sampleCount - network.solveStart) / solveStep);
@@ -1036,15 +1037,37 @@ void RoomDsp::solveDamping (Network& network, bool now) noexcept
         const auto index = (size_t) i;
         const auto d = network.length[index];
         const auto g = std::pow (10.0, -3.0 * d / (sampleRate * t));
-        double m[2];
-
-        for (int k = 0; k < 2; ++k)
+        const auto fitWith = [&] (const double* extra)
         {
-            const auto extra = network.cubic ? fitLagrange[k] : 0.0;
-            m[k] = std::min (1.0, std::pow (10.0, -3.0 * d / (sampleRate * wanted[k])) / g * std::pow (10.0, extra / 20.0));
-        }
+            double m[2];
 
-        const auto fit = fitDamping (m[0], m[1], fitW[0], fitW[1]);
+            for (int k = 0; k < 2; ++k)
+                m[k] = std::min (1.0, std::pow (10.0, -3.0 * d / (sampleRate * wanted[k])) / g * std::pow (10.0, extra[k] / 20.0));
+
+            return fitDamping (m[0], m[1], fitW[0], fitW[1]);
+        };
+
+        const double none[2] {};
+        auto fit = fitWith (none);
+
+        // High's Lagrange read loses some of the top too, which the fit counts in. Swept by the
+        // modulation it loses its mean; with Mod 0 (and Size settled, so the length is whole) it
+        // stays at the fraction 1 - c, which depends on the fit: two passes settle it. In between
+        // the two mix over the first sample of depth.
+        if (network.cubic)
+        {
+            const auto swept = std::min (1.0, depthSamples);
+
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                double extra[2];
+
+                for (int k = 0; k < 2; ++k)
+                    extra[k] = swept * fitLagrange[k] + (1.0 - swept) * (fit.c > 0.0 ? lagrangeLossAtDb (1.0 - fit.c, fitW[k]) : 0.0);
+
+                fit = fitWith (extra);
+            }
+        }
 
         if (now)
         {
@@ -1065,6 +1088,7 @@ void RoomDsp::solveDamping (Network& network, bool now) noexcept
     solvedDecay = t;
     solvedDamping = dampingNow;
     solvedSize = sizeNow;
+    solvedMod = modNow;
 }
 
 // Revision 1's network (P6-ROOM-S1): runNetwork with all-pass reads in Eco and Normal once Size

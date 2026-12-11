@@ -229,9 +229,11 @@ TEST_CASE ("Room round 2 S1: the fit lands each line's gain on both frequencies"
 
 TEST_CASE ("Room round 2 S1: the target is today's 48 kHz Normal tone", "[room][round2]")
 {
-    // The note's table, Damping 45 % (defaults): 0.85, 0.59, 0.39, 0.26 at 4, 8, 12, 16 kHz.
+    // The note's table, Damping 45 % (defaults), as corrected after the first build (the lines'
+    // mean loss over their mean length, reads by mean power): 0.861, 0.612, 0.421, 0.303 at 4, 8,
+    // 12, 16 kHz. Revision 0 measured 0.837, 0.623, 0.442, 0.327 in that build.
     const double bands[] { 4000.0, 8000.0, 12000.0, 16000.0 };
-    const double table[] { 0.85, 0.59, 0.39, 0.26 };
+    const double table[] { 0.861, 0.612, 0.421, 0.303 };
 
     for (size_t k = 0; k < 4; ++k)
     {

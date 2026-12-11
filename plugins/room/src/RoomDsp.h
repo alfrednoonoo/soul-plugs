@@ -89,10 +89,15 @@ public:
     // The active network's modulation of a line now (-1 to 1, before Mod's depth), for the tests.
     double getLineModulation (int line) const noexcept;
 
-    // The mean loss in dB per pass of a linear read whose fraction is uniform on [0, 1), and of the
-    // 4-point Lagrange read (High's), at hz and rate.
+    // The loss in dB per pass of a linear read whose fraction is uniform on [0, 1), and of the
+    // 4-point Lagrange read (High's), at hz and rate. The mean is of the power gain, not of the
+    // decibels: the tail's energy is the sum over many paths, each through different fractions.
     static double linearReadLossDb (double hz, double rate) noexcept;
     static double lagrangeReadLossDb (double hz, double rate) noexcept;
+
+    // The 4-point Lagrange read's loss in dB at one fraction, for High with Mod 0, whose read
+    // stays at the fraction 1 - c.
+    static double lagrangeLossAtDb (double fraction, double w) noexcept;
 
     // Revision 1's per-line damping: a two-tap blend (1 - c) + c z^-1, c in [0, 0.5], and a
     // one-pole (1 - b) / (1 - b z^-1), so the line's gain per pass is m1 at w1 and m2 at w2
@@ -352,7 +357,7 @@ private:
     // S1: what the damping was last solved for, the target's two frequencies at this rate and
     // their read losses, and the solve step (samples).
     static constexpr int solveStep = 64;
-    double solvedDecay = -1.0, solvedDamping = -1.0, solvedSize = -1.0;
+    double solvedDecay = -1.0, solvedDamping = -1.0, solvedSize = -1.0, solvedMod = -1.0;
     double fitHz[2] {}, fitW[2] {}, fitLoss48[2] {}, fitLagrange[2] {};
 
     // S3: each reflection group's low-pass per channel.
