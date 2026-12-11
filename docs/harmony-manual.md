@@ -11,7 +11,7 @@ It is made for one voice singing one note at a time. On chords, a full mix or no
 1. **Harmony from** (top): **Scale** takes each voice's note from **Key** and **Scale**, a number of scale steps from the note being sung, so the harmony stays in key as the melody moves. **MIDI** gives the voices the notes you hold on a MIDI keyboard or in a MIDI item. **Fixed** moves each voice by a set number of semitones, whatever the key. Key and Scale are dimmed outside Scale mode. In MIDI mode a caption at the right lists the notes held.
 2. **The piano roll**: the last 4 s, scrolling. The sung pitch is the grey line, drawn while there's a note to follow; each voice is a line in its own shade of indigo: Soprano the strongest, Tenor the palest. The key's notes are lit (in MIDI and Fixed modes, every semitone, dimly). The caption at the top right shows the note being sung, how many cents it is off that note, and each voice's note now. The roll follows the singer up and down.
 3. **SOPRANO, ALTO and TENOR**: one card each. The checkbox turns the voice on or off. The first knob is the voice's **Interval**, and what it means depends on the mode: in Scale mode, scale steps from the sung note (−14 to +14, shown as "+3rd", "−6th", "+8ve", or in the pentatonic scales as "+2 notes"); in Fixed mode, semitones (−24 to +24); in MIDI mode the knob becomes **Octave** (−2 to +2), and the voice sings its held note moved by that many octaves. Each mode keeps its own setting, so switching modes never loses one. **Level** (−inf, −60 to +6 dB) and **Pan** (100 L to 100 R) place the voice in the mix. The defaults are a third above (pan 40 R), a third below (40 L) and a sixth below (centre).
-4. **CHARACTER**: **Formant** (−12 to +12 st) moves the voices' vowel colour up or down without changing their notes: down sounds deeper and larger, up smaller and brighter. **Humanize** (0 to 100 %) lets each voice drift a little in timing and pitch, on its own, as real singers do; 0 % is exact. **Glide** (0 to 500 ms) slides each voice to its new note instead of jumping. **Vibrato** (0 to 100 %) adds vibrato to the voices, up to ±50 cents, each voice out of step with the others; the singer's own vibrato is always kept.
+4. **CHARACTER**: **Formant** (−12 to +12 st) moves the voices' vowel colour up or down without changing their notes: down sounds deeper and larger, up smaller and brighter. **Humanize** (0 to 100 %) lets each voice drift a little in timing and pitch, on its own, as real singers do; 0 % is exact. **Glide** (0 to 500 ms) slides each voice to its new note instead of jumping. **Vibrato** (0 to 100 %) adds vibrato to the voices, up to ±50 cents, each voice out of step with the others; the voices keep the singer's own vibrato unless **Follow vibrato** in the EDIT drawer is turned down.
 5. **DETECT**: **Sensitivity** (0 to 100 %) sets how sure the pitch detector must be before the voices sing: higher follows a breathy or quiet voice, lower ignores more bleed and noise. **Breaths** (0 to 100 %) is what the voices play where there's no note, in breaths and in "s", "t" and "f" sounds: at 0 % they're silent there, at 100 % each voice plays the unshifted sound at its own Level.
 6. **TONE**: **Low cut** (Off, 20 to 1000 Hz) and **High cut** (1 to 20 kHz, Off) filter the three voices together, 12 dB per octave; the lead isn't filtered.
 7. **Footer**: **Keep formants**, on by default, keeps the voices' vowels where the singer's are; off, the vowels move with the pitch, as in a plain pitch shifter. **Snap lead to scale** gently corrects the lead's own tuning to the nearest note of the scale, keeping its vibrato; it works in Scale mode only, so it's dimmed in MIDI and Fixed. **Listen to voices** mutes the lead so you hear the voices alone (see below). **EDIT** opens the drawer.
@@ -48,6 +48,8 @@ Tick **Listen to voices** in the footer to hear only the three voices, without t
 - **Lag** (0 to 50 ms, 15 by default): how far behind the lead the voices come in, a little more for each lower voice (Soprano 0.8 ×, Alto 1 ×, Tenor 1.2 ×), so they don't start exactly together. It adds no latency.
 - **Vib. rate** (3 to 8 Hz, 5.5 by default): the speed of the Vibrato knob's added vibrato.
 - **Output** (−24 to +12 dB): the output level, the same as the header's knob.
+- **VOICE FORMANTS: Soprano, Alto, Tenor** (−6 to +6 st, 0 by default): moves one voice's vowel colour up or down on top of Formant, so the voices sound like different singers: up is brighter and smaller, down darker and larger. Try +1 on Soprano and −1 on Tenor.
+- **Follow vibrato** (0 to 100 %, 100 by default): how much of your own vibrato and pitch scoops the voices copy. At 100 % they follow every wobble, as before; lower it for straighter voices, and add their own with Vibrato. New notes are still followed at once; only a slow slide between notes is smoothed a little.
 
 ## Tips
 
@@ -60,6 +62,18 @@ Tick **Listen to voices** in the footer to hear only the three voices, without t
 ## Presets
 
 Default (a third above, a third below and a sixth below); Thirds above, Close below, MIDI chords, Deep double, Bright double and Pitch corrected lead (Vocals); Octaves, Power fifths and Choir pad (Creative).
+
+## New in 1.7.6
+
+From the second review of the sound engine. A project saved before 1.7.6 keeps the engine it was made with, so it sounds exactly as it did.
+
+**New instances only:**
+
+- **Humanize**'s timing now changes between notes instead of during them. Before, a held note's voices slid slightly in pitch as their timing drifted (up to about 36 cents at Humanize 100 %); now each note keeps its timing, and only Humanize's own pitch drift (±12 cents at 100 %) moves it.
+
+**New controls** (every project; their defaults keep the sound as it was):
+
+- **VOICE FORMANTS** (Soprano, Alto, Tenor) and **Follow vibrato** in the EDIT drawer.
 
 ## New in 1.7.5
 

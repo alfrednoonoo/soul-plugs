@@ -20,3 +20,12 @@ Install with `scripts\get-latest.ps1`, move the bundles to the default VST3 fold
 - [ ] Every preset loads (Thirds above, Close below, Octaves, Power fifths, Choir pad, MIDI chords, Deep double, Bright double, Pitch corrected lead); Save, reopen: the settings come back.
 - [ ] Render offline twice: the renders match.
 - [ ] On chords, a full mix or a drum loop: no loud wrong notes (the voices drop to the Breaths path).
+
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] EDIT drawer: VOICE FORMANTS with Soprano, Alto and Tenor at 0.0 st, and Follow vibrato at 100 % under Lag; nothing overlaps the note above, at 100 % and 200 %. The note ends "unless Follow vibrato is turned down".
+- [ ] A project saved with v1.7.5 that uses Harmony sounds exactly as before.
+- [ ] A new instance, three voices, Humanize 100 %, on a held vowel: the voices' timing differs note to note, but a held note no longer wavers in pitch more than Humanize's gentle drift.
+- [ ] Soprano formant +3 st: the top voice turns brighter, the others don't. Tenor −3: darker. Turning them while singing doesn't click.
+- [ ] Follow vibrato 0 % on a vocal with wide vibrato: the voices sing straight notes and still change note at once; 50 % with Vibrato 20 %: a vibrato of their own. 100 %: as before.
+- [ ] Hover over each new knob: the tooltip shows.

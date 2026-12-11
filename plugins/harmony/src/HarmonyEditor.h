@@ -96,6 +96,11 @@ private:
     fancy::ui::ParamDropdown rangeDropdown, inputDropdown, channelDropdown, qualityDropdown;
     fancy::ui::Knob lagKnob, vibRateKnob, outputKnob;
 
+    // Phase 6 round 2 (reference/phase6/87__harmony_p6_formants_mockup.png): VOICE FORMANTS and
+    // Follow vibrato, under the drawer's note.
+    juce::Label voiceFormantsLabel;
+    fancy::ui::Knob sopranoFormantKnob, altoFormantKnob, tenorFormantKnob, followVibratoKnob;
+
     int lastMode = -1;
     std::optional<std::array<int, HarmonyDsp::numVoices>> previewHeld;   // screenshots' held notes
 

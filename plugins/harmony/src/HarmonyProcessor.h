@@ -55,10 +55,13 @@ private:
     // P6-HARMONY-2 (H4): the other parameters readTargets() reads, looked up once too.
     enum Global { gLowCut, gHighCut, gMode, gKey, gScale, gFormant, gHumanize, gGlide, gVibrato, gSensitivity,
                   gBreaths, gKeepFormants, gSnapLead, gRange, gInput, gMidiChannel, gQuality, gLag, gVibRate,
-                  gWet, gDry, gOutput, gBypass, numGlobals };
+                  gWet, gDry, gOutput, gBypass,
+                  gSopFormant, gAltoFormant, gTenFormant, gFollowVibrato,   // Phase 6 round 2
+                  numGlobals };
     static constexpr const char* globalIds[numGlobals] { "lowCut", "highCut", "mode", "key", "scale", "formant",
         "humanize", "glide", "vibrato", "sensitivity", "breaths", "keepFormants", "snapLead", "range", "input",
-        "midiChannel", "quality", "lag", "vibRate", "wet", "dry", "output", "bypass" };
+        "midiChannel", "quality", "lag", "vibRate", "wet", "dry", "output", "bypass",
+        "sopFormant", "altoFormant", "tenFormant", "followVibrato" };
     std::array<std::atomic<float>*, numGlobals> globals {};
     float global (Global g) const noexcept { return globals[(size_t) g]->load (std::memory_order_relaxed); }
 

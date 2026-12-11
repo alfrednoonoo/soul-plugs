@@ -3,6 +3,8 @@
 
 #include <fancy/plugin/ParamHelpers.h>
 
+#include <utility>
+
 namespace
 {
 const char* const voicePrefixes[HarmonyDsp::numVoices] { "sop", "alto", "ten" };
@@ -158,6 +160,19 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (fancy::levelParameter ("dry", "Dry", HarmonyProcessor::mixFloorDb, 12.0f, 0.0f, HarmonyProcessor::mixFloorDb));
     layout.add (fancy::levelParameter ("output", "Output", -24.0f, 12.0f, 0.0f, -100.0f));
     layout.add (toggle ("bypass", "Bypass", false));
+
+    // Phase 6 round 2 (docs/phase6-design/harmony.md), appended: each voice's formant on top of
+    // Formant (P6-HARMONY-8) and Follow vibrato (P6-HARMONY-S3). 0 st and 100 % are the voices as
+    // they were, to the bit.
+    for (const auto& [id, name] : { std::pair { "sopFormant", "Soprano formant" }, std::pair { "altoFormant", "Alto formant" },
+                                    std::pair { "tenFormant", "Tenor formant" } })
+        layout.add (fancy::floatParameter (id, name, juce::NormalisableRange<float> (-6.0f, 6.0f, 0.1f), 0.0f,
+                                           Attributes {}
+                                               .withLabel ("st")
+                                               .withStringFromValueFunction ([] (float value, int) { return fancy::formatFixed (value, 1) + " st"; })
+                                               .withValueFromStringFunction ([] (const juce::String& text) { return juce::jlimit (-6.0f, 6.0f, fancy::parseNumber (text.replace (minus(), "-"))); })));
+
+    layout.add (fancy::percentParameter ("followVibrato", "Follow vibrato", 100.0f));
 
     return layout;
 }
@@ -318,6 +333,10 @@ HarmonyDsp::Targets HarmonyProcessor::readTargets() const
 
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();
+
+    // Phase 6 round 2.
+    targets.voiceFormants = { (double) global (gSopFormant), (double) global (gAltoFormant), (double) global (gTenFormant) };
+    targets.followVibrato = (double) global (gFollowVibrato) * 0.01;
     return targets;
 }
 

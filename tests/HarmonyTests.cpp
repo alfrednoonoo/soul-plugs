@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <array>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -919,4 +920,252 @@ TEST_CASE ("Harmony CPU measurement", "[.measure]")
 
     std::printf ("harmony cpu HarmonyDsp::process alone (x Comp): defaults %.3f %% (%.2f x), voices off %.3f %% (%.2f x)\n",
                  dspDefaults, ratio (dspDefaults), dspVoicesOff, ratio (dspVoicesOff));
+}
+
+// Phase 6 round 2 (docs/phase6-design/harmony.md) -------------------------------------------
+
+namespace
+{
+// 3 s notes of a steady 220 Hz vowel with 0.25 s gaps; three voices in Scale mode, Humanize
+// 100 %. Each voice's lag is read every 32 samples.
+struct LagTrace
+{
+    std::vector<std::array<double, HarmonyDsp::numVoices>> lags;   // one per 32 samples
+    int latency = 0;
+};
+
+constexpr double noteSeconds = 3.0, gapSeconds = 0.25;
+constexpr int lagStep = 32;
+
+LagTrace traceLags (int revision, double humanize, int notes)
+{
+    const auto period = noteSeconds + gapSeconds;
+    const auto numSamples = (int) (notes * period * rate);
+    const auto tone = vowel (steadyTrack (220.0, noteSeconds + 0.1));
+    std::vector<float> input ((size_t) numSamples, 0.0f);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto t = std::fmod ((double) i / rate, period);
+
+        if (t < noteSeconds)
+            input[(size_t) i] = tone[(size_t) (t * rate)];
+    }
+
+    HarmonyDsp::Targets t;
+    t.humanize = humanize;
+    t.dspRevision = revision;
+
+    auto owned = std::make_unique<HarmonyDsp>();
+    auto& dsp = *owned;
+    dsp.setTargets (t);
+    dsp.prepare (rate);
+
+    LagTrace trace;
+    auto left = input, right = input;
+
+    for (int start = 0; start + lagStep <= numSamples; start += lagStep)
+    {
+        float* channels[] { left.data() + start, right.data() + start };
+        dsp.process (channels, 2, lagStep, juce::MidiBuffer());
+        trace.lags.push_back ({ dsp.getLagSamples (0), dsp.getLagSamples (1), dsp.getLagSamples (2) });
+    }
+
+    trace.latency = dsp.getLatency();
+    return trace;
+}
+
+// The worst pitch change, in cents, that the voices' moving lag makes during held notes, from
+// 150 ms into each note (output time) to 50 ms before its end.
+double worstLagPitch (const LagTrace& trace, int notes)
+{
+    auto worst = 0.0;
+
+    for (int note = 0; note < notes; ++note)
+    {
+        const auto from = (int) ((note * (noteSeconds + gapSeconds) + 0.15) * rate) + trace.latency;
+        const auto to = (int) ((note * (noteSeconds + gapSeconds) + noteSeconds - 0.05) * rate) + trace.latency;
+
+        for (int k = from / lagStep + 1; k < to / lagStep && k < (int) trace.lags.size(); ++k)
+            for (int v = 0; v < HarmonyDsp::numVoices; ++v)
+            {
+                const auto speed = 1.0 - (trace.lags[(size_t) k][(size_t) v] - trace.lags[(size_t) k - 1][(size_t) v]) / lagStep;
+                worst = std::max (worst, std::abs (1200.0 * std::log2 (speed)));
+            }
+    }
+
+    return worst;
+}
+} // namespace
+
+TEST_CASE ("Harmony round 2 S1: Humanize's timing holds through each held note", "[harmony][p6r2]")
+{
+    // Model (part 1, Humanize 100 %): today up to 36.2 cents from the moving timing; revision 1
+    // 4.3 cents 60 ms into a run, far less from 150 ms, where the 30 ms smoother has settled.
+    constexpr int notes = 8;
+    const auto today = worstLagPitch (traceLags (0, 1.0, notes), notes);
+    const auto revised = worstLagPitch (traceLags (1, 1.0, notes), notes);
+
+    CAPTURE (today, revised);
+    CHECK (today > 10.0);
+    CHECK (revised < 2.0);
+}
+
+TEST_CASE ("Harmony round 2 S1: the voices' onsets still spread with Humanize", "[harmony][p6r2]")
+{
+    // Model: 4.8 ms sd across runs, today and revision 1 alike. Each run's lag, 300 ms in.
+    constexpr int notes = 8;
+    const auto trace = traceLags (1, 1.0, notes);
+
+    for (int v = 0; v < HarmonyDsp::numVoices; ++v)
+    {
+        std::vector<double> starts;
+
+        for (int note = 0; note < notes; ++note)
+        {
+            const auto at = (int) ((note * (noteSeconds + gapSeconds) + 0.3) * rate) + trace.latency;
+            starts.push_back (trace.lags[(size_t) (at / lagStep)][(size_t) v] * 1000.0 / rate);
+        }
+
+        double mean = 0.0, sum = 0.0;
+
+        for (const auto s : starts)
+            mean += s / (double) starts.size();
+
+        for (const auto s : starts)
+            sum += (s - mean) * (s - mean);
+
+        const auto sd = std::sqrt (sum / (double) starts.size());
+        CAPTURE (v, sd);
+        CHECK (sd > 1.5);
+        CHECK (sd < 10.0);
+    }
+}
+
+TEST_CASE ("Harmony round 2: Humanize 0, voice formants 0 and Follow 100 % render as revision 0, to the bit", "[harmony][p6r2]")
+{
+    const auto x = vowel (vibratoTrack (57.0, 2.0, 40.0, 5.5));
+    HarmonyDsp::Targets t;
+    t.humanize = 0.0;
+    t.vibrato = 0.2;
+
+    const auto old = render (t, x);
+    t.dspRevision = 1;
+    t.voiceFormants = { 0.0, 0.0, 0.0 };
+    t.followVibrato = 1.0;
+    const auto now = render (t, x);
+
+    CHECK (now.left == old.left);
+    CHECK (now.right == old.right);
+}
+
+TEST_CASE ("Harmony round 2 HARMONY-8: each voice's formant moves by its offset", "[harmony][p6r2]")
+{
+    // Round 1's target, 8 %, as for Formant.
+    const auto [voiceFormant, globalFormant] = GENERATE (table<double, double> ({ { 3.0, 0.0 }, { -3.0, 0.0 }, { 6.0, 0.0 }, { -3.0, 2.0 } }));
+    const auto f0 = 220.0;
+    const auto x = vowel (steadyTrack (f0, 2.0));
+
+    auto t = voiceOnly();
+    t.semis = { 7, 0, 0 };
+    t.formant = globalFormant;
+    t.voiceFormants = { voiceFormant, 0.0, 0.0 };
+
+    const auto result = render (t, x);
+    const auto y = result.aligned (result.voice());
+    const auto ratio = std::exp2 (7.0 / 12.0);
+    const auto wantScale = std::exp2 ((globalFormant + voiceFormant) / 12.0);
+    const auto scale = formantScale (y, (int) (0.4 * rate), (int) (0.4 * rate) + 32768, f0 * ratio);
+
+    INFO ("voice " << voiceFormant << " st, Formant " << globalFormant << " st: envelope x" << scale << " (want x" << wantScale << ")");
+    CHECK (std::abs (scale / wantScale - 1.0) <= 0.08);
+}
+
+TEST_CASE ("Harmony round 2 S3: Follow vibrato 0 % straightens the voice", "[harmony][p6r2]")
+{
+    // A lead with +-50 cents of vibrato at 5.5 Hz, Fixed +4. Model: +-5.9 cents left at Follow 0.
+    const auto x = vowel (vibratoTrack (57.0, 2.0, 50.0, 5.5));
+
+    const auto residual = [&x] (double follow)
+    {
+        auto t = voiceOnly();
+        t.semis = { 4, 0, 0 };
+        t.followVibrato = follow;
+        const auto result = render (t, x);
+
+        auto low = 1.0e9, high = -1.0e9;
+
+        for (size_t h = 0; h < result.frames.size(); ++h)
+        {
+            const auto seconds = (double) h * result.hop / rate;
+
+            if (seconds < 0.6 || seconds > 1.9 || ! result.frames[h].voiced)
+                continue;
+
+            const auto voice = result.frames[h].pitch + result.frames[h].offsets[0];
+            low = std::min (low, voice);
+            high = std::max (high, voice);
+        }
+
+        return (high - low) / 2.0 * 100.0;
+    };
+
+    const auto full = residual (1.0), none = residual (0.0), half = residual (0.5);
+    CAPTURE (full, none, half);
+    CHECK (full > 40.0);
+    CHECK (none < 10.0);
+    CHECK (half > 20.0);
+    CHECK (half < 32.0);
+}
+
+TEST_CASE ("Harmony round 2 S3: at Follow 0 % a voice reaches a new note within 30 ms", "[harmony][p6r2]")
+{
+    // A steady A3, then B3 at 1 s, Fixed +4. The reference snaps when the sung semitone changes.
+    std::vector<double> track ((size_t) (2.0 * rate));
+
+    for (size_t i = 0; i < track.size(); ++i)
+        track[i] = semitonesToHz ((double) i < rate ? 57.0 : 59.0);
+
+    auto t = voiceOnly();
+    t.semis = { 4, 0, 0 };
+    t.followVibrato = 0.0;
+    const auto result = render (t, vowel (track));
+
+    // The first frame the detector puts on the new note.
+    size_t arrived = 0;
+
+    for (size_t h = 0; h < result.frames.size(); ++h)
+        if (result.frames[h].voiced && result.frames[h].pitch > 58.9 && (double) h * result.hop > rate)
+        {
+            arrived = h;
+            break;
+        }
+
+    REQUIRE (arrived > 0);
+
+    auto worst = 0.0;
+    const auto settle = (size_t) std::ceil (0.03 * rate / result.hop);
+
+    for (size_t h = arrived + settle; h < result.frames.size() && (double) h * result.hop < 1.8 * rate; ++h)
+        if (result.frames[h].voiced)
+            worst = std::max (worst, std::abs (result.frames[h].pitch + result.frames[h].offsets[0] - 63.0) * 100.0);
+
+    CAPTURE (arrived, worst);
+    CHECK (worst < 20.0);
+}
+
+TEST_CASE ("Harmony round 2: the four parameters are appended, and new instances run revision 1", "[harmony][p6r2]")
+{
+    HarmonyProcessor processor;
+    const auto& parameters = processor.getParameters();
+    const auto idAt = [&] (int i) { return dynamic_cast<const juce::RangedAudioParameter*> (parameters[i])->getParameterID(); };
+    const auto last = parameters.size() - 1;
+
+    CHECK (idAt (last - 3) == "sopFormant");
+    CHECK (idAt (last - 2) == "altoFormant");
+    CHECK (idAt (last - 1) == "tenFormant");
+    CHECK (idAt (last) == "followVibrato");
+    CHECK (processor.getApvts().getParameter ("sopFormant")->convertFrom0to1 (processor.getApvts().getParameter ("sopFormant")->getDefaultValue()) == 0.0f);
+    CHECK (processor.getApvts().getParameter ("followVibrato")->convertFrom0to1 (processor.getApvts().getParameter ("followVibrato")->getDefaultValue()) == 100.0f);
+    CHECK (processor.getDspRevision() == 1);
 }
