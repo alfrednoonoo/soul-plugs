@@ -47,12 +47,28 @@ public:
         double wetGain = 1.0, dryGain = 0.0, outputGain = 1.0;
         bool listen = false, bypass = false;
 
+        // Phase 6 round 2 (docs/phase6-design/ts.md), appended parameters, at any revision.
+        // Attack focus: Attack acts only above this frequency (TS-S2); 0 is Off, the whole sound.
+        double attackFocusHz = 0.0;
+        int clipCurve = 0;          // TS-S3: standardCurve or softCurve
+
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-TS-5 (P6-CORE-8).
+        // engine (projects saved before Phase 6); 1 adds P6-TS-5 (P6-CORE-8); 2 (round 2) the
+        // envelope's 25 ms hold (P6-TS-1), Dry in phase with the oversampled Clip (P6-TS-6) and a
+        // negative Sustain that never lets the tail rise (P6-TS-S1).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // Phase 6 round 2, P6-TS-S1: the build switch between the note's candidates until their ABX.
+    // On, B: the cut follows the decay and is held, so the tail decays Sustain dB lower. Off, A:
+    // the cut lets go no faster than the level falls.
+    static constexpr bool negativeSustainHeld = true;
+
+    enum ClipCurve { standardCurve, softCurve };
+    static constexpr double envelopeHoldMs = 25.0;      // P6-TS-1
+    static constexpr double growingAgainDb = 6.0;       // P6-TS-S1: a sound coming in without a hit
 
     TsDsp();
 
@@ -72,6 +88,10 @@ public:
 
     // The clip curve (Fancy Limit's): linear to 6 dB under 1.0, then a knee that meets it flat.
     static double softClip (double x) noexcept;
+
+    // P6-TS-S3's Soft curve: the same knee as a cubic, y = k + (1 - k)(1 - (1 - t)^3), flat from
+    // +6.0 dBFS; slope 1 at the knee and 0 at the top, as Standard's.
+    static double softerClip (double x) noexcept;
 
     // The display's columns: input and output peaks and the gain applied, in dB, and whether a
     // hit started in the column. Lock-free.
@@ -109,10 +129,21 @@ private:
         double pump = 0.0;
         long long since = 1LL << 40;
         bool inHit = false;
+
+        // Revision 2: the envelope's hold (P6-TS-1), and a negative Sustain's cut (P6-TS-S1): the
+        // held cut (B), the last sustain term and fast level (A), and the lowest fast level
+        // since the hit.
+        int holdLeft = 0;
+        double cut = 0.0, lastSustainDb = 0.0, lastFast = -200.0, trough = 200.0;
+    };
+
+    struct FollowerGain
+    {
+        double totalDb, attackDb;   // the attack part on its own, for Attack focus
     };
 
     void processChunk (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int offset, int numSamples) noexcept;
-    double gainDbFor (Follower& follower, double level, double attackDb, double sustainDb, double pump, bool& hitStarted) noexcept;
+    FollowerGain gainDbFor (Follower& follower, double level, double attackDb, double sustainDb, double pump, bool revision2, bool& hitStarted) noexcept;
     void updateCoefficients() noexcept;
     void clearDelays() noexcept;
     void pushHistory (float inputDb, float outputDb, float gainDb, bool hit) noexcept;
@@ -130,9 +161,17 @@ private:
     // Per-sample coefficients, from the current Speed and Length.
     double envelopeRelease = 0.0, fastAttack = 0.0, fastRelease = 0.0, slowAttack = 0.0, slowRelease = 0.0;
     double peakFall = 0.0, lengthSamples = 1.0;
+    int holdSamples = 0;
+    double letGoPerSample = 1.0;
     double lastSpeedMs = -1.0, lastLengthMs = -1.0;
 
     fancy::dsp::Smoother attack, sustain, pump, highpassBlend, lowpassBlend, wet, dry, output, bypass, listen, switchGain;
+
+    // P6-TS-S2: Attack focus's first-order high-pass, per channel or on the Mid or Side path; its
+    // frequency (log2 Hz) and its blend in from Off are smoothed.
+    fancy::dsp::Smoother focusLog2Hz, focusBlend;
+    double focusX[2] {}, focusY[2] {};
+    double focusCoefficientLog2Hz = -1.0, focusFeedback = 0.0, focusGain = 1.0;
 
     // The input, read at Lookahead for the shaped path and at the full latency for the dry path
     // (P6-TS-4: one ring; v1.7.4 kept the same samples in two).
@@ -143,6 +182,13 @@ private:
     std::array<std::unique_ptr<Oversampler>, 2> oversamplers;   // 2x, 4x
     std::array<int, 2> oversamplerLatency {};
     std::array<std::array<float, maxChunk>, 2> shaped {}, delayedDry {};
+
+    // P6-TS-6 (revision 2): Dry through an oversampler of the same kind as the Clip's, up and
+    // straight back down, so it has the wet's phase. Only while Clip is oversampled and Dry or
+    // Listen is in use; matchedDry is then what Dry and Listen mix with (bypass keeps delayedDry).
+    std::array<std::unique_ptr<Oversampler>, 2> dryOversamplers;
+    std::array<std::array<float, maxChunk>, 2> matchedDry {};
+    bool matchedDryRunning = false;
 
     // History. P6-TS-2: the input and output columns keep their linear peaks and convert them to
     // dB once, which gives the same values, since the conversion never falls as the level rises.

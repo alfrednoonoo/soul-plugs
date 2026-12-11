@@ -9,6 +9,7 @@ namespace
 constexpr double smoothingMs = 20.0, switchFadeMs = 5.0;
 constexpr double butterworthQ = 0.70710678118654752;
 constexpr double sidechainSilentDb = -90.0, mainActiveDb = -60.0, sidechainWarningSeconds = 2.0;
+constexpr double holdRearm = 0.9998848773724686;   // P6-TS-1: 0.001 dB under the held peak
 
 double coefficient (double ms, double rate) noexcept
 {
@@ -51,6 +52,26 @@ double TsDsp::softClip (double x) noexcept
     return x < 0.0 ? -y : y;
 }
 
+double TsDsp::softerClip (double x) noexcept
+{
+    constexpr double ceiling = 1.0, knee = 0.5011872336272722;   // 6 dB under, as Standard
+    const auto a = std::abs (x);
+
+    if (a <= knee)
+        return x;
+
+    const auto span = 3.0 * (ceiling - knee);   // flat from knee + 3 (1 - knee), +6.0 dBFS
+    auto y = ceiling;
+
+    if (a < knee + span)
+    {
+        const auto rest = 1.0 - (a - knee) / span;
+        y = knee + (ceiling - knee) * (1.0 - rest * rest * rest);
+    }
+
+    return x < 0.0 ? -y : y;
+}
+
 void TsDsp::prepare (double sampleRate)
 {
     rate = sampleRate;
@@ -60,6 +81,10 @@ void TsDsp::prepare (double sampleRate)
         oversamplers[(size_t) i] = std::make_unique<Oversampler> (2, (size_t) (i + 1), Oversampler::filterHalfBandPolyphaseIIR, true, true);
         oversamplers[(size_t) i]->initProcessing ((size_t) maxChunk);
         oversamplerLatency[(size_t) i] = juce::roundToInt (oversamplers[(size_t) i]->getLatencyInSamples());
+
+        // P6-TS-6: the same kind, for Dry.
+        dryOversamplers[(size_t) i] = std::make_unique<Oversampler> (2, (size_t) (i + 1), Oversampler::filterHalfBandPolyphaseIIR, true, true);
+        dryOversamplers[(size_t) i]->initProcessing ((size_t) maxChunk);
     }
 
     const auto longest = (int) std::ceil (lookaheadMs.back() * 0.001 * rate) + oversamplerLatency[1] + maxChunk + 8;
@@ -69,7 +94,7 @@ void TsDsp::prepare (double sampleRate)
     for (auto& ring : audioRing)
         ring.assign ((size_t) ringSize, 0.0f);
 
-    for (auto* smoother : { &attack, &sustain, &pump, &highpassBlend, &lowpassBlend, &wet, &dry, &output })
+    for (auto* smoother : { &attack, &sustain, &pump, &highpassBlend, &lowpassBlend, &wet, &dry, &output, &focusLog2Hz, &focusBlend })
         smoother->setTime (smoothingMs, rate);
 
     bypass.setTime (10.0, rate);
@@ -88,6 +113,12 @@ void TsDsp::clearDelays() noexcept
     for (auto& oversampler : oversamplers)
         if (oversampler != nullptr)
             oversampler->reset();
+
+    for (auto& oversampler : dryOversamplers)
+        if (oversampler != nullptr)
+            oversampler->reset();
+
+    matchedDryRunning = false;
 }
 
 void TsDsp::reset()
@@ -103,6 +134,9 @@ void TsDsp::reset()
     // Every detector state is cleared: the two are the same (P6-TS-4), and the cuts start from rest.
     detectorsInSync = true;
     highpassRested = lowpassRested = false;
+
+    for (int ch = 0; ch < 2; ++ch)
+        focusX[ch] = focusY[ch] = 0.0;
 
     silentSidechainSeconds = 0.0;
     sidechainMissing.store (false, std::memory_order_relaxed);
@@ -125,6 +159,8 @@ void TsDsp::snapToTargets (const Targets& targets) noexcept
     bypass.snapTo (targets.bypass ? 1.0 : 0.0);
     listen.snapTo (targets.listen ? 1.0 : 0.0);
     switchGain.snapTo (1.0);
+    focusLog2Hz.snapTo (std::log2 (std::max (targets.attackFocusHz, 20.0)));
+    focusBlend.snapTo (targets.attackFocusHz > 0.0 ? 1.0 : 0.0);
 
     updateCoefficients();
     reset();
@@ -150,6 +186,8 @@ void TsDsp::updateCoefficients() noexcept
         slowRelease = coefficient (20.0, rate);
         peakFall = 6.0 / rate;
         lengthSamples = std::max (1.0, std::clamp (current.lengthMs, 20.0, 1000.0) * 0.001 * rate);
+        holdSamples = (int) std::lround (envelopeHoldMs * 0.001 * rate);   // P6-TS-1
+        letGoPerSample = 1.0 / std::max (1.0, 0.001 * rate);                // P6-TS-S1: 1 ms
     }
 
     const auto limit = 0.45 * rate;
@@ -157,10 +195,32 @@ void TsDsp::updateCoefficients() noexcept
     lowpassCoefficients.set (std::min (std::max (current.lowpassHz, 10.0), limit), butterworthQ, rate);
 }
 
-// One follower's gain in dB for this sample (docs/ts.md, "Engine").
-double TsDsp::gainDbFor (Follower& f, double x, double attackDb, double sustainDb, double pumpAmount, bool& hitStarted) noexcept
+// One follower's gain in dB for this sample (docs/ts.md, "Engine"), with its attack part.
+TsDsp::FollowerGain TsDsp::gainDbFor (Follower& f, double x, double attackDb, double sustainDb, double pumpAmount, bool revision2,
+                                      bool& hitStarted) noexcept
 {
-    f.envelope = x > f.envelope ? x : f.envelope + (x - f.envelope) * envelopeRelease;
+    if (! revision2)
+    {
+        f.envelope = x > f.envelope ? x : f.envelope + (x - f.envelope) * envelopeRelease;
+    }
+    else if (x >= f.envelope * holdRearm)
+    {
+        // P6-TS-1: the peak holds 25 ms before the release, so the envelope doesn't follow a low
+        // note's waveform. A peak within 0.001 dB under the held one restarts the hold too: a
+        // low note's sampled peaks differ by a rounding error or a sampling step (as Comp's and
+        // MultiComp's holds, round 2).
+        f.envelope = std::max (x, f.envelope);
+        f.holdLeft = holdSamples;
+    }
+    else if (f.holdLeft > 0)
+    {
+        --f.holdLeft;
+    }
+    else
+    {
+        f.envelope = f.envelope + (x - f.envelope) * envelopeRelease;
+    }
+
     const auto level = toDb (f.envelope);
 
     f.fast += (level > f.fast ? fastAttack : fastRelease) * (level - f.fast);
@@ -192,9 +252,10 @@ double TsDsp::gainDbFor (Follower& f, double x, double attackDb, double sustainD
     // zero either way, so the window isn't worked out (a zero's sign changes nothing here: the sum
     // is only compared with 0 and used where it isn't 0).
     const auto u = std::min (1.0, (double) f.since / lengthSamples);
+    const auto held = revision2 && negativeSustainHeld && sustainDb < 0.0;
     auto s = 0.0;
 
-    if (u < 1.0 && sustainDb != 0.0)
+    if (u < 1.0 && sustainDb != 0.0 && ! held)
     {
         const auto window = current.contour == sharp ? std::exp (-5.0 * u) * (1.0 - u)
                           : current.contour == smooth ? 0.5 + 0.5 * std::cos (std::numbers::pi * u)
@@ -205,7 +266,44 @@ double TsDsp::gainDbFor (Follower& f, double x, double attackDb, double sustainD
 
     f.pump = std::max (f.pump * (1.0 - 1.0 / lengthSamples), a);
 
-    return attackDb * a + sustainDb * s - pumpAmount * 12.0 * f.pump * (1.0 - a);
+    if (! revision2)
+        return { attackDb * a + sustainDb * s - pumpAmount * 12.0 * f.pump * (1.0 - a), attackDb * a };
+
+    // P6-TS-S1 (revision 2): a negative Sustain never lets the tail rise. The lowest fast level
+    // since the hit tells a sound coming in without a hit (6 dB over it), which the cut lets go of
+    // over Length.
+    f.trough = a > 0.0 ? f.fast : std::min (f.trough, f.fast);
+    const auto growing = f.fast > f.trough + growingAgainDb;
+
+    if (negativeSustainHeld)
+    {
+        // B: the decay's depth, held, so the tail decays at its own rate, Sustain dB lower. At a
+        // hit it lets go to the depth over 1 ms. Kept at any Sustain, ready when it turns negative.
+        const auto depth = std::clamp ((f.peak - f.fast - deadband) / span, 0.0, 1.0) * floorFade;
+
+        if (a > 0.0)
+            f.cut = std::max (depth, f.cut - letGoPerSample);
+        else if (growing)
+            f.cut = std::max (0.0, f.cut - 1.0 / lengthSamples);
+        else
+            f.cut = std::max (depth, f.cut);
+
+        if (held)
+            s = f.cut;
+    }
+
+    auto sustainPart = sustainDb * s;
+
+    // A: between hits the cut lets go no faster than the level falls (|Sustain| over Length once
+    // the sound grows again).
+    if (! negativeSustainHeld && sustainDb < 0.0 && f.since > 0)
+        sustainPart = std::min (sustainPart, f.lastSustainDb + (growing ? -sustainDb / lengthSamples : std::max (0.0, f.lastFast - f.fast)));
+
+    f.lastSustainDb = sustainPart;
+    f.lastFast = f.fast;
+
+    const auto attackPart = attackDb * a;
+    return { attackPart + sustainPart - pumpAmount * 12.0 * f.pump * (1.0 - a), attackPart };
 }
 
 void TsDsp::process (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int numSamples) noexcept
@@ -243,6 +341,7 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
 {
     const auto settings = current;
     const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-TS-5
+    const auto revision2 = settings.dspRevision >= 2;  // Phase 6 round 2: P6-TS-1, 6 and S1
     const Active wanted { std::clamp (settings.lookahead, 0, numLookaheads - 1), settings.clip, std::clamp (settings.oversampling, (int) osOff, (int) os4) };
 
     // A change of latency fades out, swaps and fades back in, as a deliberate setting.
@@ -274,6 +373,26 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
     output.setTarget (settings.outputGain);
     bypass.setTarget (settings.bypass ? 1.0 : 0.0);
     listen.setTarget (settings.listen ? 1.0 : 0.0);
+
+    // P6-TS-S2: Attack focus. Off, and settled there, the gain is applied as it always was.
+    if (settings.attackFocusHz > 0.0)
+        focusLog2Hz.setTarget (std::log2 (std::max (settings.attackFocusHz, 20.0)));
+
+    focusBlend.setTarget (settings.attackFocusHz > 0.0 ? 1.0 : 0.0);
+    const auto focusing = focusBlend.getTarget() != 0.0 || focusBlend.getCurrent() != 0.0;
+
+    if (! focusing)
+        for (int ch = 0; ch < 2; ++ch)
+            focusX[ch] = focusY[ch] = 0.0;
+
+    // P6-TS-6 (revision 2): Dry in phase with the oversampled Clip, while Dry or Listen is used.
+    const auto wantsMatchedDry = revision2 && active.clip && active.oversampling != osOff
+                              && (dry.getTarget() > 0.0 || dry.getCurrent() > 0.0 || listen.getTarget() > 0.0 || listen.getCurrent() > 0.0);
+
+    if (wantsMatchedDry && ! matchedDryRunning)
+        dryOversamplers[(size_t) (active.oversampling - 1)]->reset();
+
+    matchedDryRunning = wantsMatchedDry;
 
     const auto lookSamples = (int) std::lround (lookaheadMs[(size_t) active.lookahead] * 0.001 * rate);
     const auto latency = latencyFor (active);
@@ -363,18 +482,20 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         const auto sustainDb = sustain.next();
         const auto pumpAmount = pump.next();
 
-        double gainDb[2];
+        FollowerGain parts[2];
         auto hit = false;
 
         if (settings.link)
         {
-            gainDb[0] = gainDb[1] = gainDbFor (followers[0], std::max (std::abs (filtered[0]), std::abs (filtered[1])), attackDb, sustainDb, pumpAmount, hit);
+            parts[0] = parts[1] = gainDbFor (followers[0], std::max (std::abs (filtered[0]), std::abs (filtered[1])), attackDb, sustainDb, pumpAmount, revision2, hit);
         }
         else
         {
             for (int ch = 0; ch < 2; ++ch)
-                gainDb[ch] = gainDbFor (followers[ch], std::abs (filtered[ch]), attackDb, sustainDb, pumpAmount, hit);
+                parts[ch] = gainDbFor (followers[ch], std::abs (filtered[ch]), attackDb, sustainDb, pumpAmount, revision2, hit);
         }
+
+        const double gainDb[2] { parts[0].totalDb, parts[1].totalDb };
 
         // Exactly 0 dB is exactly unity, so the defaults pass the audio through to the bit.
         // P6-TS-3: linked, both channels have the same dB, so one pow does.
@@ -392,11 +513,62 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
             audioRing[(size_t) ch][(size_t) write] = (float) in[ch];
             delayed[ch] = (double) audioRing[(size_t) ch][(size_t) readShaped];
             delayedDry[(size_t) ch][(size_t) i] = audioRing[(size_t) ch][(size_t) readDry];
+
+            if (matchedDryRunning)
+                matchedDry[(size_t) ch][(size_t) i] = (float) delayed[ch];
         }
 
         double out[2];
 
-        if (settings.channels == midOnly || settings.channels == sideOnly)
+        if (focusing)
+        {
+            // P6-TS-S2: out = rest x (x + (attack - 1) x HP1 (x)), HP1 first order at the focus,
+            // blended in from the plain input as it turns on from Off.
+            const auto blend = focusBlend.next();
+            const auto log2Hz = focusLog2Hz.next();
+
+            if (log2Hz != focusCoefficientLog2Hz)
+            {
+                focusCoefficientLog2Hz = log2Hz;
+                const auto k = std::tan (std::numbers::pi * std::min (std::exp2 (log2Hz), 0.45 * rate) / rate);
+                focusFeedback = (1.0 - k) / (1.0 + k);
+                focusGain = 1.0 / (1.0 + k);
+            }
+
+            const auto highPassed = [&] (int index, double sample)
+            {
+                focusY[index] = focusGain * (sample - focusX[index]) + focusFeedback * focusY[index];
+                focusX[index] = sample;
+                return sample + (focusY[index] - sample) * blend;
+            };
+
+            double attackGain[2], restGain[2];
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                attackGain[ch] = parts[ch].attackDb == 0.0 ? 1.0 : std::pow (10.0, parts[ch].attackDb / 20.0);
+                const auto restDb = parts[ch].totalDb - parts[ch].attackDb;
+                restGain[ch] = restDb == 0.0 ? 1.0 : std::pow (10.0, restDb / 20.0);
+            }
+
+            if (settings.channels == midOnly || settings.channels == sideOnly)
+            {
+                const auto ga = 0.5 * (attackGain[0] + attackGain[1]), gr = 0.5 * (restGain[0] + restGain[1]);
+                const auto m = 0.5 * (delayed[0] + delayed[1]), sd = 0.5 * (delayed[0] - delayed[1]);
+                const auto shapedPath = settings.channels == midOnly ? m : sd;
+                const auto newPath = gr * (shapedPath + (ga - 1.0) * highPassed (0, shapedPath));
+                const auto newM = settings.channels == midOnly ? newPath : m;
+                const auto newS = settings.channels == sideOnly ? newPath : sd;
+                out[0] = newM + newS;
+                out[1] = newM - newS;
+            }
+            else
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                    out[ch] = restGain[ch] * (delayed[ch] + (attackGain[ch] - 1.0) * highPassed (ch, delayed[ch]));
+            }
+        }
+        else if (settings.channels == midOnly || settings.channels == sideOnly)
         {
             const auto g = 0.5 * (gain[0] + gain[1]);
             const auto m = 0.5 * (delayed[0] + delayed[1]), s = 0.5 * (delayed[0] - delayed[1]);
@@ -425,14 +597,17 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         ++now;
     }
 
-    // 2. Clip output, oversampled while Oversampling isn't Off (Decision 2 A).
+    // 2. Clip output, oversampled while Oversampling isn't Off (Decision 2 A), in the chosen curve
+    // (P6-TS-S3).
     if (active.clip)
     {
+        const auto clipCurve = settings.clipCurve == softCurve ? &TsDsp::softerClip : &TsDsp::softClip;
+
         if (active.oversampling == osOff)
         {
             for (auto& channel : shaped)
                 for (int i = 0; i < numSamples; ++i)
-                    channel[(size_t) i] = (float) softClip ((double) channel[(size_t) i]);
+                    channel[(size_t) i] = (float) clipCurve ((double) channel[(size_t) i]);
         }
         else
         {
@@ -446,7 +621,7 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
                 auto* data = up.getChannelPointer (ch);
 
                 for (size_t j = 0; j < up.getNumSamples(); ++j)
-                    data[j] = (float) softClip ((double) data[j]);
+                    data[j] = (float) clipCurve ((double) data[j]);
             }
 
             oversampler.processSamplesDown (block);
@@ -455,6 +630,16 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
             for (auto& channel : shaped)
                 for (int i = 0; i < numSamples; ++i)
                     channel[(size_t) i] = std::clamp (channel[(size_t) i], -1.0f, 1.0f);
+
+            // P6-TS-6: Dry through the same filters, nothing between.
+            if (matchedDryRunning)
+            {
+                float* dryPointers[] { matchedDry[0].data(), matchedDry[1].data() };
+                juce::dsp::AudioBlock<float> dryBlock (dryPointers, 2, (size_t) numSamples);
+                auto& dryOversampler = *dryOversamplers[(size_t) (active.oversampling - 1)];
+                dryOversampler.processSamplesUp (dryBlock);
+                dryOversampler.processSamplesDown (dryBlock);
+            }
         }
     }
 
@@ -472,7 +657,8 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const auto processed = (double) shaped[(size_t) ch][(size_t) i];
-            const auto dryIn = (double) delayedDry[(size_t) ch][(size_t) i];
+            const auto plainDry = (double) delayedDry[(size_t) ch][(size_t) i];
+            const auto dryIn = matchedDryRunning ? (double) matchedDry[(size_t) ch][(size_t) i] : plainDry;
 
             auto mixed = processed * wetGain + dryIn * dryGain;
 
@@ -482,7 +668,7 @@ void TsDsp::processChunk (float* const* channels, int numChannels, const float* 
             mixed *= outputGain;
 
             if (bypassAmount > 0.0)
-                mixed += (dryIn - mixed) * bypassAmount;
+                mixed += (plainDry - mixed) * bypassAmount;
 
             if (fade != 1.0)
                 mixed *= fade;

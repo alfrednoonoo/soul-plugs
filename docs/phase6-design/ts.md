@@ -141,3 +141,14 @@ Proposed dropped (D6). S2 gives the sound that matters, Attack on the top withou
 ## 9. Order of work and release
 
 One push: revision 2 (TS-1, TS-6, and S1's A and B behind a build switch until the ABX), Attack focus, Clip curve, the drawer, tests (legacy renders for revisions 0 and 1, the parameter count in the host harness and legacy-state tests), manual and checklist. Then the A/Bs on your clips.
+
+## As built (11 December 2026, branch `p6-ts-rev`)
+
+One push, as section 9 says. Code: `plugins/ts/src/TsDsp.*`, `TsProcessor.*`, `TsEditor.*`. Tests: `tests/TsRound2Tests.cpp`, with `tests/LegacyTsV175Dsp.*` (v1.7.5's engine, for revisions 0 and 1). A/B file: `docs/research/phase6/ab/ts-round2.json` (`"old": 1`; Focus and Clip curve are settings, judged in REAPER).
+
+- **S1** is built as both candidates, B behind `TsDsp::negativeSustainHeld` (on); the A/B file renders revision 1 against B. For the A-against-B ABX, a second build with the switch off renders A. B's cut is kept at every Sustain so it's ready when Sustain turns negative; only a negative Sustain reads it.
+- **TS-1's hold restarts on peaks within 0.001 dB** of the held one, not only on higher ones. Without it a low note's sampled peaks, which differ by a rounding error or a sampling step, let the hold run out mid-cycle: the bug Comp's and MultiComp's holds had in round 2. 0.001 dB covers sampled peaks of notes up to about 230 Hz.
+- **TS-6** runs only while Clip is oversampled and Dry or Listen is in use (target or current above 0), and restarts its oversampler from rest when it starts, under Dry's or Listen's fade-in. Listen's difference uses the matched Dry too; bypass keeps the plain delay, so bypass stays the input itself.
+- **S2** switches between the plain gain and the split form only when Focus is settled at Off; turning it on blends the filter in over 20 ms from the plain input, so it doesn't click.
+- **S3** is TS's own function, `TsDsp::softerClip`: LIMIT-S6 was built as a knee position (Limit's Shape knob), not the shared `kneeClip` this note planned, so there's nothing to share.
+- **Test figures** (`ts-model.py`'s functions, measured as the tests do): the tom at Sustain -12 falls 1.40 dB per 20 ms with B at Length 60, 180 and 300 ms, and sits 12.00 dB under the dry one from 150 ms; the pad after it is untouched from 900 ms; Focus on four kicks over a 70 Hz bass: bass over 200 Hz Off -27.7 dB, 120 Hz -36.7, 200 Hz -42.2 (this test's click differs from the note's, hence the other figures); 25 Hz at Attack +12: revision 1 -18.1 dB THD, revision 2 -171.

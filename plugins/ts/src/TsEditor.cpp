@@ -255,6 +255,8 @@ TsEditor::TsEditor (TsProcessor& processor)
       lookaheadDropdown (parameter ("lookahead")),
       oversamplingDropdown (parameter ("oversampling")),
       channelsDropdown (parameter ("channels")),
+      clipCurveDropdown (parameter ("clipCurve")),
+      focusKnob (parameter ("attackFocus"), "Focus", colours::uiBlue, Knob::smallStyle),
       lowpassKnob (parameter ("lowpass"), "Lowpass", colours::uiBlue, Knob::smallStyle),
       deadbandKnob (parameter ("deadband"), "Dead band", orange, Knob::smallStyle),
       outputKnob (parameter ("output"), "Output", colours::uiTeal, Knob::smallStyle, true)
@@ -342,10 +344,12 @@ TsEditor::TsEditor (TsProcessor& processor)
     // EDIT drawer.
     drawer.setBounds (0, displayY - 4, rightColumnX, bodyHeight - displayY + 4);
 
-    const std::pair<juce::Label*, const char*> rows[] { { &lookaheadLabel, "Lookahead" }, { &oversamplingLabel, "Oversampling" }, { &channelsLabel, "Channels" } };
-    juce::Component* controls[] { &lookaheadDropdown, &oversamplingDropdown, &channelsDropdown };
+    // Phase 6 round 2 (mockup 92): Clip curve is a fourth row.
+    const std::pair<juce::Label*, const char*> rows[] { { &lookaheadLabel, "Lookahead" }, { &oversamplingLabel, "Oversampling" }, { &channelsLabel, "Channels" },
+                                                        { &clipCurveLabel, "Clip curve" } };
+    juce::Component* controls[] { &lookaheadDropdown, &oversamplingDropdown, &channelsDropdown, &clipCurveDropdown };
 
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
         setUpLabel (*rows[i].first, rows[i].second, juce::Justification::centredLeft, 14.0f, colours::textPrimary);
         rows[i].first->setBounds (24, 60 + 40 * i, 150, 24);
@@ -357,25 +361,29 @@ TsEditor::TsEditor (TsProcessor& processor)
     setUpLabel (latencyNote, {}, juce::Justification::centredLeft, labelHeight);
     latencyNote.setBounds (330, 60, 80, 24);
 
+    focusKnob.setBounds (320, 96, 76, 99);   // Phase 6 round 2 (mockup 92)
     lowpassKnob.setBounds (400, 96, 76, 99);
     deadbandKnob.setBounds (480, 96, 76, 99);
     outputKnob.setBounds (560, 96, 76, 99);
 
     setUpLabel (drawerNote, "Lookahead (Off, 1, 2 or 5 ms) lets Attack catch the very first sample of a hit; it adds that much latency. "
                             "Oversampling is for Clip output. Channels: Stereo, Mid only, Side only. "
-                            "Dead band ignores hits that would change the level by less than this.",
+                            "Dead band ignores hits that would change the level by less than this.\n"
+                            "Focus keeps Attack off the low end. Clip curve Soft rounds peaks up to +6 dBFS.",
                 juce::Justification::topLeft, 11.0f);
-    drawerNote.setBounds (24, 210, 560, 48);
+    drawerNote.setBounds (24, 222, 560, 64);
 
     lookaheadDropdown.setTooltip ("Delays the audio so Attack can act on a hit's very first sample. Adds that much latency.");
     oversamplingDropdown.setTooltip ("Runs Clip output at a higher rate so it doesn't alias. Adds latency only while Clip output is on.");
     channelsDropdown.setTooltip ("Shape both channels, or only the mid (centre) or the side (width).");
     lowpassKnob.setTooltip ("Keeps highs from triggering the detector. Off at the top.");
     deadbandKnob.setTooltip ("Hits that would change the level by less than this are left alone, so small wobbles aren't shaped.");
+    focusKnob.setTooltip ("Attack acts only above this frequency, so the low end under each hit stays put. Off acts on the whole sound.");
+    clipCurveDropdown.setTooltip ("Standard rounds peaks from -6 dBFS and flattens them at +3.5. Soft rounds them more gently, up to +6.");
     addLatencyNote (lookaheadDropdown);
     addLatencyNote (oversamplingDropdown);
 
-    for (juce::Component* item : std::initializer_list<juce::Component*> { &latencyNote, &lowpassKnob, &deadbandKnob, &outputKnob, &drawerNote })
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &latencyNote, &focusKnob, &lowpassKnob, &deadbandKnob, &outputKnob, &drawerNote })
         drawer.addAndMakeVisible (item);
 
     body.addChildComponent (drawer);
@@ -400,6 +408,7 @@ void TsEditor::updateLocks()
 
     // Oversampling only matters while Clip output is on (Decision 2 A).
     oversamplingDropdown.setAlpha (targets.clip ? 1.0f : 0.5f);
+    clipCurveDropdown.setAlpha (targets.clip ? 1.0f : 0.5f);
 }
 
 void TsEditor::onTick (float seconds)

@@ -192,7 +192,7 @@ TEST_CASE ("TS P6: revision 1 with cuts that don't switch on is v1.7.4's, to the
     const auto numChannels = GENERATE (2, 1);
 
     INFO ("variant " << variant << ", " << numChannels << " main channel(s)");
-    requireIdentical (renderVariant<TsDsp, TsDsp::Targets> (variant, TsDsp::latestDspRevision, numChannels, 2, false),
+    requireIdentical (renderVariant<TsDsp, TsDsp::Targets> (variant, 1, numChannels, 2, false),
                       renderVariant<LegacyTsV174Dsp, LegacyTsV174Dsp::Targets> (variant, 0, numChannels, 2, false), numChannels);
 }
 
@@ -226,7 +226,7 @@ TEST_CASE ("TS P6-TS-5: a detector cut that was fully off starts from rest", "[t
         return s.left;
     };
 
-    const auto now = measure (TsDsp::latestDspRevision);
+    const auto now = measure (1);   // revision 1 (round 2's hold changes the first half too)
     const auto old = measure (0);
     const auto half = now.size() / 2;
 

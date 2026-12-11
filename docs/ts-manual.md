@@ -31,6 +31,8 @@ Tick **Listen to change** in the footer to hear only what Soul TS adds or takes 
 - **Lowpass**: keeps highs from triggering the detector; Off at the top.
 - **Dead band** (0 to 6 dB, 1 by default): hits that would change the level by less than this are left alone.
 - **Output**: the output level, the same as the header's knob.
+- **Focus** (Off, or 40 Hz to 1 kHz; Off by default): Attack acts only above this frequency, so the low end under each hit (a bass note, the kick's body) stays where it is while the click is raised or softened. Sustain and Pump still act on the whole sound. Off acts on the whole sound, as before.
+- **Clip curve** (Standard or Soft): the shape of Clip output. **Standard** rounds peaks from -6 dBFS and flattens them at +3.5 dBFS. **Soft** rounds them more gently, starting a little earlier, up to +6 dBFS, for less of the hard edge on big overs. Dimmed while Clip output is off.
 
 ## Tips
 
@@ -53,3 +55,15 @@ These come from a review of every plugin's sound engine. A project saved before 
 **Every project** (the sound doesn't change):
 
 - About 40 % less CPU.
+
+## New in 1.7.6
+
+A Soul TS you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- A negative **Sustain** never lets the tail swell back: the tail decays at its own rate, Sustain dB lower, at any Length and Contour. A sound that comes in without a hit (a pad fading in after a tom) is let go of over Length.
+- The detector holds each peak for 25 ms, so a low note's waveform no longer counts as hits: bass and toms keep their tone with Attack raised.
+- With Clip output oversampled, **Dry** now lines up in phase with the shaped signal, so Wet and Dry together no longer dip at the top.
+
+**Every project, as new settings** (each starts where the sound doesn't change): **Focus** and **Clip curve**, in the EDIT drawer.
