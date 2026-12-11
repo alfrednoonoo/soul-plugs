@@ -6,6 +6,7 @@
 #include "LinearPhase2.h"
 
 #include <fancy/dsp/Saturation.h>
+#include <fancy/dsp/RealFft.h>
 #include <fancy/dsp/Smoother.h>
 
 #include <juce_dsp/juce_dsp.h>
@@ -50,9 +51,9 @@ public:
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the engine
         // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5);
         // 2 is Phase 6 round 2 (docs/phase6-design/eq.md): Character adds only the curve's bend
-        // (EQ-S1), dynamic bands hold through their lowest cycle (EQ-S2), Auto gain is K-weighted
-        // (EQ-S3), spectral levels over 1/6 octave (EQ-S4, behind spectralSixthOctave) and a Hann
-        // window for Linear phase (EQ-6).
+        // (EQ-S1), dynamic bands hold through their lowest cycle (EQ-S2), Auto gain matches the
+        // loudness of the audio it hears (EQ-S3, adaptive), spectral levels over 1/6 octave (EQ-S4,
+        // behind spectralSixthOctave) and a Hann window for Linear phase (EQ-6).
         int dspRevision = 0;
     };
 
@@ -61,10 +62,16 @@ public:
     // EQ-S4 is in revision 2 only if its ABX hears it: a build switch until then.
     static constexpr bool spectralSixthOctave = true;
 
-    // EQ-S3, off: the note's model tilted its "4.5 dB/oct" mix by 0.45 dB/oct. On a real 4.5 dB/oct
-    // spectrum the K-weighted trim misses by up to 1.5 LU where today's misses by 0.55, so it waits
-    // for the user's decision (round 2's As built in docs/phase6-design/eq.md).
-    static constexpr bool autoGainLoudness = false;
+    // EQ-S3 (revision 2, adaptive; user, 11 December 2026): Auto gain weights each point of the
+    // curve by BS.1770's K-weighting times the input's own long-term spectrum, learned here, so the
+    // trim is the loudness change for this material. The grid is the 96 points of 20 Hz to 20 kHz
+    // carried on at the same spacing to 0.49 of the rate.
+    static constexpr int adaptivePoints = 128;
+    static constexpr double learnSeconds = 10.0;   // the spectrum's memory, once settled
+    static constexpr double priorSeconds = 1.0;    // how much audio the starting mix tilt counts as
+
+    // The learned spectrum's share at a point (the shape sums to 1 over the points in use).
+    double getLearnedShare (int point) const noexcept { return learned[(size_t) point]; }
 
     // EQ-6: FIR lengths 32768 and 65536 (indices 4 and 5) run on LinearPhase2 at any revision,
     // since no project from before has them.
@@ -241,8 +248,24 @@ private:
     bool autoValid = false;
     int autoRevision = 0;
 
-    // EQ-S3 (revision 2): BS.1770's K-weighting's power at each of Auto gain's points, for the rate.
-    std::array<double, 96> autoWeights {};
+    // EQ-S3 (revision 2): K-weighting's power at each point, the curve's power there (-1 above
+    // 0.49 of the rate), and the learned spectrum: each frame's power per point, as a share of the
+    // frame's, averaged (frame count first, from the mix tilt as priorSeconds of audio, then over
+    // learnSeconds). Frames under -70 dBFS are skipped.
+    std::array<double, adaptivePoints> autoWeights {}, autoCurve {}, learned {}, frameShare {}, pointHz {};
+    std::array<int, adaptivePoints> pointFirst {}, pointLast {};
+    fancy::dsp::RealFft spectrumFft;
+    std::array<std::vector<float>, maxChannels> spectrumRing;
+    std::vector<float> spectrumWindow, spectrumFrame;
+    std::vector<fancy::dsp::RealFft::Complex> spectrumBins;
+    std::vector<double> spectrumPower;
+    int spectrumWrite = 0, spectrumDue = 0, spectrumHop = 4096, learnedFrames = 0;
+    bool spectrumChanged = false, spectrumPending = false;
+    int spectrumChannels = 2;
+
+    void learnSpectrum (float* const* channels, int numChannels, int offset, int numSamples) noexcept;
+    void analyseSpectrum (int numChannels) noexcept;
+    void resetLearned() noexcept;
     std::atomic<float> autoGainDb { 0.0f };
 
     eq::BandFilter soloFilter;

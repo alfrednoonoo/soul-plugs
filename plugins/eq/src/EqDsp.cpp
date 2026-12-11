@@ -116,8 +116,47 @@ void EqDsp::prepare (double newSampleRate, int numChannels)
     sampleRate = newSampleRate;
     busChannels.store (std::clamp (numChannels, 1, (int) maxChannels));
 
-    for (int point = 0; point < autoGainPoints; ++point)
-        autoWeights[(size_t) point] = kWeightingPower (20.0 * std::pow (1000.0, ((double) point + 0.5) / (double) autoGainPoints), sampleRate);
+    // EQ-S3: an 8192-point Hann frame every 4096 samples at 44.1 and 48 kHz (a bin every 5.9 Hz),
+    // doubling with the rate. Each point reads the bins within 1/12 octave of it, or of one bin.
+    {
+        auto factor = 1;
+
+        while (newSampleRate / 48000.0 >= 1.5 * (double) factor)
+            factor *= 2;
+
+        const auto length = 8192 * factor;
+        auto order = 0;
+
+        while ((1 << order) < length)
+            ++order;
+
+        spectrumFft.prepare (order);
+        spectrumHop = length / 2;
+
+        for (auto& ring : spectrumRing)
+            ring.assign ((size_t) length, 0.0f);
+
+        spectrumWindow.resize ((size_t) length);
+
+        for (int n = 0; n < length; ++n)
+            spectrumWindow[(size_t) n] = (float) (0.5 - 0.5 * std::cos (2.0 * std::numbers::pi * (double) n / (double) length));
+
+        spectrumFrame.assign ((size_t) length, 0.0f);
+        spectrumBins.assign ((size_t) length / 2 + 1, {});
+        spectrumPower.assign ((size_t) length / 2 + 1, 0.0);
+
+        const auto binHz = newSampleRate / (double) length;
+
+        for (int point = 0; point < adaptivePoints; ++point)
+        {
+            const auto hz = 20.0 * std::pow (1000.0, ((double) point + 0.5) / (double) autoGainPoints);
+            const auto reach = std::max (hz * (std::exp2 (1.0 / 12.0) - 1.0), binHz);
+            pointHz[(size_t) point] = hz;
+            autoWeights[(size_t) point] = kWeightingPower (hz, newSampleRate);
+            pointFirst[(size_t) point] = std::max (1, (int) std::ceil ((hz - reach) / binHz));
+            pointLast[(size_t) point] = std::min (length / 2, (int) std::floor ((hz + reach) / binHz));
+        }
+    }
 
     for (int stages = 1; stages <= numOversamplers; ++stages)
     {
@@ -173,6 +212,7 @@ void EqDsp::prepare (double newSampleRate, int numChannels)
     autoTrim.snapTo (1.0);
     soloMix.snapTo (0.0);
     autoValid = false;
+    resetLearned();
     soloDesignedBand = -1;
 
     designedLength = -1;
@@ -1082,6 +1122,10 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
 {
     updateConfig (numSamples);
 
+    // EQ-S3: the input, before anything, whether Auto gain is on or not, so it's ready when it is.
+    if (current.dspRevision >= 2)
+        learnSpectrum (channels, numChannels, offset, numSamples);
+
     if (activeConfig.linearPhase && synchronousDesign.load (std::memory_order_relaxed))
         updateLinearDesign (current);
 
@@ -1231,12 +1275,27 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
 
     // Phase 4 Wave 1: both are skipped entirely while off and settled, so the output is as before.
     if (current.autoGain)
+    {
         updateAutoGain();
+    }
     else
+    {
         autoGainDb.store (0.0f, std::memory_order_relaxed);
+
+        // Revision 2 works the trim out again when Auto gain comes back on. Before, it kept 0 dB
+        // until a band changed; saved projects keep that.
+        if (current.dspRevision >= 2)
+            autoValid = false;
+    }
 
     autoTrim.setTarget (current.autoGain ? std::pow (10.0, (double) autoGainDb.load (std::memory_order_relaxed) / 20.0) : 1.0);
     const auto trimming = current.autoGain || ! autoTrim.isSettled();
+
+    if (spectrumPending)
+    {
+        spectrumPending = false;
+        analyseSpectrum (spectrumChannels);
+    }
 
     updateSolo();
     soloMix.setTarget (current.soloBand >= 0 ? 1.0 : 0.0);
@@ -1292,7 +1351,13 @@ void EqDsp::process (float* const* channels, int numChannels, int numSamples,
 
     for (int done = 0; done < numSamples;)
     {
-        const auto chunk = std::min (numSamples - done, maxChunk);
+        auto chunk = std::min (numSamples - done, maxChunk);
+
+        // EQ-S3: a chunk ends where a spectrum frame does, so the trim moves at the same sample
+        // whatever the host's block sizes.
+        if (current.dspRevision >= 2 && spectrumDue > 0)
+            chunk = std::min (chunk, spectrumDue);
+
         processChunk (channels, numChannels, done, chunk, sidechain, numSidechain);
         done += chunk;
     }
@@ -1397,65 +1462,220 @@ void EqDsp::runCharacter (float* const* channels, int numChannels, int numSample
 // count at their static gain. Recomputed only when a band changes.
 void EqDsp::updateAutoGain() noexcept
 {
-    if (autoValid && autoBands == current.bands && autoRevision == current.dspRevision)
-        return;
+    const auto adaptive = current.dspRevision >= 2;
 
-    autoBands = current.bands;
-    autoRevision = current.dspRevision;
-    autoValid = true;
-
-    std::array<eq::BandFilter, eq::maxBands> filters;
-    std::array<eq::Channel, eq::maxBands> channels {};
-    std::array<bool, eq::maxBands> on {};
-
-    for (size_t b = 0; b < (size_t) eq::maxBands; ++b)
+    if (! (autoValid && autoBands == current.bands && autoRevision == current.dspRevision))
     {
-        on[b] = current.bands[b].on;
+        autoBands = current.bands;
+        autoRevision = current.dspRevision;
+        autoValid = true;
 
-        if (on[b])
-        {
-            filters[b] = eq::design (current.bands[b], sampleRate);
-            channels[b] = current.bands[b].channel;
-        }
-    }
-
-    const auto mono = busChannels.load() < 2;
-    const auto loudness = autoGainLoudness && current.dspRevision >= 2;   // EQ-S3: each point K-weighted too
-    auto sum = 0.0, weights = 0.0;
-
-    for (int point = 0; point < autoGainPoints; ++point)
-    {
-        const auto hz = 20.0 * std::pow (1000.0, ((double) point + 0.5) / (double) autoGainPoints);
-
-        if (hz >= 0.49 * sampleRate)
-            continue;
-
-        const auto weight = loudness ? autoWeights[(size_t) point] : 1.0;
-        weights += weight;
-
-        const auto sinHalf = std::sin (juce::MathConstants<double>::pi * hz / sampleRate);
-        const auto sinSquared = sinHalf * sinHalf;
-        auto left = 1.0, right = 1.0;
+        std::array<eq::BandFilter, eq::maxBands> filters;
+        std::array<eq::Channel, eq::maxBands> channels {};
+        std::array<bool, eq::maxBands> on {};
 
         for (size_t b = 0; b < (size_t) eq::maxBands; ++b)
         {
-            if (! on[b])
-                continue;
+            on[b] = current.bands[b].on;
 
-            const auto power = filters[b].powerAt (sinSquared);
-
-            if (mono || channels[b] != eq::Channel::right)
-                left *= power;
-
-            if (mono || channels[b] != eq::Channel::left)
-                right *= power;
+            if (on[b])
+            {
+                filters[b] = eq::design (current.bands[b], sampleRate);
+                channels[b] = current.bands[b].channel;
+            }
         }
 
-        sum += weight * 0.5 * (left + right);
+        const auto mono = busChannels.load() < 2;
+        const auto points = adaptive ? adaptivePoints : autoGainPoints;
+
+        for (int point = 0; point < points; ++point)
+        {
+            const auto hz = 20.0 * std::pow (1000.0, ((double) point + 0.5) / (double) autoGainPoints);
+
+            if (hz >= 0.49 * sampleRate)
+            {
+                autoCurve[(size_t) point] = -1.0;
+                continue;
+            }
+
+            const auto sinHalf = std::sin (juce::MathConstants<double>::pi * hz / sampleRate);
+            const auto sinSquared = sinHalf * sinHalf;
+            auto left = 1.0, right = 1.0;
+
+            for (size_t b = 0; b < (size_t) eq::maxBands; ++b)
+            {
+                if (! on[b])
+                    continue;
+
+                const auto power = filters[b].powerAt (sinSquared);
+
+                if (mono || channels[b] != eq::Channel::right)
+                    left *= power;
+
+                if (mono || channels[b] != eq::Channel::left)
+                    right *= power;
+            }
+
+            autoCurve[(size_t) point] = 0.5 * (left + right);
+        }
+
+        if (! adaptive)
+        {
+            // Revisions 0 and 1: the pink average over the 96 points, summed in the same order.
+            auto sum = 0.0;
+
+            for (int point = 0; point < autoGainPoints; ++point)
+                if (autoCurve[(size_t) point] >= 0.0)
+                    sum += autoCurve[(size_t) point];
+
+            const auto average = sum / (double) autoGainPoints;
+            autoGainDb.store ((float) std::clamp (-10.0 * std::log10 (std::max (average, 1.0e-12)), -24.0, 24.0), std::memory_order_relaxed);
+            return;
+        }
+
+        spectrumChanged = true;
     }
 
-    const auto average = loudness ? sum / std::max (weights, 1.0e-30) : sum / (double) autoGainPoints;
+    if (! adaptive || ! spectrumChanged)
+        return;
+
+    // EQ-S3: the loudness change, K-weighting times the learned spectrum at each point.
+    spectrumChanged = false;
+    auto sum = 0.0, weights = 0.0;
+
+    for (int point = 0; point < adaptivePoints; ++point)
+    {
+        const auto curve = autoCurve[(size_t) point];
+
+        if (curve < 0.0)
+            continue;
+
+        const auto weight = autoWeights[(size_t) point] * learned[(size_t) point];
+        sum += weight * curve;
+        weights += weight;
+    }
+
+    const auto average = weights > 0.0 ? sum / weights : 1.0;
     autoGainDb.store ((float) std::clamp (-10.0 * std::log10 (std::max (average, 1.0e-12)), -24.0, 24.0), std::memory_order_relaxed);
+}
+
+// EQ-S3: the starting spectrum, a mix's 4.5 dB/oct tilt (power per point falling 1.5 dB/oct).
+void EqDsp::resetLearned() noexcept
+{
+    auto total = 0.0;
+
+    for (int point = 0; point < adaptivePoints; ++point)
+    {
+        const auto used = pointHz[(size_t) point] < 0.49 * sampleRate && pointFirst[(size_t) point] <= pointLast[(size_t) point];
+        learned[(size_t) point] = used ? std::pow (pointHz[(size_t) point] / 1000.0, -0.5) : 0.0;
+        total += learned[(size_t) point];
+    }
+
+    for (auto& share : learned)
+        share /= std::max (total, 1.0e-30);
+
+    for (auto& ring : spectrumRing)
+        std::fill (ring.begin(), ring.end(), 0.0f);
+
+    spectrumWrite = 0;
+    spectrumDue = (int) spectrumRing[0].size();
+    spectrumPending = false;
+    learnedFrames = 0;
+    spectrumChanged = true;
+}
+
+void EqDsp::learnSpectrum (float* const* channels, int numChannels, int offset, int numSamples) noexcept
+{
+    const auto length = (int) spectrumRing[0].size();
+
+    if (length == 0)
+        return;
+
+    for (int done = 0; done < numSamples;)
+    {
+        const auto count = std::min ({ numSamples - done, spectrumDue, length - spectrumWrite });
+
+        for (int ch = 0; ch < numChannels; ++ch)
+            std::copy (channels[ch] + offset + done, channels[ch] + offset + done + count, spectrumRing[(size_t) ch].data() + spectrumWrite);
+
+        spectrumWrite = (spectrumWrite + count) & (length - 1);
+        spectrumDue -= count;
+        done += count;
+
+        // The frame is analysed at the end of the chunk, after this chunk's trim is set, so it
+        // counts from the next sample on.
+        if (spectrumDue == 0)
+        {
+            if (spectrumPending)
+                analyseSpectrum (spectrumChannels);
+
+            spectrumPending = true;
+            spectrumChannels = numChannels;
+            spectrumDue = spectrumHop;
+        }
+    }
+}
+
+void EqDsp::analyseSpectrum (int numChannels) noexcept
+{
+    const auto length = (int) spectrumRing[0].size();
+    const auto bins = length / 2 + 1;
+    auto meanSquare = 0.0;
+
+    std::fill (spectrumPower.begin(), spectrumPower.end(), 0.0);
+
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const auto& ring = spectrumRing[(size_t) ch];
+
+        for (int n = 0; n < length; ++n)
+        {
+            const auto x = ring[(size_t) ((spectrumWrite + n) & (length - 1))];
+            meanSquare += (double) x * (double) x;
+            spectrumFrame[(size_t) n] = x * spectrumWindow[(size_t) n];
+        }
+
+        spectrumFft.forward (spectrumFrame.data(), spectrumBins.data());
+
+        for (int k = 0; k < bins; ++k)
+            spectrumPower[(size_t) k] += (double) std::norm (spectrumBins[(size_t) k]);
+    }
+
+    // Silence and near-silence (under -70 dBFS, BS.1770's absolute gate) teach nothing.
+    if (meanSquare / (double) (length * std::max (1, numChannels)) < 1.0e-7)
+        return;
+
+    auto total = 0.0;
+
+    for (int point = 0; point < adaptivePoints; ++point)
+    {
+        auto share = 0.0;
+        const auto first = pointFirst[(size_t) point], last = pointLast[(size_t) point];
+
+        if (pointHz[(size_t) point] < 0.49 * sampleRate && first <= last)
+        {
+            for (int k = first; k <= last; ++k)
+                share += spectrumPower[(size_t) k];
+
+            // The power per point: the density at the point times its width, which grows with it.
+            share = share / (double) (last - first + 1) * pointHz[(size_t) point];
+        }
+
+        frameShare[(size_t) point] = share;
+        total += share;
+    }
+
+    if (! (total > 0.0) || ! std::isfinite (total))
+        return;
+
+    const auto priorFrames = priorSeconds * sampleRate / (double) spectrumHop;
+    const auto rate = std::max ((double) spectrumHop / (learnSeconds * sampleRate), 1.0 / ((double) learnedFrames + priorFrames));
+
+    for (int point = 0; point < adaptivePoints; ++point)
+        learned[(size_t) point] += rate * (frameShare[(size_t) point] / total - learned[(size_t) point]);
+
+    ++learnedFrames;
+    spectrumChanged = true;
 }
 
 // The solo's band-pass (Decision 1 A): at the band's Freq and Q for a bell, notch or band pass,

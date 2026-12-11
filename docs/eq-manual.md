@@ -263,6 +263,7 @@ A Soul EQ you insert from 1.7.6 on gets the first list; a project saved before k
 - **Dynamic bands** low down no longer follow a bass note's waveform. A dynamic bell at 40-200 Hz with a short Attack used to wobble with each cycle and add distortion; the cut now holds through the note's cycle, and its timing is otherwise as before.
 - **Spectral** bands read each frequency's level over a sixth of an octave instead of three FFT bins, so their cut is steadier on noisy material such as cymbals and breath.
 - **Linear phase** shapes its filter with a Hann window, which holds the curve a little closer at every length.
+- **Auto gain** matches loudness as you hear it, on whatever you put it on. It listens to the track's own balance of lows and highs (over the last 10 seconds or so) and keeps the output as loud as the input to within about 0.2 LU, where before a bass boost on pink-like material could come out 1.5 dB quieter. Band changes still trim at once; the trim only drifts slowly as the music's balance changes, and silence doesn't move it. Switching Auto gain off and on again now finds its trim straight away.
 
 **Every project, as new choices:**
 

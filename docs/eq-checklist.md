@@ -191,6 +191,7 @@ Tell me "EQ OK", or list which items failed and what you saw. Once it's OK, I'll
 - [ ] A project saved with v1.7.5 that uses Character, dynamic bands, spectral bands and Linear phase opens and sounds as before; a new Soul EQ gets revision 2.
 - [ ] Character Subtle and Warm on a mix with air, Oversampling Off, A/B against an old instance: the new one keeps its top end; the colour is the same.
 - [ ] A dynamic bell at an 808's or a bass's fundamental (60-100 Hz), Attack 1 ms, Release 20 ms, Range -6: no added grit; the cut still comes and goes with the notes.
+- [ ] Auto gain on a mix and on a vocal: a +6 dB low shelf at 100 Hz, then a +6 dB high shelf at 8 kHz, toggling the band: the level stays put on both. Off and on again: the trim comes back at once.
 - [ ] A spectral band on a cymbal-heavy drum bus, Threshold just under the bed: the cut is steadier and less "watery" than in an old instance.
 - [ ] EDIT drawer: Bell shape sits under Slope, with its tooltip. Proportional: a 3 dB bell draws wider, a 12 dB bell the same; the Q knob doesn't move. Shelves don't change.
 - [ ] Match in Proportional: the fitted bands draw the curve Match showed.

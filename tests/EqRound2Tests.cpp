@@ -2,8 +2,8 @@
 // they did before round 2, to the bit, against LegacyEqV175Dsp (EqDsp and LinearPhase2 frozen
 // before it). Then each item: EQ-S1 (Character adds only the curve's bend), EQ-S2 (the dynamic
 // hold), EQ-S4 (spectral levels over 1/6 octave), EQ-6 (Hann, and 32768 and 65536), EQ-S5 (Bell
-// shape), EQ-S7 (Air 40k) and EQ-10's measurement. EQ-S3 is built behind EqDsp::autoGainLoudness,
-// off. Figures from docs/research/phase6/sound/eq-sound-model.py, as noted at each test.
+// shape), EQ-S7 (Air 40k) and EQ-10's measurement; EQ-S3 is the adaptive Auto gain (user, 11
+// December 2026, model eqr2_ag in round 2's As built). Figures from docs/research/phase6/sound/eq-sound-model.py, as noted at each test.
 #include "EqDsp.h"
 #include "EqProcessor.h"
 #include "LegacyEqV175Dsp.h"
@@ -606,7 +606,160 @@ TEST_CASE ("EQ round 2 S2: the hold keeps a burst's timing", "[eq][round2]")
     }
 }
 
-// 5. EQ-S4 --------------------------------------------------------------------------------------
+// 5. EQ-S3, the adaptive Auto gain -------------------------------------------------------------
+
+namespace
+{
+// Noise with power falling dbPerOctave, high-passed (4th order) at highPassHz, -20 dBFS RMS,
+// 2^20 samples (21.8 s), made in one inverse FFT.
+std::vector<float> slopedNoise (double dbPerOctave, double highPassHz, unsigned seed)
+{
+    constexpr int order = 20, n = 1 << order;
+    std::mt19937 random (seed);
+    std::normal_distribution<float> normal (0.0f, 1.0f);
+    std::vector<float> data ((size_t) (2 * n), 0.0f);
+
+    for (int k = 1; k < n / 2; ++k)
+    {
+        const auto hz = (double) k * rate / (double) n;
+        const auto amplitude = std::pow (hz, -dbPerOctave / (20.0 * std::log10 (2.0))) / std::sqrt (1.0 + std::pow (highPassHz / hz, 4.0));
+        data[(size_t) (2 * k)] = normal (random) * (float) amplitude;
+        data[(size_t) (2 * k + 1)] = normal (random) * (float) amplitude;
+    }
+
+    juce::dsp::FFT (order).performRealOnlyInverseTransform (data.data());
+    data.resize ((size_t) n);
+
+    auto sum = 0.0;
+
+    for (const auto v : data)
+        sum += (double) v * (double) v;
+
+    const auto scale = std::pow (10.0, -20.0 / 20.0) / std::sqrt (sum / (double) n);
+
+    for (auto& v : data)
+        v = (float) ((double) v * scale);
+
+    return data;
+}
+
+// BS.1770's K-weighting (the bilinear form at 48 kHz) and the mean square from sample `from` on, in dB.
+double kWeightedDb (const std::vector<float>& x, size_t from)
+{
+    struct Biquad { double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0; };
+
+    auto k = std::tan (pi * 1681.974450955533 / rate);
+    const auto vh = std::pow (10.0, 3.999843853973347 / 20.0), vb = std::pow (vh, 0.4996667741545416);
+    auto q = 0.7071752369554196;
+    auto a0 = 1.0 + k / q + k * k;
+    Biquad shelf { (vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0 };
+    k = std::tan (pi * 38.13547087602444 / rate);
+    q = 0.5003270373238773;
+    a0 = 1.0 + k / q + k * k;
+    Biquad highPass { 1.0, -2.0, 1.0, 2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0 };
+
+    const auto run = [] (Biquad& f, double v)
+    {
+        const auto y = f.b0 * v + f.z1;
+        f.z1 = f.b1 * v - f.a1 * y + f.z2;
+        f.z2 = f.b2 * v - f.a2 * y;
+        return y;
+    };
+
+    auto sum = 0.0;
+
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const auto y = run (highPass, run (shelf, (double) x[i]));
+
+        if (i >= from)
+            sum += y * y;
+    }
+
+    return 10.0 * std::log10 (sum / (double) (x.size() - from));
+}
+
+EqDsp::Targets autoGainCurve (int curve, int revision)
+{
+    EqDsp::Targets t;
+    t.dspRevision = revision;
+    t.autoGain = true;
+
+    switch (curve)
+    {
+        case 0:  t.bands[0] = band (eq::BandType::lowShelf, 100.0, 6.0, 0.7071); break;
+        case 1:  t.bands[0] = band (eq::BandType::lowShelf, 100.0, -6.0, 0.7071); break;
+        case 2:  t.bands[0] = band (eq::BandType::band, 3000.0, 6.0, 1.0); break;
+        case 3:  t.bands[0] = band (eq::BandType::highShelf, 8000.0, 6.0, 0.7071); break;
+        case 4:  t.bands[0] = band (eq::BandType::highPass, 100.0, 0.0, 0.7071); break;
+        default: t.bands[0] = band (eq::BandType::band, 60.0, 6.0, 1.0); break;
+    }
+
+    return t;
+}
+
+// The loudness left after the trim, in LU, from 8 s to the end.
+double loudnessLeft (const std::vector<float>& input, int curve, int revision)
+{
+    const auto dsp = makeEngine (autoGainCurve (curve, revision));
+    Stereo s { input, input };
+    process (*dsp, s, 512);
+    const auto from = (size_t) (8.0 * rate);
+    return kWeightedDb (s.left, from) - kWeightedDb (input, from);
+}
+} // namespace
+
+// Model (eqr2_ag, four noise draws): every case within 0.15 LU from 8 s on. Revision 1's pink
+// trim leaves -1.46 LU on pink noise with the +6 dB low shelf.
+TEST_CASE ("EQ round 2 S3: Auto gain keeps the loudness on pink, mix-like and bright material", "[eq][round2]")
+{
+    const auto spectrum = GENERATE (0, 1, 2);
+    const auto input = spectrum == 0 ? slopedNoise (3.0, 20.0, 11) : spectrum == 1 ? slopedNoise (4.5, 20.0, 12) : slopedNoise (0.0, 3000.0, 13);
+
+    for (int curve = 0; curve < 6; ++curve)
+    {
+        const auto left = loudnessLeft (input, curve, 2);
+        INFO ("spectrum " << spectrum << " (pink, 4.5 dB/oct, white above 3 kHz), curve " << curve << ": " << left << " LU");
+        CHECK (std::abs (left) < 0.2);
+    }
+
+    if (spectrum == 0)
+    {
+        const auto old = loudnessLeft (input, 0, 1);
+        CAPTURE (old);
+        CHECK (old < -1.0);
+    }
+}
+
+TEST_CASE ("EQ round 2 S3: silence teaches nothing, and Auto gain off and on again finds its trim", "[eq][round2]")
+{
+    const auto input = slopedNoise (4.5, 20.0, 14);
+    auto t = autoGainCurve (0, 2);
+    const auto dsp = makeEngine (t);
+
+    Stereo s { input, input };
+    process (*dsp, s, 512);
+    const auto learned = dsp->getAutoGainDb();
+    CHECK (learned < -1.0f);
+
+    // Five seconds under -70 dBFS: the trim stays to the bit.
+    auto quiet = sineOf (1000.0, 1.0e-4, 5 * (int) rate);
+    process (*dsp, quiet, 512);
+    CHECK (dsp->getAutoGainDb() == learned);
+
+    t.autoGain = false;
+    dsp->setTargets (t);
+    auto more = sineOf (1000.0, 1.0e-4, (int) rate);
+    process (*dsp, more, 512);
+    CHECK (dsp->getAutoGainDb() == 0.0f);
+
+    t.autoGain = true;
+    dsp->setTargets (t);
+    process (*dsp, more, 512);
+    CHECK (dsp->getAutoGainDb() == learned);
+}
+
+// 5b. EQ-S4 -------------------------------------------------------------------------------------
 
 // A sine at 8 kHz, on a bin and half-way between: the 1/6-octave level (21 bins there) is
 // calibrated as the 3 bins are, so the band's cut is the same (model: readings within 0.02 dB).
