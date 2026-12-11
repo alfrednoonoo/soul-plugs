@@ -35,6 +35,10 @@ double gainOf (double db) noexcept
     return std::pow (10.0, db / 20.0);
 }
 
+// S1's hold restarts on peaks within this of the envelope (Compression.h, setHoldTolerance): the
+// model gives -114 to -126 dB THD at 40-55 Hz, 44.1 and 48 kHz, Attack 0; 0.01 dB lets ripple back.
+constexpr double holdToleranceDb = 0.001;
+
 // P6-MULTICOMP-1: the smallest mean square, from silenceFloor up, whose level the static curve
 // compresses (a reduction above 0), found by bisection over the doubles themselves (positive
 // doubles sort as their bit patterns do). The curve never falls as the level rises, so below it
@@ -341,6 +345,7 @@ void MultiCompDsp::setTargets (const Targets& targets) noexcept
         if (holdMs != state.holdMs)
         {
             state.ballistics.setHold (holdMs, sampleRate);
+            state.ballistics.setHoldTolerance (holdMs > 0.0 ? holdToleranceDb : 0.0);
             state.optical.set (band.attackMs * targets.time, band.releaseMs * targets.time, targets.attack90, holdMs, sampleRate);
             state.holdMs = holdMs;
         }
