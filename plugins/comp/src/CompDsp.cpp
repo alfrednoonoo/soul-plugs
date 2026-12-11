@@ -598,7 +598,7 @@ void CompDsp::updateBallistics() noexcept
 
     // Revision 2 with Auto release: the hold restarts on peaks within 0.001 dB of the envelope,
     // so a short Attack, whose envelope sits on each peak, doesn't let S2's hold run out mid-cycle
-    // (model, Attack 0.1 ms, 55 Hz at 48 kHz: -62 dB THD without it, -126 with it). With Auto
+    // (model, Attack 0.1 ms, 56 Hz at 48 kHz: -84 dB THD without it, -188 with it). With Auto
     // off, Hold is as in revision 1, to the bit; revisions 0 and 1 keep none.
     ballistics.setHoldTolerance (current.dspRevision >= 2 && current.autoRelease ? 0.001 : 0.0);
 
