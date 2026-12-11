@@ -249,6 +249,9 @@ void HarmonyDsp::prepare (double sampleRate)
     for (auto* smoother : { &wet, &dry, &output, &formant })
         smoother->setTime (smoother == &formant ? 50.0 : 30.0, rate);
 
+    for (auto& smoother : voiceFormants)   // Phase 6 round 2: as Formant
+        smoother.setTime (50.0, rate);
+
     for (auto* smoother : { &bypass, &listen, &snapBlend, &lowCutBlend, &highCutBlend })
         smoother->setTime (10.0, rate);
 
@@ -365,6 +368,16 @@ void HarmonyDsp::clearState() noexcept
     snapStarted = false;
     slideHopsLeft = 0;
 
+    // Phase 6 round 2.
+    outputVoiced = false;
+    outputActive.fill (false);
+    timingHeld.fill (false);
+    heldTiming.fill (0.0);
+    followNow = current.followVibrato;
+    followA = followB = 0.0;
+    followNote = followIndex = followSnapLeft = 0;
+    followStarted = false;
+
     for (auto& frame : hopNotes)
         frame = heldNow;
 
@@ -408,6 +421,10 @@ void HarmonyDsp::reset()
     bypass.snapTo (current.bypass ? 1.0 : 0.0);
     listen.snapTo (current.listen ? 1.0 : 0.0);
     formant.snapTo (current.formant);
+
+    for (int v = 0; v < numVoices; ++v)
+        voiceFormants[(size_t) v].snapTo (current.voiceFormants[(size_t) v]);
+
     snapBlend.snapTo (current.snapLead && current.mode == scaleMode ? 1.0 : 0.0);
     switchLevel = 1.0;
     lowCutBlend.snapTo (current.lowCutOn ? 1.0 : 0.0);
@@ -823,6 +840,51 @@ void HarmonyDsp::finishHop (long long h) noexcept
     else if (s.mode == scaleMode)
         sungIndex = chooser.note (centre);
 
+    // Phase 6 round 2 (P6-HARMONY-S3): the reference, a 2 Hz two-pole low-pass of the sung pitch,
+    // snapped to it when a voiced run starts and when the sung note changes: the nearest semitone
+    // moving more than the hysteresis from the last note, in every mode, and in Scale mode the
+    // chooser's note too. It keeps snapping for followSnapHops hops after, while the detector's
+    // median moves onto the new note. Follow glides over 20 ms.
+    auto followCorrection = 0.0;
+    {
+        const auto wanted = juce::jlimit (0.0, 1.0, s.followVibrato);
+        followNow = std::abs (wanted - followNow) < 1.0e-6 ? wanted : followNow + timeConstant (parameterSlideMs, hopMsActual) * (wanted - followNow);
+
+        if (voiced)
+        {
+            auto newNote = ! followStarted || ! wasVoiced || std::abs (out - (double) followNote) > followHysteresis;
+
+            if (s.mode == scaleMode && sungIndex != followIndex)
+                newNote = true;
+
+            if (newNote)
+            {
+                followNote = (int) std::lround (out);
+                followIndex = s.mode == scaleMode ? sungIndex : -1;
+                followSnapLeft = followSnapHops;
+                followStarted = true;
+            }
+
+            if (followSnapLeft > 0)
+            {
+                --followSnapLeft;
+                followNote = (int) std::lround (out);
+                followA = followB = out;
+            }
+
+            const auto k = timeConstant (1000.0 / (2.0 * pi * followHz), hopMsActual);
+            followA += k * (out - followA);
+            followB += k * (followA - followB);
+
+            if (followNow < 1.0)
+                followCorrection = -(1.0 - followNow) * (out - followB);
+        }
+        else
+        {
+            followStarted = false;
+        }
+    }
+
     const auto& notes = hopNotes[(size_t) (h & frameMask)];
     const auto glideK = s.glideMs > 0.0 ? timeConstant (s.glideMs, hopMsActual)
                                         : (slideHopsLeft > 0 ? timeConstant (parameterSlideMs, hopMsActual) : 1.0);
@@ -878,6 +940,9 @@ void HarmonyDsp::finishHop (long long h) noexcept
         const auto drift = s.humanize * humanizeCents / 100.0 * humanizeDrift (v, 1, seconds);
 
         frame.offsets[(size_t) v] = glided[(size_t) v] + vibrato + drift;
+
+        if (followCorrection != 0.0)   // Phase 6 round 2 (P6-HARMONY-S3); 0 at Follow 100 %
+            frame.offsets[(size_t) v] += followCorrection;
         frame.active[(size_t) v] = active;
     }
 
@@ -1226,7 +1291,8 @@ void HarmonyDsp::placeGrains (int index, long long outputTime) noexcept
         }
 
         auto& plan = shifter.plan;
-        const auto formantNow = formant.getCurrent();
+        // Phase 6 round 2 (P6-HARMONY-8): each voice's own formant on top; + 0.0 leaves it exact.
+        const auto formantNow = isSnap ? formant.getCurrent() : formant.getCurrent() + voiceFormants[(size_t) index].getCurrent();
 
         if (! (plan.valid && plan.run == shifter.run && plan.phi == shifter.phi && plan.count == run.count
                && plan.finished == run.finished && plan.framesDone == framesDone && plan.formant == formantNow
@@ -1418,6 +1484,9 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
     bypass.setTarget (t.bypass ? 1.0 : 0.0);
     listen.setTarget (t.listen ? 1.0 : 0.0);
     formant.setTarget (t.formant);
+
+    for (int v = 0; v < numVoices; ++v)
+        voiceFormants[(size_t) v].setTarget (juce::jlimit (-6.0, 6.0, t.voiceFormants[(size_t) v]));
     snapBlend.setTarget (t.snapLead && t.mode == scaleMode ? 1.0 : 0.0);
     lowCutBlend.setTarget (t.lowCutOn ? 1.0 : 0.0);
     highCutBlend.setTarget (t.highCutOn ? 1.0 : 0.0);
@@ -1437,7 +1506,32 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         for (int v = 0; v < numVoices; ++v)
         {
-            const auto lagMs = t.lagMs * (0.8 + 0.2 * v) + t.humanize * humanizeTimingMs * humanizeDrift (v, 0, seconds);
+            // Phase 6 round 2 (P6-HARMONY-S1): from revision 1 the timing is read once at the start
+            // of each voiced run and held through it, so a held note doesn't slide in pitch; between
+            // runs it follows the curve, so the next run starts from a new value.
+            auto timing = humanizeDrift (v, 0, seconds);
+
+            if (t.dspRevision >= 1)
+            {
+                const auto vi = (size_t) v;
+
+                if (outputVoiced && outputActive[vi])
+                {
+                    if (! timingHeld[vi])
+                    {
+                        heldTiming[vi] = timing;
+                        timingHeld[vi] = true;
+                    }
+
+                    timing = heldTiming[vi];
+                }
+                else
+                {
+                    timingHeld[vi] = false;
+                }
+            }
+
+            const auto lagMs = t.lagMs * (0.8 + 0.2 * v) + t.humanize * humanizeTimingMs * timing;
             lags[(size_t) v].setTarget (juce::jlimit (0.0, (double) lagSize - 4.0, std::max (0.0, lagMs) * rate / 1000.0));
         }
     };
@@ -1502,11 +1596,16 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
 
         // The output for analysis time outputTime.
         formant.next();
+
+        for (auto& smoother : voiceFormants)   // Phase 6 round 2
+            smoother.next();
+
         // P6-HARMONY-2 (H1): no division per sample; the index is only read when outputTime >= 0.
         const auto frameIndex = outputTime >= 0 ? outputHop.at (outputTime, hop) : 0;
         const auto frameReady = outputTime >= 0 && frameKnown (frameIndex);
         const auto voiced = frameReady && frames[(size_t) (frameIndex & frameMask)].voiced;   // voicedAt (outputTime)
         envelope = voiced ? std::min (1.0, envelope + envelopeStep) : std::max (0.0, envelope - envelopeStep);
+        outputVoiced = voiced;   // Phase 6 round 2 (P6-HARMONY-S1)
 
         const auto slot = (size_t) (outputTime & ringMask);
         const double x[3] { (double) inputSample (0, outputTime), (double) inputSample (1, outputTime), (double) inputSample (2, outputTime) };
@@ -1531,6 +1630,7 @@ void HarmonyDsp::process (float* const* channels, int numChannels, int numSample
             auto& shifter = shifters[vi];
             const auto active = ! frameReady ? activeEnvelope[vi] >= 0.5 : frames[(size_t) (frameIndex & frameMask)].active[vi];
             activeEnvelope[vi] = active ? std::min (1.0, activeEnvelope[vi] + activeStep) : std::max (0.0, activeEnvelope[vi] - activeStep);
+            outputActive[vi] = active;   // Phase 6 round 2 (P6-HARMONY-S1)
 
             const auto gain = levels[vi].next() * activeEnvelope[vi];
             double voice[2];

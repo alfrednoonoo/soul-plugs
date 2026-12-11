@@ -91,12 +91,24 @@ public:
         bool listen = false, bypass = false;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine and still the latest: P6-HARMONY-4 was taken out of revision 1 (user, 6 December
-        // 2026, the A/B's blind preference).
+        // engine; P6-HARMONY-4 was taken out of revision 1 (user, 6 December 2026, the A/B's blind
+        // preference). Revision 1 (Phase 6 round 2, docs/phase6-design/harmony.md) holds Humanize's
+        // timing through each voiced run (P6-HARMONY-S1).
         int dspRevision = 0;
+
+        // Phase 6 round 2: each voice's formant on top of Formant (P6-HARMONY-8, semitones, -6 to 6,
+        // soprano, alto, tenor), and how much of the singer's vibrato the voices copy
+        // (P6-HARMONY-S3, 0 to 1). 0 and 1 are the voices as they were, to the bit.
+        std::array<double, numVoices> voiceFormants { 0.0, 0.0, 0.0 };
+        double followVibrato = 1.0;
     };
 
-    static constexpr int latestDspRevision = 0;
+    static constexpr int latestDspRevision = 1;
+
+    // P6-HARMONY-S3: the reference the voices are pulled towards, a two-pole low-pass of the sung
+    // pitch, snapped on each new note; the sung note's hysteresis in MIDI and Fixed modes.
+    static constexpr double followHz = 2.0, followHysteresis = 0.6;
+    static constexpr int followSnapHops = 4;
 
     HarmonyDsp();
 
@@ -111,6 +123,9 @@ public:
 
     // The latency in use; it changes a moment after Lead voice range does.
     int getLatency() const noexcept { return latency; }
+
+    // Phase 6 round 2: a voice's lag now (Lag and Humanize's timing), in samples, for tests.
+    double getLagSamples (int voice) const noexcept { return lags[(size_t) voice].getCurrent(); }
 
     // The display: one point per hop, from the audio thread, lock-free.
     struct DisplayPoint
@@ -362,6 +377,7 @@ private:
     std::array<double, numVoices> activeEnvelope {};
     double activeStep = 0.0;
     fancy::dsp::Smoother wet, dry, output, bypass, listen, formant, snapBlend;
+    std::array<fancy::dsp::Smoother, numVoices> voiceFormants;   // Phase 6 round 2 (P6-HARMONY-8)
     fancy::dsp::Smoother lowCutFreq, highCutFreq, lowCutBlend, highCutBlend;
     std::array<bool, numShifters> silent {};
     std::array<fancy::dsp::Smoother, numVoices> levels, pans, lags;
@@ -372,6 +388,16 @@ private:
     std::array<fancy::dsp::Svf, 2> lowCuts, highCuts;
     fancy::dsp::SvfCoefficients lowCutCoefficients, highCutCoefficients;
     double lastLowCut = -1.0, lastHighCut = -1.0;
+
+    // Phase 6 round 2. S1: whether the output is voiced and each voice active (the last sample's),
+    // and each voice's timing drift held through its run. S3: Follow vibrato's glide, the
+    // reference's two one-poles, and the note it was last snapped on.
+    bool outputVoiced = false;
+    std::array<bool, numVoices> outputActive {}, timingHeld {};
+    std::array<double, numVoices> heldTiming {};
+    double followNow = 1.0, followA = 0.0, followB = 0.0;
+    int followNote = 0, followIndex = 0, followSnapLeft = 0;
+    bool followStarted = false;
 
     // A change of range, quality or input fades out, resets and fades back in.
     bool reconfiguring = false;

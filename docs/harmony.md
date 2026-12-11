@@ -192,3 +192,13 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **No DSP revision** (`HarmonyDsp::latestDspRevision` is 0): P6-HARMONY-4 was built as revision 1 and taken out after the user's blind A/B (6 December 2026, preferred the old sound), so new instances sound as v1.7.4 and the manual has nothing new-instance-only for Harmony.
 - **Not yet:** P6-HARMONY-2's H1 and H4 (later), P6-HARMONY-1 and 3 (step 5), P6-HARMONY-7 to 9 (step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/HarmonyP6Tests.cpp`.
+
+## Phase 6 round 2
+
+Design note: `docs/phase6-design/harmony.md` (approved 8 December 2026); its *As built* has the details.
+
+- **DSP revision 1** (new instances only, `HarmonyDsp::latestDspRevision`): P6-HARMONY-S1, each voice's Humanize timing read at the start of its voiced run (the output's voicing and the voice's activity) and held through it; between runs it follows the curve.
+- **Appended parameters:** `sopFormant`, `altoFormant`, `tenFormant` (−6 to +6 st, step 0.1, default 0) and `followVibrato` (0–100 %, default 100). Defaults are the old sound, to the bit; no state migration (S2 b's +1, 0, −1 defaults wait for the A/B, D2).
+- **Per-voice formant (P6-HARMONY-8):** added to Formant in each voice's time factor, smoothed over 50 ms as Formant is; the Snap lead shifter has none.
+- **Follow vibrato (P6-HARMONY-S3):** per hop, `−(1 − Follow) × (sung − ref)` added to every voice's offset while voiced, `ref` two one-poles at 2 Hz on the hop clock, snapped to the sung pitch at a voiced run's start and on a new note (the nearest semitone moving over 0.6 st, or the Scale chooser's note), and for 4 hops after. Follow glides over 20 ms.
+- **Tests:** `tests/HarmonyTests.cpp`, "Harmony round 2".

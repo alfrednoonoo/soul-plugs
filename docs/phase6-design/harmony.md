@@ -91,3 +91,13 @@ A spectral-envelope engine (true envelope or LPC, divided out before PSOLA and p
 ## 6. Order of work and release
 
 One push: revision 1 (S1, and HARMONY-1 if step 5 is built with it), the four parameters, the drawer controls, the migration if D2 applies, tests, manual and checklist. Then the A/Bs on your clips.
+
+## As built (11 December 2026, branch `p6-harmony-rev`)
+
+One push, as section 6 says, without HARMONY-1 (step 5 isn't built). Code: `plugins/harmony/src/Harmony*`. Tests: `tests/HarmonyTests.cpp` ("Harmony round 2"). A/B file: `docs/research/phase6/ab/harmony-round2.json` (`"old": 0`; per-voice formants and Follow vibrato are settings, judged in REAPER).
+
+- **S1:** the hold uses the output's voicing (the sample before each hop) and the voice's activity there, so it lines up with what the lag delays. Humanize 0 renders as revision 0 to the bit.
+- **S2 (b):** not decided yet. The three parameters default to 0, so nothing saved moves. If the A/B prefers +1, 0 and −1, the defaults change with a `stateVersion` bump writing 0 into older states (D2).
+- **S3:** the snap differs from the note in two ways, both for the "within 20 cents in 30 ms" test: the semitone rule (0.6 st hysteresis) applies in Scale mode as well as the chooser's note, since the chooser follows the 200 ms centre and would snap up to 100 ms late; and after a new note the reference keeps snapping for 4 hops (8 ms at 48 kHz), so a detector frame caught between the two notes doesn't leave the reference half a semitone off.
+- **Layout:** as mockup 87; the drawer note's last clause now reads "the voices keep your own vibrato unless Follow vibrato is turned down". The manual's `harmony-edit.png` needs the new screenshot at the release.
+- **CPU:** no new cost measured: the existing `Harmony CPU measurement` covers revision 0's path; the additions are per-hop arithmetic.

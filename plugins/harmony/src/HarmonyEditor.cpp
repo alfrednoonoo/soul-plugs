@@ -303,7 +303,11 @@ HarmonyEditor::HarmonyEditor (HarmonyProcessor& processor)
       qualityDropdown (parameter ("quality")),
       lagKnob (parameter ("lag"), "Lag", indigo, Knob::smallStyle),
       vibRateKnob (parameter ("vibRate"), "Vib. rate", indigo, Knob::smallStyle),
-      outputKnob (parameter ("output"), "Output", colours::uiTeal, Knob::smallStyle, true)
+      outputKnob (parameter ("output"), "Output", colours::uiTeal, Knob::smallStyle, true),
+      sopranoFormantKnob (parameter ("sopFormant"), "Soprano", indigo, Knob::smallStyle, true),
+      altoFormantKnob (parameter ("altoFormant"), "Alto", indigo, Knob::smallStyle, true),
+      tenorFormantKnob (parameter ("tenFormant"), "Tenor", indigo, Knob::smallStyle, true),
+      followVibratoKnob (parameter ("followVibrato"), "Follow vibrato", indigo, Knob::smallStyle)
 {
     auto& body = getBody();
 
@@ -445,7 +449,7 @@ HarmonyEditor::HarmonyEditor (HarmonyProcessor& processor)
                             "the lowest note the detector looks for sets the latency. Input: Mono sum, or Stereo (each side shifted on its own). "
                             "Quality: Normal, or High (finer pitch tracking, about twice the CPU). MIDI channel: the channel MIDI mode listens to. "
                             "Lag: how far each voice lags you, spread a little between voices. Vib. rate: the speed of Vibrato's added wobble; "
-                            "the voices keep your own vibrato in any case.",
+                            "the voices keep your own vibrato unless Follow vibrato is turned down.",
                 juce::Justification::topLeft, 11.0f);
     drawerNote.setBounds (24, 218, 580, 80);
 
@@ -456,7 +460,28 @@ HarmonyEditor::HarmonyEditor (HarmonyProcessor& processor)
     lagKnob.setTooltip ("How far each voice starts after you: Soprano 0.8, Alto 1 and Tenor 1.2 times this. It adds no latency.");
     vibRateKnob.setTooltip ("The speed of the Vibrato knob's added vibrato.");
 
-    for (juce::Component* item : std::initializer_list<juce::Component*> { &lagKnob, &vibRateKnob, &outputKnob, &drawerNote })
+    // Phase 6 round 2 (mockup 87): VOICE FORMANTS, three knobs of Lag's size and colour, bipolar
+    // about 0, and Follow vibrato under Lag.
+    setUpLabel (voiceFormantsLabel, "VOICE FORMANTS", juce::Justification::centredLeft);
+    voiceFormantsLabel.setFont (font (Weight::semiBold, 11.0f).withExtraKerningFactor (0.06f));
+    voiceFormantsLabel.setBounds (24, 308, 200, 14);
+
+    {
+        int i = 0;
+
+        for (auto* knob : { &sopranoFormantKnob, &altoFormantKnob, &tenorFormantKnob })
+        {
+            knob->setBounds (24 + 80 * i++, 326, 76, 99);
+            knob->setShowDefaultMark (true);
+            knob->setTooltip ("Moves this voice's formants up or down on top of Formant: brighter or darker, as a different singer would sound.");
+        }
+    }
+
+    followVibratoKnob.setBounds (390, 326, 100, 99);
+    followVibratoKnob.setTooltip ("How much of your own vibrato and scoops the voices copy. Lower it for straighter voices, and add their own with Vibrato.");
+
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &lagKnob, &vibRateKnob, &outputKnob, &drawerNote, &voiceFormantsLabel,
+                                                                           &sopranoFormantKnob, &altoFormantKnob, &tenorFormantKnob, &followVibratoKnob })
         drawer.addAndMakeVisible (item);
 
     body.addChildComponent (drawer);

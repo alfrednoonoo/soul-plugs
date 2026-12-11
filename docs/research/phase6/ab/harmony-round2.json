@@ -1,0 +1,26 @@
+{
+  "name": "Harmony revision 1 (P6-HARMONY-S1 Humanize's timing held through each note)",
+  "notes": "Revision 0 (what v1.7.5 saves) against 1. Only Humanize's timing changes. A lead vocal, three voices in Scale mode (the default), Humanize 30 % and 100 %. Not here: per-voice formants (offsets 0 against +1, 0, -1 and +2, 0, -2; D2 decides the defaults) and Follow vibrato (100 % against 50 % with Vibrato 20 %, a vocal with wide vibrato) are settings: judge them in REAPER.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Harmony",
+      "path": "%FANCY_VST3%/Soul Harmony.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 0,
+      "settings": {
+        "s1-humanize30": {
+          "Humanize": "30"
+        },
+        "s1-humanize100": {
+          "Humanize": "100"
+        }
+      }
+    }
+  }
+}
