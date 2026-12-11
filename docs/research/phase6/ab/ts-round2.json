@@ -1,0 +1,43 @@
+{
+  "name": "TS revision 2 (P6-TS-S1 a negative Sustain never lets the tail rise, candidate B; P6-TS-1 the 25 ms hold; P6-TS-6 Dry in phase with the oversampled Clip)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2, on a tom, a snare with room, a drum room, a bass DI and a full drum bus. s1: Sustain -8 and -12 dB, Length 60, 180 and 300 ms, and the Room tame preset's values. ts1: Attack +12, Sensitivity 100 %, Dead band 0 (the hold, on bass). ts6: Clip output on, Oversampling 2x, Wet and Dry 0 dB. S1's A against B is an ABX between two builds (TsDsp::negativeSustainHeld). Focus and Clip curve are settings: judge them in REAPER (ts checklist, Phase 6 round 2).",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul TS",
+      "path": "%FANCY_VST3%/Soul TS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-sustain-12-length-60": {
+          "Sustain": "-12",
+          "Length": "60"
+        },
+        "s1-sustain-12-length-180": {
+          "Sustain": "-12",
+          "Length": "180"
+        },
+        "s1-sustain-8-length-300": {
+          "Sustain": "-8",
+          "Length": "300"
+        },
+        "ts1-attack-12": {
+          "Attack": "12",
+          "Sensitivity": "100",
+          "Dead band": "0"
+        },
+        "ts6-clip-dry": {
+          "Attack": "6",
+          "Clip output": "On",
+          "Oversampling": "2x",
+          "Dry": "0"
+        }
+      }
+    }
+  }
+}

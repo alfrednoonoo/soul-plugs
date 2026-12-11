@@ -25,6 +25,9 @@ public:
     static constexpr float lowpassMinHz = 200.0f, lowpassOffHz = 20000.0f;
     static constexpr float mixFloorDb = -60.0f;
 
+    // Phase 6 round 2 (P6-TS-S2): Attack focus, Off at its bottom.
+    static constexpr float focusOffHz = 40.0f, focusMaxHz = 1000.0f;
+
 private:
     float read (const char* parameterId) const;
     bool isOn (const char* parameterId) const;

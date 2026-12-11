@@ -122,3 +122,15 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/TsP6Tests.cpp` against `tests/LegacyTsV174Dsp.*`, a frozen v1.7.4 copy.
 - **CPU** (`ts p6 cpu`, run 46530982345, Windows, Attack +6, Sustain −6 dB, v1.7.4 against a new instance in the same run): stereo −40 %, a mono bus −42 %, the Mid detector −42 %.
+
+## Phase 6 round 2 (docs/phase6-design/ts.md)
+
+- **DSP revision 2** (new instances; revisions 0 and 1 keep their code):
+  - P6-TS-1: the level envelope holds its peak 25 ms before the 10 ms release; a peak within 0.001 dB under the held one restarts the hold (as Comp's and MultiComp's).
+  - P6-TS-S1 (candidate B behind `TsDsp::negativeSustainHeld`, on until the ABX; off is candidate A): a negative Sustain's cut is the decay's depth, held (`cut = max (depth, cut)`), letting go to the depth over 1 ms at a hit; once the fast level is 6 dB over its lowest since the hit, the cut lets go over Length. A: the Sustain term rises no faster than the fast level falls (|Sustain| per Length once growing).
+  - P6-TS-6: with Clip oversampled and Dry or Listen in use, Dry passes a second oversampler of the same kind, up and straight back down; bypass keeps the plain delayed dry. Latency unchanged.
+- **Appended parameters** (every revision; each default is bit-identical): `attackFocus` (Attack focus, Off at 40 Hz, to 1 kHz, log), `clipCurve` (Clip curve, Standard or Soft).
+  - Attack focus: `rest x (x + (attack - 1) x HP1 (x))`, HP1 a first-order bilinear high-pass per channel or on the Mid or Side path, its frequency smoothed in log2 and blended in from the plain input as it turns on.
+  - Clip curve Soft: `TsDsp::softerClip`, the cubic knee from -6 dBFS, flat from +6.0 dBFS.
+- **Layout:** Focus knob and a Clip curve row in the EDIT drawer (mockup 92); the window doesn't change.
+- **Tests:** `tests/TsRound2Tests.cpp` against `tests/LegacyTsV175Dsp.*` (v1.7.5's engine); the revision-1 tests in `TsP6Tests.cpp` are pinned to revision 1.

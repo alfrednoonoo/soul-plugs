@@ -94,6 +94,10 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (fancy::levelParameter ("output", "Output", -24.0f, 12.0f, 0.0f, -100.0f));
     layout.add (toggle ("bypass", "Bypass", false));
 
+    // Phase 6 round 2, appended (docs/phase6-design/ts.md). Each default is TS as it was.
+    layout.add (filterParameter ("attackFocus", "Attack focus", TsProcessor::focusOffHz, TsProcessor::focusMaxHz, false));   // TS-S2
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "clipCurve", 1 }, "Clip curve", juce::StringArray { "Standard", "Soft" }, 0));   // TS-S3
+
     return layout;
 }
 
@@ -176,6 +180,11 @@ TsDsp::Targets TsProcessor::readTargets() const
     targets.outputGain = fancy::dbToGain ((double) read ("output"));
     targets.listen = isListening();
     targets.bypass = isOn ("bypass");
+
+    // Phase 6 round 2: Attack focus's bottom is Off.
+    const auto focus = read ("attackFocus");
+    targets.attackFocusHz = focus > focusOffHz + 0.5f ? (double) focus : 0.0;
+    targets.clipCurve = juce::roundToInt (read ("clipCurve")) == 1 ? TsDsp::softCurve : TsDsp::standardCurve;
 
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();

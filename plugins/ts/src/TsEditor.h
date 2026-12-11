@@ -71,9 +71,9 @@ private:
     fancy::ui::Fader wetFader, dryFader;
 
     fancy::ui::EditDrawer drawer;
-    juce::Label lookaheadLabel, oversamplingLabel, channelsLabel, latencyNote, drawerNote;
-    fancy::ui::ParamDropdown lookaheadDropdown, oversamplingDropdown, channelsDropdown;
-    fancy::ui::Knob lowpassKnob, deadbandKnob, outputKnob;
+    juce::Label lookaheadLabel, oversamplingLabel, channelsLabel, clipCurveLabel, latencyNote, drawerNote;
+    fancy::ui::ParamDropdown lookaheadDropdown, oversamplingDropdown, channelsDropdown, clipCurveDropdown;
+    fancy::ui::Knob focusKnob, lowpassKnob, deadbandKnob, outputKnob;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TsEditor)
 };
