@@ -338,6 +338,44 @@ TEST_CASE ("Comp revision 2: Auto release stays clean on bass with a short Attac
         INFO (hz << " Hz, Attack 0.1 ms, peak detection: revision 2 " << revised << " dB");
         CHECK (revised < -80.0);
     }
+
+    // Diagnostic (run 48737093409 measured 55 Hz at -42 dB): the follower alone on the same
+    // reduction, and the whole compressor over Attack and revision, printed.
+    {
+        fancy::dsp::Ballistics times;
+        times.set (0.1, 200.0, false, true, false, rate);
+        times.setAutoReleaseHold (16.0, rate);
+        times.setHoldTolerance (0.001);
+        fancy::dsp::EnvelopeFollower follower;
+        auto low = 1.0e9, high = -1.0e9;
+
+        for (int i = 0; i < (int) (2.0 * rate); ++i)
+        {
+            const auto x = (double) (float) (0.5 * std::sin (2.0 * pi * 55.0 * i / rate));
+            const auto level = 20.0 * std::log10 (std::max (1.0e-12, std::abs (x)));
+            const auto envelope = follower.follow (times, std::max (0.0, 0.75 * (level + 21.0)));
+
+            if (i >= (int) rate)
+            {
+                low = std::min (low, envelope);
+                high = std::max (high, envelope);
+            }
+        }
+
+        std::printf ("comp hold diagnostic: follower alone, 55 Hz, Attack 0.1 ms: %.6f to %.6f dB\n", low, high);
+    }
+
+    for (const auto attack : { 0.1, 0.5, 1.0, 3.0 })
+    {
+        for (const auto revision : { 1, 2 })
+        {
+            auto t = autoTargets (revision);
+            t.attackMs = attack;
+            t.rmsMs = 0.0;
+            std::printf ("comp hold diagnostic: 55 Hz, Attack %.1f ms, RMS 0, revision %d: %.1f dB THD\n", attack, revision,
+                         thdDb (render (t, sine (55.0, 0.5, (int) (2.0 * rate))).left, 55.0));
+        }
+    }
 }
 
 TEST_CASE ("Comp revision 2: Auto release holds 16 ms, and a longer Hold wins", "[comp][p6r2]")
