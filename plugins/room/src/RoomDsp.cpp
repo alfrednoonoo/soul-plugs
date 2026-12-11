@@ -275,7 +275,10 @@ RoomDsp::Damping RoomDsp::fitDamping (double m1, double m2, double w1, double w2
     if (top (0.0) <= m2)
         return { 0.0, poleFor (0.0) };
 
-    auto low = 0.0, high = 0.5;
+    // The blend alone mustn't darken 8 kHz past m1: past c(1 - c) = (1 - m1^2) / (2 (1 - cos w1))
+    // the one-pole can't bring it back, so the search stops there.
+    const auto quarter = (1.0 - m1 * m1) / (2.0 * std::max (1.0e-12, 1.0 - cos1));
+    auto low = 0.0, high = quarter >= 0.25 ? 0.5 : 0.5 * (1.0 - std::sqrt (1.0 - 4.0 * quarter));
 
     for (int k = 0; k < 32; ++k)
     {

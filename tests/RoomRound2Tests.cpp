@@ -215,10 +215,13 @@ TEST_CASE ("Room round 2 S1: the fit lands each line's gain on both frequencies"
                 CHECK (fit.c <= 0.5);
                 CHECK (std::abs (gain (w1) - m1) < 1.0e-6);
 
-                // Where the blend can make the top steep enough, 16 kHz lands too; past c = 0.5 it
-                // stays as dark as it can.
-                if (fit.c > 0.0 && fit.c < 0.5)
+                // Where the blend can make the top steep enough, 16 kHz lands too. At c = 0.5, or
+                // where the blend alone reaches m1 at 8 kHz (no one-pole left, b = 0), it stays as
+                // dark as it can: brighter than m2.
+                if (fit.c > 0.0 && fit.c < 0.5 && fit.b > 1.0e-6)
                     CHECK (std::abs (gain (w2) - m2) < 1.0e-6);
+                else if (fit.c > 0.0)
+                    CHECK (gain (w2) > m2);
             }
         }
     }
