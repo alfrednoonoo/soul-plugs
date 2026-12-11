@@ -266,7 +266,7 @@ TEST_CASE ("Gate P6: revision 1 is v1.7.4's where it changes nothing (Transient,
     const auto numMain = GENERATE (2, 1);
 
     INFO ("variant " << variant << ", " << numMain << " main channel(s)");
-    requireIdentical (renderVariant<GateDsp, GateDsp::Targets> (variant, GateDsp::latestDspRevision, numMain, Moves::none),
+    requireIdentical (renderVariant<GateDsp, GateDsp::Targets> (variant, 1, numMain, Moves::none),
                       renderVariant<LegacyGateV174Dsp, LegacyGateV174Dsp::Targets> (variant, 0, numMain, Moves::none), numMain);
 }
 
@@ -314,7 +314,7 @@ TEST_CASE ("Gate P6-GATE-2: hysteresis holds on a bass tone at Threshold", "[gat
         return noteOns;
     };
 
-    const auto now = measure (GateDsp::latestDspRevision);
+    const auto now = measure (1);
     const auto old = measure (0);
 
     INFO ("note-ons: revision 1 " << now << ", revision 0 " << old);
@@ -365,7 +365,7 @@ TEST_CASE ("Gate P6-GATE-3: Hold keeps the expander from distorting a bass tone"
     };
 
     double gainNow = 0.0, gainOld = 0.0;
-    const auto now = measure (GateDsp::latestDspRevision, gainNow);
+    const auto now = measure (1, gainNow);
     const auto old = measure (0, gainOld);
 
     INFO ("Release " << releaseMs << " ms: THD revision 1 " << now << " dB (gain " << gainNow << " dB), revision 0 " << old << " dB (gain " << gainOld << " dB)");
@@ -405,7 +405,7 @@ TEST_CASE ("Gate P6-CORE-8: a detector cut that was fully off starts from rest",
         return s.left;
     };
 
-    const auto now = measure (GateDsp::latestDspRevision);
+    const auto now = measure (1);
     const auto old = measure (0);
     const auto half = now.size() / 2;
 

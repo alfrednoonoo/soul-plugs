@@ -29,6 +29,9 @@ public:
     void showModePreview (bool upward);
     void showUpwardDrawerPreview();
 
+    // Phase 6 round 2 (mockup 91): the EDIT drawer's Extra page.
+    void showExtraPagePreview();
+
     // Phase 4 Wave 3: mockup 75's panel 1, three bands gating a drum overhead.
     void showBandsPreview();
 
@@ -239,6 +242,15 @@ private:
     fancy::ui::Knob riseKnob, boostKnob, upRatioKnob;
     juce::Label ceilingLabel;
     CeilingDropdown ceilingDropdown;
+
+    // Phase 6 round 2 (docs/phase6-design/gate.md section 8, mockup 91): the drawer's two pages,
+    // General (as it was) and Extra. The page isn't a parameter; the drawer opens on General.
+    fancy::ui::ViewTabs drawerTabs { juce::StringArray { "General", "Extra" } };
+    juce::Component generalPage, extraPage;
+    juce::Label slopeLabel, lengthLabel, extraNote, extraKnobNote;
+    fancy::ui::ParamDropdown slopeDropdown, lengthDropdown;
+    fancy::ui::Knob kneeKnob, hitDecayKnob;
+    void showDrawerPage (int page);
 
     std::vector<float> learnedLevels;
     float learnSeconds = -1.0f;   // -1 while not learning

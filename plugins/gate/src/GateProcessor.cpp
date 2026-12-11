@@ -233,6 +233,18 @@ fancy::FancyProcessor::Layout createLayout()
     for (int i = 0; i < GateDsp::maxBands; ++i)
         layout.add (fancy::percentParameter (GateProcessor::bandDepthId (i), "Band " + juce::String (i + 1) + " range", 100.0f));
 
+    // Phase 6 round 2, appended (docs/phase6-design/gate.md). Each default is the gate as it was.
+    // Filter slope changes the filters' order and Lookahead length the latency, so, as Bands,
+    // they're deliberate settings that automation doesn't flip.
+    layout.add (dbParameter ("knee", "Knee", 0.0f, 20.0f, 0.0f));                                   // GATE-S5
+    layout.add (fancy::percentParameter ("hitDecay", "Hit decay", 0.0f));                           // GATE-10
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "detSlope", 1 }, "Filter slope",      // GATE-11
+                                          juce::StringArray { "12 dB/oct", "24 dB/oct", "48 dB/oct" }, 0,
+                                          juce::AudioParameterChoiceAttributes {}.withAutomatable (false)));
+    layout.add (std::make_unique<Choice> (juce::ParameterID { "lookLength", 1 }, "Lookahead length", // GATE-14
+                                          juce::StringArray { "50 ms", "10 ms" }, 0,
+                                          juce::AudioParameterChoiceAttributes {}.withAutomatable (false)));
+
     return layout;
 }
 
@@ -359,6 +371,13 @@ GateDsp::Targets GateProcessor::readTargets() const
         targets.bandDepth[(size_t) i] = (double) read (depthIds[i]) * 0.01;
     }
 
+    // Phase 6 round 2.
+    static constexpr int slopes[] { 12, 24, 48 };
+    targets.kneeDb = (double) read ("knee");
+    targets.hitDecay = (double) read ("hitDecay") * 0.01;
+    targets.detectorSlope = slopes[juce::jlimit (0, 2, juce::roundToInt (read ("detSlope")))];
+    targets.lookaheadLengthMs = juce::roundToInt (read ("lookLength")) == 1 ? 10.0 : GateDsp::lookaheadMs;
+
     // Phase 6 (P6-CORE-1): the engine this instance runs; a project keeps the one it was saved with.
     targets.dspRevision = getDspRevision();
     return targets;
@@ -404,7 +423,8 @@ void GateProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const juce::ScopedNoDenormals noDenormals;
 
     // Phase 4 Wave 1: the MIDI trigger's notes, read before the buffer is reused for the
-    // gate's own MIDI out. Any note on any channel counts; velocity doesn't (Decision 1 A).
+    // gate's own MIDI out. Any note on any channel counts; velocity doesn't (Decision 1 A), except
+    // as Hit decay's level (Phase 6 round 2, GATE-10).
     {
         std::array<GateDsp::IncomingNote, GateDsp::maxIncomingNotes> notes {};
         auto count = 0;
@@ -414,7 +434,7 @@ void GateProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBu
             const auto message = metadata.getMessage();
 
             if (count < GateDsp::maxIncomingNotes && (message.isNoteOn() || message.isNoteOff()))
-                notes[(size_t) count++] = { metadata.samplePosition, message.isNoteOn() };
+                notes[(size_t) count++] = { metadata.samplePosition, message.isNoteOn(), message.isNoteOn() ? message.getFloatVelocity() : 0.0f };
         }
 
         dsp.setIncomingNotes (notes.data(), count);

@@ -183,3 +183,16 @@ Tooltips:
 ## 10. Order of work and release
 
 One push: revision 2 (S1 to S3, GATE-8), the four parameters, the Extra page, tests (the legacy render tests for revisions 0 and 1, the parameter count in the host harness and legacy-state tests), manual and checklist. Then the A/Bs on your clips.
+
+## As built (11 December 2026, branch `p6-gate-rev`)
+
+- As designed, with these details:
+  - S3 is built for every Range, not only -inf: the curve runs to max(-80 dB, Range) less max(0, 10^-4 - the Range's gain), so the floor is always the Range's own gain and a Range moving through -80 dB has no step.
+  - S1's retrigger and S2's Noise take Duck's formula when the Gate/Duck blend is at or over half (it is only between the two during the 1 ms switch).
+  - GATE-8 at 12 dB/oct uses the SVF's other output; while both cuts are on, "outside" is the sum of the two complementary outputs' mean squares.
+  - Hit decay's peak is the detector's (band 0's filtered signal; with bands, the unsplit key), measured over the Velocity window from the opening; with the MIDI trigger, the note's velocity maps to -60..0 dB as Velocity from level does. `IncomingNote` gained a `velocity` field.
+  - Pre-open's value text still shows the knob's value; the DSP limits it to the length (the manual says so).
+  - Knee dims at inf:1 and also in Duck and with the Transient detector, where the expander doesn't run; Filter slope dims with Bands 2 or 3.
+- Tests: `tests/GateRound2Tests.cpp` (S1 timing and retrigger, S2 against the gain to 1e-5, S3, the knee curve, the slopes and GATE-8's case, Hit decay's 4.39 ratio, the 10 ms latency, the parameters); four revision-1 tests in `GateP6Tests.cpp` pinned to 1.
+- CPU (`gate round 2 cpu`): to be filled in from the CI run.
+- A/B: `docs/research/phase6/ab/gate-round2.json`.

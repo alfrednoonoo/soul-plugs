@@ -17,6 +17,18 @@ constexpr double highpassOffEdgeHz = 20.5, lowpassOffEdgeHz = 21900.0;
 constexpr double sidechainSilentDb = -90.0, mainActiveDb = -60.0, sidechainWarningSeconds = 2.0;
 constexpr int fixedVelocity = 100;
 
+// Phase 6 round 2 (GATE-11): the Q of each second-order section of a Butterworth cascade of 2, 4
+// and 8 poles.
+constexpr double butterworthQs[3][4] {
+    { 0.70710678118654752, 0.0, 0.0, 0.0 },
+    { 0.54119610014619698, 1.30656296487637652, 0.0, 0.0 },
+    { 0.50979557910415917, 0.60134488693504528, 0.89997622313641570, 2.56291544774150617 },
+};
+
+// GATE-10: the release's multiplier stays within these, and a hit moves the typical one an eighth
+// of the way.
+constexpr double hitMultiplierMin = 0.25, hitMultiplierMax = 4.0, hitTypicalStep = 1.0 / 8.0, hitDbPerDoubling = 6.0;
+
 double sanitise (float sample) noexcept
 {
     return std::isfinite (sample) ? (double) sample : 0.0;
@@ -259,7 +271,9 @@ double GateDsp::noteLatenessMs (const Targets& targets) noexcept
     if (! targets.lookahead)
         return targets.velocityWindowMs;
 
-    return std::max (0.0, targets.velocityWindowMs - (lookaheadMs - targets.preOpenMs));
+    // Phase 6 round 2 (GATE-14): Pre-open is limited to the lookahead's length.
+    const auto length = targets.lookaheadLengthMs;
+    return std::max (0.0, targets.velocityWindowMs - (length - std::min (targets.preOpenMs, length)));
 }
 
 // Setup -------------------------------------------------------------------------------------
@@ -270,6 +284,7 @@ void GateDsp::prepare (double sampleRate)
     trigger.prepare (sampleRate);
     trigger.setPulse (true);
     lookaheadSamples = (int) std::lround (lookaheadMs * 0.001 * rate);
+    activeLength = lookaheadSamples;
     ringSize = nextPowerOfTwo (lookaheadSamples + 8);
     ringMask = ringSize - 1;
 
@@ -354,6 +369,10 @@ void GateDsp::resetBands() noexcept
             expanderHoldLeft[band][ch] = 0;
         }
 
+        // Phase 6 round 2: the detector's cascades belong to band 0's detector.
+        if (band == 0)
+            resetSteep();
+
         bandReductions[(size_t) band].store (0.0f, std::memory_order_relaxed);
         bandOpen[(size_t) band].store (false, std::memory_order_relaxed);
     }
@@ -382,6 +401,11 @@ void GateDsp::reset()
 
     for (int band = 0; band < maxBands; ++band)
         openAtDb[band] = openAtMs[band] = closeAtDb[band] = closeAtMs[band] = std::numeric_limits<double>::quiet_NaN();
+
+    hitPending = hitSeen = false;
+    hitPeak = hitTypicalDb = 0.0;
+    hitMultiplier = 1.0;
+    lastNoteVelocity = 1.0f;
 
     queued = 0;
     noteSounding = false;
@@ -436,12 +460,23 @@ void GateDsp::setTargets (const Targets& targets) noexcept
     lowpassBlend.setTarget (targets.lowpassHz >= lowpassOffEdgeHz ? 0.0 : 1.0);
     rms.setTarget (targets.rmsMs);
 
+    // Phase 6 round 2 (GATE-11): a new slope starts its cascades from rest.
+    const auto slope = targets.detectorSlope >= 48 ? 48 : targets.detectorSlope >= 24 ? 24 : 12;
+
+    if (slope != activeSlope)
+    {
+        activeSlope = slope;
+        sections = slope == 48 ? 4 : slope == 24 ? 2 : 1;
+        resetSteep();
+        updateFilters();
+    }
+
     wet.setTarget (targets.wetGain);
     dry.setTarget (targets.dryGain);
     noise.setTarget (targets.noiseGain);
     output.setTarget (targets.outputGain);
     bypass.setTarget (targets.bypass ? 1.0 : 0.0);
-    preOpen.setTarget (std::clamp (targets.preOpenMs, 0.0, lookaheadMs) * 0.001 * rate);
+    preOpen.setTarget (std::clamp (targets.preOpenMs, 0.0, std::clamp (targets.lookaheadLengthMs, 0.0, lookaheadMs)) * 0.001 * rate);
     preOpenStale = true;
     curveRange.setTarget (targets.rangeDb <= rangeFloorDb ? 0.0 : std::pow (10.0, std::min (0.0, targets.rangeDb) / 20.0));
     duckBlend.setTarget (targets.duck ? 1.0 : 0.0);
@@ -460,6 +495,7 @@ void GateDsp::snapToTargets (const Targets& targets) noexcept
         depth.snapToTarget();
 
     activeLookahead = targets.lookahead;
+    activeLength = lengthFor (targets);
     holdOffSamples = 0;
     switchGain.snapTo (1.0);
 
@@ -485,6 +521,107 @@ void GateDsp::updateFilters() noexcept
 {
     highpassCoefficients.set (std::exp (logHighpass.getCurrent()), butterworthQ, rate);
     lowpassCoefficients.set (std::exp (logLowpass.getCurrent()), butterworthQ, rate);
+
+    // Phase 6 round 2 (GATE-11): only the cascades need more.
+    if (sections > 1)
+    {
+        const auto* qs = butterworthQs[sections == 4 ? 2 : 1];
+
+        for (int s = 0; s < sections; ++s)
+        {
+            steepHighCoefficients[(size_t) s].set (std::exp (logHighpass.getCurrent()), qs[s], rate);
+            steepLowCoefficients[(size_t) s].set (std::exp (logLowpass.getCurrent()), qs[s], rate);
+        }
+    }
+}
+
+void GateDsp::resetSteep() noexcept
+{
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        for (auto* cascade : { &steepHigh[ch], &steepLow[ch], &bleedBelow[ch], &bleedAbove[ch] })
+            for (auto& section : *cascade)
+                section.reset();
+
+        bleedAboveLevels[ch].reset();
+    }
+}
+
+int GateDsp::lengthFor (const Targets& targets) const noexcept
+{
+    return std::clamp ((int) std::lround (targets.lookaheadLengthMs * 0.001 * rate), 1, lookaheadSamples);
+}
+
+// Phase 6 round 2 (GATE-11, GATE-8). The cuts as the revised filterDetector runs them (a cut whose
+// blend is 0 isn't run), each a cascade of `sections` second-order sections. With complement, below
+// and above receive what lies under the Highpass and over the Lowpass: Butterworth low- and
+// high-passes of the same order and corner, power-complementary to the cuts. At 12 dB/oct the
+// SVF's other output is that filter.
+double GateDsp::filterSteep (int ch, double in, double highBlend, double lowBlend, bool complement, double& below, double& above) noexcept
+{
+    auto& detector = detectors[0][ch];
+    below = above = 0.0;
+    auto afterHighPass = in;
+
+    if (highBlend != 0.0)
+    {
+        double high;
+
+        if (sections == 1)
+        {
+            const auto outputs = detector.highPass.tick (highpassCoefficients, in);
+            high = outputs.high;
+            below = outputs.low;
+        }
+        else
+        {
+            high = in;
+
+            for (int s = 0; s < sections; ++s)
+                high = steepHigh[ch][(size_t) s].tick (steepHighCoefficients[(size_t) s], high).high;
+
+            if (complement)
+            {
+                below = in;
+
+                for (int s = 0; s < sections; ++s)
+                    below = bleedBelow[ch][(size_t) s].tick (steepHighCoefficients[(size_t) s], below).low;
+            }
+        }
+
+        below *= highBlend;
+        afterHighPass = in + (high - in) * highBlend;
+    }
+
+    if (lowBlend == 0.0)
+        return afterHighPass;
+
+    double low;
+
+    if (sections == 1)
+    {
+        const auto outputs = detector.lowPass.tick (lowpassCoefficients, afterHighPass);
+        low = outputs.low;
+        above = outputs.high;
+    }
+    else
+    {
+        low = afterHighPass;
+
+        for (int s = 0; s < sections; ++s)
+            low = steepLow[ch][(size_t) s].tick (steepLowCoefficients[(size_t) s], low).low;
+
+        if (complement)
+        {
+            above = afterHighPass;
+
+            for (int s = 0; s < sections; ++s)
+                above = bleedAbove[ch][(size_t) s].tick (steepLowCoefficients[(size_t) s], above).high;
+        }
+    }
+
+    above *= lowBlend;
+    return afterHighPass + (low - afterHighPass) * lowBlend;
 }
 
 // Gain --------------------------------------------------------------------------------------
@@ -493,9 +630,37 @@ void GateDsp::updateCurveRangeDb() noexcept
 {
     const auto gain = curveRange.getCurrent();
     curveRangeDb = gain >= 1.0 ? 0.0 : std::max (curveFloorDb, 20.0 * std::log10 (std::max (gain, 1.0e-12)));
+
+    // Phase 6 round 2 (GATE-S3): the curve runs to -80 dB, less as much as the Range's gain is
+    // under -80 dB, so the floor is the Range's own gain, 0 at -inf, and moves without a step.
+    revisedRangeDb = gain >= 1.0 ? 0.0 : std::max (rangeFloorDb, 20.0 * std::log10 (std::max (gain, 1.0e-12)));
+    revisedSubtract = std::max (0.0, std::pow (10.0, rangeFloorDb / 20.0) - gain);
 }
 
-double GateDsp::gainFor (double position, int band) noexcept
+void GateDsp::revisedCurve (int band, double& rangeDb, double& subtract) const noexcept
+{
+    rangeDb = revisedRangeDb;
+    subtract = revisedSubtract;
+
+    // A band whose share of the Range is under all of it gets the plain curve at its share.
+    if (activeBands > 1)
+    {
+        const auto depth = depths[(size_t) band].getCurrent();
+        rangeDb = revisedRangeDb * depth;
+
+        if (depth < 1.0)
+            subtract = 0.0;
+    }
+}
+
+double GateDsp::revisedFloor (int band) const noexcept
+{
+    double rangeDb, subtract;
+    revisedCurve (band, rangeDb, subtract);
+    return (rangeDb == 0.0 ? 1.0 : std::pow (10.0, rangeDb / 20.0)) - subtract;
+}
+
+double GateDsp::gainFor (double position, int band, bool rising) noexcept
 {
     // Phase 4 Wave 3: a band's Range is its share of the Range knob's depth in dB (-inf counts as
     // curveFloorDb). One band is the whole depth, exactly as before.
@@ -513,10 +678,43 @@ double GateDsp::gainFor (double position, int band) noexcept
     const auto shaped = 0.5 - 0.5 * std::cos (std::numbers::pi * position);
     const auto toGain = [] (double db) { return db == 0.0 ? 1.0 : std::pow (10.0, db / 20.0); };
 
+    // Phase 6 round 2 (GATE-S1, S3): opening (or ducking) in linear gain, closing (or recovering)
+    // in dB as before, on the -80 dB curve less its floor at -inf. Both meet at the ends.
+    if (current.dspRevision >= 2)
+    {
+        double revisedRange, subtract;
+        revisedCurve (band, revisedRange, subtract);
+        const auto shutGain = toGain (revisedRange) - subtract;
+
+        const auto revisedGate = blend < 1.0 ? (rising ? shutGain + (1.0 - shutGain) * shaped : toGain (revisedRange * (1.0 - shaped)) - subtract * (1.0 - shaped)) : 0.0;
+        const auto revisedDuck = blend > 0.0 ? (rising ? 1.0 - (1.0 - shutGain) * shaped : toGain (revisedRange * shaped) - subtract * shaped) : 0.0;
+
+        return std::max (0.0, revisedGate + (revisedDuck - revisedGate) * blend);
+    }
+
     const auto gateGain = blend < 1.0 ? toGain (range * (1.0 - shaped)) : 0.0;
     const auto duckGain = blend > 0.0 ? toGain (range * shaped) : 0.0;
 
     return gateGain + (duckGain - gateGain) * blend;
+}
+
+// Phase 6 round 2 (GATE-S1): a retrigger during the release goes on from the gain it has, on the
+// opening curve: the position whose opening gain is the closing curve's gain here.
+void GateDsp::reopenFromRelease (Machine& machine, int band) noexcept
+{
+    if (machine.position <= 0.0 || machine.position >= 1.0)
+        return;
+
+    const auto shutGain = revisedFloor (band);
+
+    if (shutGain >= 1.0)
+        return;
+
+    const auto gain = gainFor (machine.position, band, false);
+    const auto ducking = duckBlend.getCurrent() >= 0.5;
+    const auto share = std::clamp (ducking ? (1.0 - gain) / (1.0 - shutGain) : (gain - shutGain) / (1.0 - shutGain), 0.0, 1.0);
+
+    machine.position = std::acos (1.0 - 2.0 * share) / std::numbers::pi;
 }
 
 // MIDI --------------------------------------------------------------------------------------
@@ -542,7 +740,7 @@ void GateDsp::schedule (std::int64_t time, bool on, int velocity) noexcept
 void GateDsp::midiEvent (Machine::Event event, std::int64_t detectorTime) noexcept
 {
     // Where the change is heard: Pre-open ahead of the delayed audio with Lookahead on.
-    const auto heardOffset = activeLookahead ? (std::int64_t) (lookaheadSamples - (int) std::lround (preOpen.getCurrent())) : 0;
+    const auto heardOffset = activeLookahead ? (std::int64_t) (activeLength - (int) std::lround (preOpen.getCurrent())) : 0;
     const auto heard = detectorTime + heardOffset;
 
     if (event == Machine::opened || event == Machine::retriggered)
@@ -694,6 +892,7 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
     const auto blockStart = now;
     const auto settings = current;
     const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-GATE-2 and 3, P6-CORE-8
+    const auto revision2 = settings.dspRevision >= 2;   // Phase 6 round 2: GATE-S1, S2, S3, GATE-8
 
     const auto minimumFade = std::max (1, (int) std::min (32.0, std::round (0.0005 * rate)));
     const auto attackSamples = std::max ((double) minimumFade, settings.attackMs * 0.001 * rate);
@@ -722,6 +921,13 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
     const auto expanderRelease = 1.0 - std::exp (-1.0 / releaseSamples);
     auto nextNote = 0;
 
+    // Phase 6 round 2 (GATE-10): Hit decay scales the machine's release by each hit's multiplier.
+    const auto hitDecaying = settings.hitDecay > 0.0;
+    const auto hitWindow = (std::int64_t) std::max (1L, std::lround (settings.velocityWindowMs * 0.001 * rate));
+
+    // GATE-S5: the expander's soft knee, skipped at 0 dB.
+    const auto kneeDb = std::max (0.0, settings.kneeDb);
+
     // P6-GATE-2 and 3 (revision 1): the Level detector's machine and the expander hear the held
     // level, and their own Hold is shortened by the held window, so the total is max (Hold, 25 ms).
     // Not for the MIDI trigger or Host sync's pulse, which aren't levels.
@@ -748,8 +954,10 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
     const auto workedChannels = mono ? 1 : 2;
 
     // Lookahead and (Phase 4 Wave 3) the band count change through a fade out, a swap and a fade
-    // back in, as deliberate settings.
-    if (settings.lookahead != activeLookahead || settings.bands != activeBands)
+    // back in, as deliberate settings; and (Phase 6 round 2, GATE-14) the lookahead's length.
+    const auto wantedLength = lengthFor (settings);
+
+    if (settings.lookahead != activeLookahead || settings.bands != activeBands || (settings.lookahead && wantedLength != activeLength))
     {
         switchGain.setTarget (0.0);
 
@@ -764,8 +972,9 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             }
 
             activeLookahead = settings.lookahead;
+            activeLength = wantedLength;
             clearRings();
-            holdOffSamples = activeLookahead ? lookaheadSamples : 0;
+            holdOffSamples = activeLookahead ? activeLength : 0;
 
             if (settings.bands != activeBands)
             {
@@ -835,7 +1044,7 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
     const auto columnSamples = std::max (1, (int) (historySeconds * rate / historyColumns.load (std::memory_order_relaxed)));
 
     auto mainPeak = 0.0, sidechainPeak = 0.0;
-    const auto delay = activeLookahead ? lookaheadSamples : 0;
+    const auto delay = activeLookahead ? activeLength : 0;
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -863,6 +1072,12 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             {
                 detectors[0][0].highPass.reset();
                 detectors[0][1].highPass.reset();
+
+                for (int ch = 0; ch < 2; ++ch)   // Phase 6 round 2: the cascades too
+                    for (auto* cascade : { &steepHigh[ch], &bleedBelow[ch] })
+                        for (auto& section : *cascade)
+                            section.reset();
+
                 highpassRested = false;
             }
 
@@ -874,6 +1089,12 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             {
                 detectors[0][0].lowPass.reset();
                 detectors[0][1].lowPass.reset();
+
+                for (int ch = 0; ch < 2; ++ch)
+                    for (auto* cascade : { &steepLow[ch], &bleedAbove[ch] })
+                        for (auto& section : *cascade)
+                            section.reset();
+
                 lowpassRested = false;
             }
         }
@@ -941,17 +1162,37 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             detectorIn[0] = detectorIn[1] = (double) pulse;
         }
 
+        // Phase 6 round 2: what lies outside the detector's band, for revision 2's De-bleed (GATE-8).
+        double below[2] {}, above[2] {};
+        const auto complementary = revision2 && deBleeding;
+
         if (! multiband)
         {
             for (int ch = 0; ch < workedChannels; ++ch)
             {
-                filtered[0][ch] = hostSyncing ? detectorIn[ch] : filterDetector (detectors[0][ch], detectorIn[ch], highBlend, lowBlend, revised);
+                if (hostSyncing)
+                    filtered[0][ch] = detectorIn[ch];
+                else if (sections > 1 || complementary)   // GATE-11's cascades, or GATE-8
+                    filtered[0][ch] = filterSteep (ch, detectorIn[ch], highBlend, lowBlend, complementary, below[ch], above[ch]);
+                else
+                    filtered[0][ch] = filterDetector (detectors[0][ch], detectorIn[ch], highBlend, lowBlend, revised);
+
                 meanSquare[0][ch] = detectors[0][ch].nextMeanSquare (filtered[0][ch], rmsCoefficient);
                 heardDetector[ch] = filtered[0][ch];
             }
 
             if (mono)
             {
+                if (sections > 1)
+                {
+                    steepHigh[1] = steepHigh[0];
+                    steepLow[1] = steepLow[0];
+                    bleedBelow[1] = bleedBelow[0];
+                    bleedAbove[1] = bleedAbove[0];
+                }
+
+                below[1] = below[0];
+                above[1] = above[0];
                 detectors[0][1] = detectors[0][0];
                 filtered[0][1] = filtered[0][0];
                 meanSquare[0][1] = meanSquare[0][0];
@@ -1007,6 +1248,9 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             while (nextNote < numIncomingNotes && incomingNotes[(size_t) nextNote].offset <= i)
             {
                 heldNotes = incomingNotes[(size_t) nextNote].on ? heldNotes + 1 : std::max (0, heldNotes - 1);
+
+                if (incomingNotes[(size_t) nextNote].on)
+                    lastNoteVelocity = incomingNotes[(size_t) nextNote].velocity;
                 ++nextNote;
             }
         }
@@ -1032,11 +1276,20 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
                 double outside[2];
 
                 for (int ch = 0; ch < workedChannels; ++ch)
-                    outside[ch] = bleedLevels[ch].levelDb (detectorIn[ch] - filtered[0][ch], rmsCoefficient);
+                {
+                    // Phase 6 round 2 (GATE-8, revision 2): the complementary outputs' level, not
+                    // the input less the filtered, which counted a tone near the corner as bleed.
+                    if (complementary)
+                        outside[ch] = DetectorFilter::toDb (bleedLevels[ch].nextMeanSquare (below[ch], rmsCoefficient)
+                                                            + bleedAboveLevels[ch].nextMeanSquare (above[ch], rmsCoefficient));
+                    else
+                        outside[ch] = bleedLevels[ch].levelDb (detectorIn[ch] - filtered[0][ch], rmsCoefficient);
+                }
 
                 if (mono)
                 {
                     bleedLevels[1] = bleedLevels[0];
+                    bleedAboveLevels[1] = bleedAboveLevels[0];
                     outside[1] = outside[0];
                 }
 
@@ -1049,9 +1302,13 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
             // P6-GATE-2 (revision 1): each machine's held level, for the machine and the expander.
             double heldMs[2] {};
 
+            // GATE-10: the release, scaled by the last hit's multiplier.
+            const auto releaseStep = hitDecaying ? 1.0 / (releaseSamples * hitMultiplier) : 1.0 / releaseSamples;
+
             for (int m = 0; m < numMachines; ++m)
             {
                 Machine::Event event;
+                const auto wasClosing = machines[band][m].state == Machine::closing;
 
                 if (transienting)
                 {
@@ -1073,7 +1330,7 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
                     if (hit)
                         transientArmed[band][m] = false;
 
-                    event = machines[band][m].stepTransient (hit, 1.0 / attackSamples, 1.0 / releaseSamples, holdSamples);
+                    event = machines[band][m].stepTransient (hit, 1.0 / attackSamples, releaseStep, holdSamples);
                 }
                 else
                 {
@@ -1087,18 +1344,31 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
                     if (settings.midiIn)
                     {
                         const auto heard = heldNotes > 0 ? 200.0 : -400.0;
-                        event = machines[band][m].step (heard, bandOpenDb + raise[m], closeAt + raise[m], 1.0 / attackSamples, 1.0 / releaseSamples, machineHold);
+                        event = machines[band][m].step (heard, bandOpenDb + raise[m], closeAt + raise[m], 1.0 / attackSamples, releaseStep, machineHold);
                     }
                     else if (! linearCompare)
                     {
                         event = machines[band][m].step (DetectorFilter::toDb (heardMs), bandOpenDb + raise[m], closeAt + raise[m],
-                                                        1.0 / attackSamples, 1.0 / releaseSamples, machineHold);
+                                                        1.0 / attackSamples, releaseStep, machineHold);
                     }
                     else
                     {
                         event = machines[band][m].stepOver (heardMs >= openAtMs[band], heardMs >= closeAtMs[band],
-                                                            1.0 / attackSamples, 1.0 / releaseSamples, machineHold);
+                                                            1.0 / attackSamples, releaseStep, machineHold);
                     }
+                }
+
+                // Phase 6 round 2 (GATE-S1): a retrigger in the release opens on from its gain.
+                if (revision2 && event == Machine::retriggered && wasClosing)
+                    reopenFromRelease (machines[band][m], band);
+
+                // GATE-10: each opening's hit is measured over the Velocity window (or, with the
+                // MIDI trigger, is the note's velocity), one hit at a time across the bands.
+                if (hitDecaying && m == 0 && (event == Machine::opened || event == Machine::retriggered) && ! hitPending)
+                {
+                    hitPending = true;
+                    hitPeak = 0.0;
+                    hitDue = now + (settings.midiIn ? 0 : hitWindow);
                 }
 
                 // MIDI follows the linked state, or the left channel's when unlinked. With bands
@@ -1131,7 +1401,7 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
                 if (machine.position != position || curveMoving)
                 {
                     position = machine.position;
-                    gain = gainFor (machine.position, band);
+                    gain = gainFor (machine.position, band, machine.state == Machine::opening);
                 }
 
                 // Ratio below inf: an expander, the level falling (ratio - 1) dB for each dB under
@@ -1148,7 +1418,16 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
                         heard = settings.link ? loudest() : levelOf (ch);
 
                     const auto floorDb = multiband ? expanderFloorDb * std::clamp (settings.bandDepth[(size_t) band], 0.0, 1.0) : expanderFloorDb;
-                    auto target = std::max (floorDb, std::min (0.0, (heard - (bandOpenDb + raise[settings.link ? 0 : ch])) * expanderSlope));
+                    const auto under = heard - (bandOpenDb + raise[settings.link ? 0 : ch]);
+                    auto target = std::max (floorDb, std::min (0.0, under * expanderSlope));
+
+                    // Phase 6 round 2 (GATE-S5): Comp's quadratic knee turned over, W dB wide around
+                    // Threshold; value and slope continuous at both edges.
+                    if (kneeDb > 0.0 && under > -0.5 * kneeDb)
+                    {
+                        const auto past = under - 0.5 * kneeDb;
+                        target = std::max (floorDb, under < 0.5 * kneeDb ? -expanderSlope * past * past / (2.0 * kneeDb) : 0.0);
+                    }
 
                     // P6-GATE-3 (revision 1): Hold keeps the target at its largest, as Upward's.
                     if (holdingLevel)
@@ -1252,7 +1531,53 @@ void GateDsp::process (float* const* main, int numMain, const float* const* side
         }
 
         // P6-GATE-13: one cos for the most open band; the curve never falls as the position rises.
-        const auto openAmount = 0.5 - 0.5 * std::cos (std::numbers::pi * openPosition);
+        auto openAmount = 0.5 - 0.5 * std::cos (std::numbers::pi * openPosition);
+
+        // Phase 6 round 2 (GATE-S2): Noise follows the gate's own gain, 0 shut and 1 open (in Duck,
+        // the duck's depth), the most open band's; the expander and Upward keep the open amount.
+        if (revision2 && ! expanding && upAmount <= 0.0)
+        {
+            const auto ducking = duckBlend.getCurrent() >= 0.5;
+            openAmount = 0.0;
+
+            for (int band = 0; band < numBands; ++band)
+            {
+                const auto shutGain = revisedFloor (band);
+
+                if (shutGain >= 1.0)
+                    continue;
+
+                const auto gain = cachedGain[band][0];
+                const auto amount = ducking ? (1.0 - gain) / (1.0 - shutGain) : (gain - shutGain) / (1.0 - shutGain);
+                openAmount = std::max (openAmount, std::clamp (amount, 0.0, 1.0));
+            }
+        }
+
+        // GATE-10: the hit's peak, from the full-band detector, then its multiplier.
+        if (hitPending)
+        {
+            if (settings.midiIn)
+                hitPeak = std::pow (10.0, (60.0 * (double) lastNoteVelocity - 60.0) / 20.0);
+            else if (multiband)
+                hitPeak = std::max ({ hitPeak, std::abs (detectorIn[0]), std::abs (detectorIn[1]) });
+            else
+                hitPeak = std::max ({ hitPeak, std::abs (filtered[0][0]), std::abs (filtered[0][1]) });
+
+            if (now + 1 >= hitDue)
+            {
+                const auto hitDb = peakDb (hitPeak);
+
+                if (! hitSeen)
+                {
+                    hitTypicalDb = hitDb;
+                    hitSeen = true;
+                }
+
+                hitMultiplier = std::clamp (std::exp2 (settings.hitDecay * (hitDb - hitTypicalDb) / hitDbPerDoubling), hitMultiplierMin, hitMultiplierMax);
+                hitTypicalDb += (hitDb - hitTypicalDb) * hitTypicalStep;
+                hitPending = false;
+            }
+        }
 
         if (velocityPending)
         {
