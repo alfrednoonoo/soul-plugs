@@ -12,7 +12,7 @@ A one-knob de-esser. Pick what you're de-essing, then turn **Amount**. It runs t
 | GR | | | How far it's turning down right now |
 | Out | | | The output's peak level |
 
-**Amount** moves two things together: where turning down starts (4 dB lower per step, measured against the voice's own level) and the most it can turn down (1.8 dB more per step). At 5 it starts 20 dB below the voice and takes off at most 9 dB; at 10, 40 dB and 18 dB.
+**Amount** moves two things together: where turning down starts (1 dB lower per step, measured against the voice's own level) and the most it can turn down (1.8 dB more per step). At 5 it starts 29 dB below the voice (on Soul DS's scale) and takes off at most 9 dB; at 10, 34 dB and 18 dB. A project made before 1.7.6 keeps the older 4 dB per step, which went with the older detector (see New in 1.7.6).
 
 **The display** shows the last 3 s: the level in the profile's band as a grey fill, what's turned down in blue from the top, and a dashed line where turning down starts. Amount moves the line.
 
@@ -72,6 +72,16 @@ None by default; 2 ms with Lookahead. The CPU is the same as Soul DS's at the sa
 ## Menus, undo, A/B and Compare
 
 As in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Click Amount's value to type one.
+
+## New in 1.7.6
+
+A Soul DS-Mini you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- Soul DS's new detector (the band's energy over 5 ms): the cut lands on the "s", leaves the vowels' air alone and ends with the "s". **Amount** is re-spaced for it: each step lowers where turning down starts by 1 dB instead of 4, since the new level puts about 10 dB between vowels and "s". At 5 the "s" in the tests' voice is cut about 6 dB and its vowels' highs by 0.2 dB.
+- The **Sibilance** and **Hiss** profiles cut with a real high shelf, so they no longer lift the band just below 5 kHz.
+- **Auto Amount** reads the engine's own measure of the band, so it costs nothing extra; it rides as before.
 
 ## New in 1.7.5
 

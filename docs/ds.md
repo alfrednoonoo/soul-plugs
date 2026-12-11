@@ -388,3 +388,14 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter or layout change; at revision 1 the ceiling's latency is the guard's.
 - **Tests:** `tests/DsP6Tests.cpp` and `tests/DsMiniP6Tests.cpp` against `tests/LegacyDeEsserV174.*`, a frozen v1.7.4 copy; model `docs/research/phase6/ds-model.py`.
 - **CPU** (`ds p6 cpu`, run 46538575964, Windows, v1.7.4 against a new instance in the same run): defaults −26 %, a mono bus −40 %, Linear phase −45 %, two bands in Linear phase −46 %.
+
+## Phase 6 round 2 (v1.7.6)
+
+Design: `docs/phase6-design/ds.md` (approved), with its *As built*.
+
+- **DSP revision 3, new instances only** (revisions 0 to 2 are unchanged, proven against `tests/LegacyDeEsserV175.*`):
+  - DS-S1: the band's level is its mean square through a 5 ms one-pole, in dB, plus a -16 dB offset (`DeEsser::bandOffsetDb`), against the 50 ms full-band reference; no hold, no 20 dB/s fall. High and Low bands; Hiss keeps its detector. The meter and Learn read the offset level. `DeEsser::shortFullReference` builds the A/B's variant (a 5 ms reference, offset -18).
+  - DS-S2: the minimum-phase Shelf and Hiss cut is an SVF high shelf, `LP + sqrt(g) k BP + g HP`, its corner moved by g^1/4. Linear phase and Wide are unchanged.
+- **DS-7 (every project):** Lookahead's choices gain "10 ms" and "15 ms", appended (indices 4 and 5); the delay lines are sized for 15 ms. Latency 480 and 720 samples at 48 kHz.
+- **State:** no new parameter; Lookahead's choice list grows. No layout change.
+- **Tests:** `tests/DsRound2Tests.cpp`. Measurements: `ds round 2 DS-9 wide aliasing measurement` (decision D8) and `ds round 2 cpu`.

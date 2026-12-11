@@ -33,6 +33,8 @@ public:
     // Fancy DS's settings for a profile and Amount, as the values Fancy DS's parameters would
     // be set to. Amount sets Threshold (-4 dB per step) and Range (-1.8 dB per step). For Hiss,
     // Threshold is absolute and rises with Amount: -56 + 4 dB per step (docs/ds-mini.md).
+    // DSMINI-S1 (revision 3, docs/phase6-design/ds.md): on the engine's energy level, Threshold is
+    // (-8 + the engine's offset) - 1 dB per step; Range and Hiss are as before.
     struct DsSettings
     {
         float threshold, freq, width, range, attack, release;
@@ -40,7 +42,7 @@ public:
         bool hiss = false;
     };
 
-    static DsSettings mapProfile (int profile, float amount);
+    static DsSettings mapProfile (int profile, float amount, int dspRevision = DeEsser::latestDspRevision);
 
     DsMiniProcessor();
     ~DsMiniProcessor() override;
@@ -101,6 +103,11 @@ private:
     // over 2 s, on the input. One Amount step for every 2 dB over the reference.
     void updateAutoAmount (const float* const* main, int numChannels, int numSamples) noexcept;
     float amountNow() const noexcept;
+
+    // DSMINI-2 (revision 3): the engines' band and full-band energy since the last block, read after
+    // each process call, so Auto Amount needs no filter of its own.
+    void collectBandEnergy() noexcept;
+    DeEsser::BandEnergy pendingEnergy;
 
     fancy::dsp::SvfCoefficients autoCoefficients;
     std::array<fancy::dsp::Svf, 2> autoBands;

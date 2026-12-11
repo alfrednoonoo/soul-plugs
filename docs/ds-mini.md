@@ -211,3 +211,13 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/DsP6Tests.cpp` and `tests/DsMiniP6Tests.cpp` against `tests/LegacyDeEsserV174.*`, a frozen v1.7.4 copy; model `docs/research/phase6/ds-model.py`.
 - **CPU** (`ds p6 cpu`, run 46538575964, Windows, v1.7.4 against a new instance in the same run): DS at its defaults −26 %, a mono bus −40 % (DS-Mini runs the same engine).
+
+## Phase 6 round 2 (v1.7.6)
+
+Design: `docs/phase6-design/ds.md`, sections 1 to 3 (approved), with its *As built*.
+
+- **DSP revision 3, new instances only** (the engine's, as Soul DS's): DS-S1's detector and DS-S2's shelf (the Sibilance and Hiss profiles).
+- **DSMINI-S1:** at revision 3, Threshold = (-8 + `DeEsser::bandOffsetDb`) - Amount, which is -24 - Amount; Range stays -1.8 x Amount; Hiss keeps its mapping. `mapProfile` takes the revision, so an older project and "Save as Soul DS preset" keep their mapping.
+- **DSMINI-2:** at revision 3 Auto Amount reads the engine's band and full-band energy after each block (`DeEsser::takeBandEnergy`), averaged over 2 s, instead of running its own filter.
+- **State, layout:** unchanged. Lookahead stays Off and 2 ms.
+- **Tests:** `tests/DsRound2Tests.cpp`; the equivalence with Soul DS (`tests/DsMiniTests.cpp`) runs both at revision 3.

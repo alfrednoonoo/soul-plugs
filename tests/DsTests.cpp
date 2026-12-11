@@ -141,7 +141,8 @@ TEST_CASE ("DS: with Range 0 dB the output is the input, in both split filters",
 TEST_CASE ("DS: bypassed, the output is the input delayed by the reported latency", "[ds]")
 {
     // Every latency DS can report: each lookahead, with each split filter.
-    const auto lookahead = GENERATE ((int) DsDsp::lookaheadOff, (int) DsDsp::lookahead1, (int) DsDsp::lookahead2, (int) DsDsp::lookahead5);
+    const auto lookahead = GENERATE ((int) DsDsp::lookaheadOff, (int) DsDsp::lookahead1, (int) DsDsp::lookahead2, (int) DsDsp::lookahead5,
+                                     (int) DsDsp::lookahead10, (int) DsDsp::lookahead15);
     const auto linear = GENERATE (false, true);
     const Voice voice (-12.0, 0.0, 1.0);
 

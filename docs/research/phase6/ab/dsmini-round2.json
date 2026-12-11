@@ -1,0 +1,54 @@
+{
+  "name": "DS-Mini revision 3 (DSMINI-S1 Amount on the energy level: Threshold -24 - Amount; DSMINI-2 Auto Amount from the engine; DS-S1 and DS-S2 through the profiles)",
+  "notes": "Revision 2 against 3 on the vocal clips of DS's S1 through the Female and Male voice profiles at Amount 3, 5 and 7; the Sibilance profile (S2's shelf) and the Podcast preset on speech; Auto Amount on a vocal.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS-Mini",
+      "path": "%FANCY_VST3%/Soul DS-Mini.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "female-3": {
+          "Profile": "Female voice",
+          "Amount": "3"
+        },
+        "female-5": {
+          "Profile": "Female voice",
+          "Amount": "5"
+        },
+        "female-7": {
+          "Profile": "Female voice",
+          "Amount": "7"
+        },
+        "male-3": {
+          "Profile": "Male voice",
+          "Amount": "3"
+        },
+        "male-5": {
+          "Profile": "Male voice",
+          "Amount": "5"
+        },
+        "male-7": {
+          "Profile": "Male voice",
+          "Amount": "7"
+        },
+        "podcast": {
+          "Profile": "Sibilance",
+          "Amount": "5",
+          "Lookahead": "2 ms"
+        },
+        "auto-amount": {
+          "Profile": "Female voice",
+          "Amount": "5",
+          "Auto amount": "On"
+        }
+      }
+    }
+  }
+}

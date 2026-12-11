@@ -38,6 +38,8 @@ double DeEsser::lookaheadMs (int choice) noexcept
         case lookahead1: return 1.0;
         case lookahead2: return 2.0;
         case lookahead5: return 5.0;
+        case lookahead10: return 10.0;
+        case lookahead15: return 15.0;
         default:         return 0.0;
     }
 }
@@ -92,7 +94,7 @@ void DeEsser::prepare (double sampleRate)
     channelsInSync = true;
     rightBehind = false;
 
-    const auto maxLookahead = (int) std::lround (lookaheadMs (lookahead5) * 0.001 * sampleRate);
+    const auto maxLookahead = (int) std::lround (lookaheadMs (lookahead15) * 0.001 * sampleRate);
     const auto crossoverLatency = crossover.getLatencySamples();
 
     lookaheadSize = maxLookahead + 1;
@@ -112,6 +114,8 @@ void DeEsser::prepare (double sampleRate)
     holdSamples = 0.001 * sampleRate;
     fallPerSample = 20.0 / sampleRate;
     rmsCoefficient = fancy::dsp::timeCoefficient (50.0, sampleRate);
+    bandCoefficient = fancy::dsp::timeCoefficient (bandEnergyMs, sampleRate);
+    fullCoefficient = shortFullReference ? bandCoefficient : rmsCoefficient;
     hissCoefficient = fancy::dsp::timeCoefficient (hissEnvelopeMs, sampleRate);
 
     for (auto* smoother : { &logFreq, &width, &lowLogFreq, &lowWidth, &outputGain, &bypassMix, &threshold, &range, &lowThreshold, &lowRange })
@@ -150,6 +154,8 @@ void DeEsser::reset()
     peakDb = { -200.0, -200.0 };
     filterCountdown = 0;
     meanSquare = { 0.0, 0.0 };
+    bandSquare = { 0.0, 0.0 };
+    bandEnergy = {};
     holdLeft = { 0, 0 };
     holdOffSamples = 0;
 
@@ -202,6 +208,7 @@ void DeEsser::continueFrom (const DeEsser& other) noexcept
     followers = other.followers;
     peakDb = other.peakDb;
     meanSquare = other.meanSquare;
+    bandSquare = other.bandSquare;
     holdLeft = other.holdLeft;
     filterCountdown = other.filterCountdown;
     hissEnvelope = other.hissEnvelope;
@@ -211,6 +218,7 @@ void DeEsser::continueFrom (const DeEsser& other) noexcept
     lowFollowers = other.lowFollowers;
     lowPeakDb = other.lowPeakDb;
     lowHoldLeft = other.lowHoldLeft;
+    lowBandSquare = other.lowBandSquare;
     lowRunning = other.lowRunning;
     lowGainLines = other.lowGainLines;
 
@@ -273,6 +281,27 @@ const fancy::dsp::SvfCoefficients& DeEsser::bellFor (BellCache& cache, double ga
     return cache.coefficients;
 }
 
+// DS-S2 (revision 3): an SVF high shelf, LP + sqrt (g) k BP + g HP. Its corner is the band's moved
+// by the gain's fourth root, so half the cut in dB lands at Freq (Simper's shelf).
+const fancy::dsp::SvfCoefficients& DeEsser::shelfFor (BellCache& cache, double gain, double warped, double q) noexcept
+{
+    if (gain != cache.gain || warped != cache.warped || q != cache.q)
+    {
+        auto& shelf = cache.coefficients;
+        const auto g = warped * std::sqrt (std::sqrt (std::max (gain, 1.0e-6)));
+        shelf.k = 1.0 / q;
+        shelf.a1 = 1.0 / (1.0 + g * (g + shelf.k));
+        shelf.a2 = g * shelf.a1;
+        shelf.a3 = g * shelf.a2;
+
+        cache.gain = gain;
+        cache.warped = warped;
+        cache.q = q;
+    }
+
+    return cache.coefficients;
+}
+
 // P6-DS-6: the right detector takes the left one's state, which is what it would have reached
 // hearing the same all along.
 void DeEsser::catchUpRightDetector() noexcept
@@ -283,11 +312,13 @@ void DeEsser::catchUpRightDetector() noexcept
     peakDb[1] = peakDb[0];
     holdLeft[1] = holdLeft[0];
     meanSquare[1] = meanSquare[0];
+    bandSquare[1] = bandSquare[0];
 
     lowDetectors[1] = lowDetectors[0];
     lowExtraDetectors[1] = lowExtraDetectors[0];
     lowPeakDb[1] = lowPeakDb[0];
     lowHoldLeft[1] = lowHoldLeft[0];
+    lowBandSquare[1] = lowBandSquare[0];
 }
 
 // P6-DS-6: the right audio channel takes the left one's split, lines and crossover state. The
@@ -316,6 +347,7 @@ void DeEsser::resetLow() noexcept
 
     lowPeakDb = { -200.0, -200.0 };
     lowHoldLeft = { 0, 0 };
+    lowBandSquare = { 0.0, 0.0 };
     lowRunning = false;
 }
 
@@ -361,6 +393,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
 {
     const auto settings = current;
     const auto revised = settings.dspRevision >= 1;   // Phase 6, P6-CORE-1: P6-DS-11
+    const auto energyLevel = settings.dspRevision >= 3;   // Phase 6 round 2: DS-S1 and DS-S2
     auto* left = main[0];
     auto* right = numMain > 1 ? main[1] : nullptr;
 
@@ -564,37 +597,61 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 filtered = settings.shelf ? more.high : coefficients.k * more.band;
             }
             const auto magnitude = std::abs (filtered);
-            const auto db = toDb (magnitude);
 
             // Hiss mode's detector: an envelope that rises at once and falls over 15 ms. Kept
             // running in every mode, so switching to Hiss starts from the signal, not silence.
             auto& envelope = hissEnvelope[(size_t) c];
             envelope = magnitude > envelope ? magnitude : envelope + (magnitude - envelope) * hissCoefficient;
 
-            // Peak, held for 1 ms, then falling at 20 dB/s.
-            if (db >= peakDb[(size_t) c])
+            const auto source = sources[(size_t) c];
+            auto bandDb = 0.0;
+
+            if (energyLevel)
             {
-                peakDb[(size_t) c] = db;
-                holdLeft[(size_t) c] = (int) holdSamples;
-            }
-            else if (holdLeft[(size_t) c] > 0)
-            {
-                --holdLeft[(size_t) c];
+                // DS-S1: the band's energy over 5 ms, so the level ends with the "s" and Release
+                // sets how the cut lets go; offset so a Threshold means about what it meant.
+                auto& square = bandSquare[(size_t) c];
+                square += (filtered * filtered - square) * bandCoefficient;
+                bandDb = 10.0 * std::log10 (square + 1.0e-30) + bandOffsetDb;
+
+                // DSMINI-2: DS-Mini's Auto Amount reads these.
+                bandEnergy.band += filtered * filtered;
+                bandEnergy.full += source * source;
             }
             else
             {
-                peakDb[(size_t) c] = std::max (db, peakDb[(size_t) c] - fallPerSample);
+                // Peak, held for 1 ms, then falling at 20 dB/s.
+                const auto db = toDb (magnitude);
+
+                if (db >= peakDb[(size_t) c])
+                {
+                    peakDb[(size_t) c] = db;
+                    holdLeft[(size_t) c] = (int) holdSamples;
+                }
+                else if (holdLeft[(size_t) c] > 0)
+                {
+                    --holdLeft[(size_t) c];
+                }
+                else
+                {
+                    peakDb[(size_t) c] = std::max (db, peakDb[(size_t) c] - fallPerSample);
+                }
+
+                bandDb = peakDb[(size_t) c];
             }
 
-            meanSquare[(size_t) c] += (sources[(size_t) c] * sources[(size_t) c] - meanSquare[(size_t) c]) * rmsCoefficient;
+            meanSquare[(size_t) c] += (source * source - meanSquare[(size_t) c]) * (energyLevel ? fullCoefficient : rmsCoefficient);
             const auto fullDb = std::max (fullBandFloorDb, 10.0 * std::log10 (meanSquare[(size_t) c] + 1.0e-30));
 
             if (hiss)
                 levels[(size_t) c] = toDb (envelope);   // always absolute: it's about the level of the gaps
             else
-                levels[(size_t) c] = settings.relative ? peakDb[(size_t) c] - fullDb : peakDb[(size_t) c];
+                levels[(size_t) c] = settings.relative ? bandDb - fullDb : bandDb;
             fullLevels[(size_t) c] = fullDb;
         }
+
+        if (energyLevel)
+            ++bandEnergy.samples;
 
         if (oneDetector)
         {
@@ -634,23 +691,37 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                 for (int stage = 0; stage < std::min (settings.slopeStages, 4) - 1; ++stage)
                     filtered = lowCoefficients.k * lowExtraDetectors[(size_t) c][(size_t) stage].tick (lowCoefficients, filtered).band;
 
-                const auto db = toDb (std::abs (filtered));
+                auto lowDb = 0.0;
 
-                if (db >= lowPeakDb[(size_t) c])
+                if (energyLevel)
                 {
-                    lowPeakDb[(size_t) c] = db;
-                    lowHoldLeft[(size_t) c] = (int) holdSamples;
-                }
-                else if (lowHoldLeft[(size_t) c] > 0)
-                {
-                    --lowHoldLeft[(size_t) c];
+                    // DS-S1, as the High band's.
+                    auto& square = lowBandSquare[(size_t) c];
+                    square += (filtered * filtered - square) * bandCoefficient;
+                    lowDb = 10.0 * std::log10 (square + 1.0e-30) + bandOffsetDb;
                 }
                 else
                 {
-                    lowPeakDb[(size_t) c] = std::max (db, lowPeakDb[(size_t) c] - fallPerSample);
+                    const auto db = toDb (std::abs (filtered));
+
+                    if (db >= lowPeakDb[(size_t) c])
+                    {
+                        lowPeakDb[(size_t) c] = db;
+                        lowHoldLeft[(size_t) c] = (int) holdSamples;
+                    }
+                    else if (lowHoldLeft[(size_t) c] > 0)
+                    {
+                        --lowHoldLeft[(size_t) c];
+                    }
+                    else
+                    {
+                        lowPeakDb[(size_t) c] = std::max (db, lowPeakDb[(size_t) c] - fallPerSample);
+                    }
+
+                    lowDb = lowPeakDb[(size_t) c];
                 }
 
-                lowLevels[(size_t) c] = settings.relative ? lowPeakDb[(size_t) c] - fullLevels[(size_t) c] : lowPeakDb[(size_t) c];
+                lowLevels[(size_t) c] = settings.relative ? lowDb - fullLevels[(size_t) c] : lowDb;
             }
 
             if (oneDetector)
@@ -830,6 +901,8 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
             auto gain = gains[c][(size_t) i];
             auto lowGain = lowGains[c][(size_t) i];
             double band, lowBand = 0.0;
+            auto shelved = false;
+            auto shelfOutput = 0.0;
 
             if (activeLinear)
             {
@@ -858,6 +931,16 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
                     lowGain = 1.0;
                 }
             }
+            else if (activeShelf && energyLevel)
+            {
+                // DS-S2: LP + sqrt (g) k BP + g HP, written as the input and the two differences,
+                // so a gain of exactly 1 gives the input exactly.
+                const auto& shelf = shelfFor (shelves[c], gain, splitWarped[(size_t) i], splitQ[(size_t) i]);
+                const auto out = splits[c].tick (shelf, reference);
+                band = 0.0;
+                shelfOutput = reference + (std::sqrt (gain) - 1.0) * shelf.k * out.band + (gain - 1.0) * out.high;
+                shelved = true;
+            }
             else if (activeShelf)
             {
                 band = splits[c].tick (splitCoefficients[(size_t) i], reference).high;
@@ -869,7 +952,7 @@ void DeEsser::processChunk (float* const* main, int numMain, const float* const*
             }
 
             // At a gain of exactly 1, (gain - 1) is exactly 0 and the output is the input.
-            auto processed = settings.wide ? reference * gain : reference + (gain - 1.0) * band;
+            auto processed = settings.wide ? reference * gain : (shelved ? shelfOutput : reference + (gain - 1.0) * band);
 
             // Phase 4 Wave 2: the Low band's cut, after the High band's (Split), or the deeper of
             // the two (Wide). Not run at all while the band is off.

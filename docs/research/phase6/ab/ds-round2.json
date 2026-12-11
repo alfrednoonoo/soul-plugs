@@ -1,0 +1,45 @@
+{
+  "name": "DS revision 3 (DS-S1 the band's energy over 5 ms with a -16 dB offset; DS-S2 Shelf is a high shelf)",
+  "notes": "Revision 2 (what step 4 saves) against 3, on three vocal clips (a bright female voice, a male voice, a fast rap or spoken part), an overhead or drum bus, and a dialogue clip with room noise. s1: the defaults, Strong vocal's values and Release 5 ms; listen to the syllable after each \"s\" and to the vowels' air. Learn's result is judged in REAPER. s2: Harsh cymbals' values, a bright vocal in Shelf at Range -12, Hiss on dialogue. S1's 5 ms full-band reference (decision D2) is a second build: DeEsser::shortFullReference = true (offset -18). The A/B sets the offset and the reference, then S4 (Lookahead 1 ms by default) and S3 (Auto release).",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS",
+      "path": "%FANCY_VST3%/Soul DS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "s1-defaults": {},
+        "s1-strong-vocal": {
+          "Threshold": "-32",
+          "Range": "-15",
+          "Release": "40"
+        },
+        "s1-release-5": {
+          "Release": "5"
+        },
+        "s2-harsh-cymbals": {
+          "Detection": "Shelf",
+          "Freq": "8000",
+          "Range": "-6",
+          "Release": "120"
+        },
+        "s2-shelf-vocal": {
+          "Detection": "Shelf",
+          "Range": "-12"
+        },
+        "s2-hiss": {
+          "Detection": "Hiss",
+          "Relative threshold": "Off",
+          "Threshold": "-50",
+          "Range": "-9"
+        }
+      }
+    }
+  }
+}

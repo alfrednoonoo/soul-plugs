@@ -93,13 +93,18 @@ std::vector<fancy::FactoryPreset> createPresets()
 }
 } // namespace
 
-DsMiniProcessor::DsSettings DsMiniProcessor::mapProfile (int profileIndex, float amount)
+DsMiniProcessor::DsSettings DsMiniProcessor::mapProfile (int profileIndex, float amount, int dspRevision)
 {
     const auto& profile = profiles[(size_t) juce::jlimit (0, (int) profiles.size() - 1, profileIndex)];
 
+    // DSMINI-S1 (revision 3): the energy level puts about 10 dB between the vowels and the "s", so
+    // 1 dB a step from -8 dB on the level without the engine's offset, which is -24 - Amount with -16.
+    constexpr auto energyStart = (float) (-8.0 + DeEsser::bandOffsetDb);
+
     // Hiss: the higher the Amount, the louder the highs may be and still count as a gap, and the
     // deeper the cut. At Amount 0, Range is 0 dB and it does nothing, as the other profiles.
-    const auto threshold = profile.hiss ? -56.0f + 4.0f * amount : -4.0f * amount;
+    const auto threshold = profile.hiss ? -56.0f + 4.0f * amount
+                                        : (dspRevision >= 3 ? energyStart - amount : -4.0f * amount);
 
     return { threshold, profile.freqHz, profile.widthOctaves, -1.8f * amount, profile.attackMs, profile.releaseMs, profile.shelf, profile.hiss };
 }
@@ -140,7 +145,7 @@ DsMiniProcessor::DeEsser::Targets DsMiniProcessor::targetsFor (int profile) cons
 {
     using fancy::deesser::roundAsParameter;
 
-    const auto settings = mapProfile (profile, amountNow());
+    const auto settings = mapProfile (profile, amountNow(), getDspRevision());
 
     // Read as Fancy DS reads its parameters: rounded floats, widened to double.
     DeEsser::Targets targets;
@@ -182,6 +187,7 @@ void DsMiniProcessor::prepareAudio (double sampleRate, int)
     active.store (0, std::memory_order_release);
     fadeLeft = 0;
     fadeLength = juce::jmax (1, (int) std::lround (fadeMs * 0.001 * sampleRate));
+    pendingEnergy = {};
     scratch.setSize (2, scratchSize);
 
     setLatencySamples (engines[0].getLatencySamples());
@@ -191,6 +197,7 @@ void DsMiniProcessor::reset()
 {
     for (auto& engine : engines)
         engine.reset();
+    pendingEnergy = {};
 
     fadeLeft = 0;
 }
@@ -307,6 +314,7 @@ void DsMiniProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Midi
         }
     }
 
+    collectBandEnergy();
     outputMeter.push (main, numChannels, numSamples);
 
     if (getLatencySamples() != engine.getLatencySamples())
@@ -315,7 +323,7 @@ void DsMiniProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::Midi
 
 juce::ValueTree DsMiniProcessor::createDsPresetState() const
 {
-    const auto settings = mapProfile (getProfile(), read ("amount"));
+    const auto settings = mapProfile (getProfile(), read ("amount"), getDspRevision());
 
     // Fancy DS's state type and stateVersion; Fancy DS fills anything missing with its default.
     juce::ValueTree state ("FancyDS");
@@ -389,6 +397,18 @@ juce::AudioProcessorEditor* DsMiniProcessor::createEditor()
 
 // Auto Amount (docs/ds-mini.md, Phase 4 Wave 1) -------------------------------------------
 
+void DsMiniProcessor::collectBandEnergy() noexcept
+{
+    // The playing engine's; the one fading out is drained and dropped.
+    const auto now = active.load (std::memory_order_relaxed);
+    const auto energy = engines[(size_t) now].takeBandEnergy();
+    engines[(size_t) (1 - now)].takeBandEnergy();
+
+    pendingEnergy.band += energy.band;
+    pendingEnergy.full += energy.full;
+    pendingEnergy.samples += energy.samples;
+}
+
 float DsMiniProcessor::amountNow() const noexcept
 {
     const auto knob = read ("amount");
@@ -402,6 +422,10 @@ void DsMiniProcessor::updateAutoAmount (const float* const* main, int numChannel
     constexpr double averageSeconds = 2.0;
 
     const auto knob = read ("amount");
+
+    // DSMINI-2 (revision 3): the engine's energy since the last block, taken even while Auto is off.
+    const auto energy = pendingEnergy;
+    pendingEnergy = {};
 
     if (! isOn ("autoAmount"))
     {
@@ -435,24 +459,38 @@ void DsMiniProcessor::updateAutoAmount (const float* const* main, int numChannel
         autoWasOn = true;
     }
 
-    const auto coefficient = 1.0 - std::exp (-1.0 / (averageSeconds * rate));
-
-    for (int i = 0; i < numSamples; ++i)
+    if (getDspRevision() >= 3)
     {
-        auto band = 0.0, full = 0.0;
-
-        for (int c = 0; c < numChannels; ++c)
+        // DSMINI-2: the engine's own band energy from the blocks since the last call, averaged over
+        // 2 s as before, one step per block.
+        if (energy.samples > 0)
         {
-            // P6-DS-4: a NaN or an infinity counts as silence, as in the engine.
-            const auto x = std::isfinite (main[c][i]) ? (double) main[c][i] : 0.0;
-            const auto out = autoBands[(size_t) c].tick (autoCoefficients, x);
-            const auto filtered = profile.shelf ? out.high : autoCoefficients.k * out.band;
-            band += filtered * filtered;
-            full += x * x;
+            const auto blockCoefficient = 1.0 - std::exp (-(double) energy.samples / (averageSeconds * rate));
+            autoBandPower += blockCoefficient * (energy.band / energy.samples - autoBandPower);
+            autoFullPower += blockCoefficient * (energy.full / energy.samples - autoFullPower);
         }
+    }
+    else
+    {
+        const auto coefficient = 1.0 - std::exp (-1.0 / (averageSeconds * rate));
 
-        autoBandPower += coefficient * (band - autoBandPower);
-        autoFullPower += coefficient * (full - autoFullPower);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            auto band = 0.0, full = 0.0;
+
+            for (int c = 0; c < numChannels; ++c)
+            {
+                // P6-DS-4: a NaN or an infinity counts as silence, as in the engine.
+                const auto x = std::isfinite (main[c][i]) ? (double) main[c][i] : 0.0;
+                const auto out = autoBands[(size_t) c].tick (autoCoefficients, x);
+                const auto filtered = profile.shelf ? out.high : autoCoefficients.k * out.band;
+                band += filtered * filtered;
+                full += x * x;
+            }
+
+            autoBandPower += coefficient * (band - autoBandPower);
+            autoFullPower += coefficient * (full - autoFullPower);
+        }
     }
 
     // Silence holds the last value rather than drifting.

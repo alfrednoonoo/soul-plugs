@@ -73,6 +73,14 @@
 - [ ] Detection reads **Band | Shelf | Hiss**. On a hissy take, choose **Hiss**, Freq about 4 kHz, Threshold a few dB above the hiss: the gaps lose their hiss and the singing keeps its highs. Width, Relative threshold and Learn dim.
 - [ ] In Hiss, a longer Release closes more slowly in the gaps; a longer Attack lets the highs back in more slowly.
 
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] A project saved with v1.7.5 opens and sounds as before (same renders); a new Soul DS gets revision 3.
+- [ ] On three vocals (bright female, male, fast rap or speech), at the defaults: the "s" sounds come down, the vowels keep their air, and the syllable after each "s" isn't dipped. Release 5 ms lets go right after the "s"; 60 ms more smoothly.
+- [ ] Learn on a vocal: after 3 s only the sibilants are reduced; the Threshold meter's level and the Threshold handle still read together.
+- [ ] Harsh cymbals on an overhead: nothing below 8 kHz gets brighter while it cuts. Hiss on dialogue with room noise: the gaps lose their hiss as before.
+- [ ] The Lookahead dropdown lists Off, 1, 2, 5, 10 and 15 ms; 15 ms reports 720 samples at 48 kHz and REAPER lines the track up.
+
 ## Mac (docs/mac.md, step 5)
 
 On a Mac (Apple silicon, and Intel if one is available), after installing with `install.sh`:

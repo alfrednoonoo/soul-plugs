@@ -57,6 +57,22 @@ void loadAsV174 (fancy::FancyProcessor& processor)
     processor.setStateInformation (old.getData(), (int) old.getSize());
 }
 
+// The processor as a project saved at `revision` loads it (Phase 6 round 2: the tests of
+// revisions 1 and 2 behaviour pin it, since a new instance runs revision 3).
+void loadAtRevision (fancy::FancyProcessor& processor, int revision)
+{
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    xml->setAttribute (fancy::FancyProcessor::dspRevisionProperty, revision);
+
+    juce::MemoryBlock saved;
+    juce::AudioProcessor::copyXmlToBinary (*xml, saved);
+    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+    REQUIRE (processor.getDspRevision() == revision);
+}
+
 void setUp (DsMiniProcessor& mini, bool autoAmount)
 {
     mini.setParameter ("profile", 0.0f);
@@ -89,7 +105,7 @@ TEST_CASE ("DS-Mini P6: a new instance runs DS's newest engine, a v1.7.4 project
     CHECK (old.getDspRevision() == 0);
 }
 
-TEST_CASE ("DS-Mini P6: with the Amount still, revision 1 sounds exactly like revision 0", "[dsmini][p6]")
+TEST_CASE ("DS-Mini P6: with the Amount still, revision 2 sounds exactly like revision 0", "[dsmini][p6]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     const Voice voice (-18.0, -6.0, 2.0);
@@ -97,6 +113,7 @@ TEST_CASE ("DS-Mini P6: with the Amount still, revision 1 sounds exactly like re
     DsMiniProcessor fresh, old;
     setUp (fresh, false);
     setUp (old, false);
+    loadAtRevision (fresh, 2);
     loadAsV174 (old);
 
     const auto a = render (fresh, voice.audio), b = render (old, voice.audio);
@@ -112,6 +129,7 @@ TEST_CASE ("DS-Mini P6-DS-11: Auto Amount's ride is smoothed at revision 1 and c
     DsMiniProcessor fresh, old;
     setUp (fresh, true);
     setUp (old, true);
+    loadAtRevision (fresh, 2);   // revision 3 maps Amount anew (DSMINI-S1)
     loadAsV174 (old);
 
     const auto a = render (fresh, input), b = render (old, input);

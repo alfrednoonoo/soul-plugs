@@ -318,7 +318,8 @@ TEST_CASE ("DS P6-DS-11: an automated Threshold moves the gain without steps", "
     };
 
     const auto [oldStep, oldFinal] = measure (0);
-    const auto [newStep, newFinal] = measure (DeEsser::latestDspRevision);
+    // Revision 2: revision 3's energy level (DS-S1) reads the sine lower, so its settled gain differs.
+    const auto [newStep, newFinal] = measure (2);
 
     INFO ("largest step: revision 0 " << oldStep << " dB, revision 1 " << newStep << " dB; settled " << oldFinal << " and " << newFinal << " dB");
     CHECK (oldStep > 0.015);

@@ -47,7 +47,7 @@ When nothing is being cut, the output is the input, bit for bit.
 
 | Setting | Choices | Default | What it does |
 |---|---|---|---|
-| Lookahead | Off, 1, 2, 5 ms | Off | Delays the audio but not the detector, so the cut is already moving when an "s" arrives. Adds that much latency |
+| Lookahead | Off, 1, 2, 5, 10, 15 ms | Off | Delays the audio but not the detector, so the cut is already moving when an "s" arrives. Adds that much latency. 10 and 15 ms are for slow-rising sibilants and mixing; they're too much delay to monitor through |
 | Split filter | Minimum phase, Linear phase | Minimum phase | Linear phase splits the band with linear-phase filters, so nothing around the band shifts in phase. Its band edges are steeper, so it takes a little less off the edges of an "s". Adds about 53 ms of latency |
 | Filter slope | 12, 24, 48 dB/oct | 12 dB/oct | See More controls |
 | Reduce | Both, Mid, Side | Both | Where the cut lands. Both turns down left and right. Mid turns down only the centre, so a centre vocal is de-essed while wide cymbals keep their highs. Side turns down only the sides. Changing it fades out and back in |
@@ -86,7 +86,7 @@ The presets are good starting points: **Bright female vocal** and **Deep male vo
 
 ## Latency
 
-None by default. Lookahead adds 1, 2 or 5 ms (48, 96 or 240 samples at 48 kHz). The linear-phase split adds 2559 samples at 48 kHz (53.3 ms); it keeps about the same time at other rates. Hosts with delay compensation, REAPER included, line everything up for you. Change these while stopped, because some hosts only read a new latency when playback starts.
+None by default. Lookahead adds 1, 2, 5, 10 or 15 ms (48, 96, 240, 480 or 720 samples at 48 kHz). The linear-phase split adds 2559 samples at 48 kHz (53.3 ms); it keeps about the same time at other rates. Hosts with delay compensation, REAPER included, line everything up for you. Change these while stopped, because some hosts only read a new latency when playback starts.
 
 ## CPU
 
@@ -99,6 +99,17 @@ Offline renders and exports sound the same as playback, at any block size, in bo
 ## Menus, undo, A/B and Compare
 
 The preset browser, menus, tooltips, typed values and dialogs work as in the other Soul plugins (see `docs/gate-manual.md`, "Menus and dialogs" and "Undo, A/B and Compare"). Typed values take their unit or not: `60`, `60 ms` and `0.06 s` all mean 60 ms.
+
+## New in 1.7.6
+
+A Soul DS you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- The detector measures the band's **energy** over 5 ms instead of holding its peaks. The vowels' buzz no longer reads almost as loud as an "s", so the cut lands on the "s" and leaves the vowels' air alone, and it ends with the "s": **Release** now sets how fast it lets go (before, the held peak kept it on for about 400 ms whatever Release said). Threshold is offset to match, so the default and the presets still sit between the vowels and the "s"; the Threshold meter shows the new level.
+- **Shelf** and **Hiss** cut with a real high shelf: half the cut at Freq, all of it at the top, and nothing lifted below Freq (before, a 12 dB cut lifted 5 kHz by 1.5 dB).
+
+**Every project, as new choices:** **Lookahead** 10 and 15 ms, in the EDIT drawer.
 
 ## New in 1.7.5
 

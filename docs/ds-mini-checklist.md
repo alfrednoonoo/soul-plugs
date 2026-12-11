@@ -45,6 +45,14 @@
 - [ ] **Save as Fancy DS preset** with Hiss, load it in Fancy DS: Detection is Hiss and it sounds the same.
 - [ ] Open a project saved with v1.7.0 that uses Fancy DS-Mini: its profile and sound are unchanged.
 
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] A project saved with v1.7.5 opens and sounds as before; a new Soul DS-Mini gets revision 3.
+- [ ] Female and Male voice at Amount 3, 5 and 7: each step de-esses a little more, the vowels stay bright even at 7.
+- [ ] Sibilance and Podcast on speech: nothing just under 5 kHz gets brighter.
+- [ ] Auto on a vocal: it still rides within 3 of the knob, the arc moving.
+- [ ] **Save as Soul DS preset**, load it in a new Soul DS: it sounds the same.
+
 ## Mac (docs/mac.md, step 5)
 
 On a Mac (Apple silicon, and Intel if one is available), after installing with `install.sh`:

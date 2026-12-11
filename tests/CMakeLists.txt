@@ -63,9 +63,9 @@ if("FANCY_HAS_DSMINI=1" IN_LIST fancy_screen_defs)
 endif()
 
 # The v1.7.0 de-esser engine, for both plugins' Wave 2 (items 32 to 34) legacy tests, and the
-# v1.7.4 one for Phase 6's.
+# v1.7.4 one for Phase 6's, and the one before round 2 for round 2's (both plugins' tests in DsRound2Tests.cpp).
 if("FANCY_HAS_DS=1" IN_LIST fancy_screen_defs OR "FANCY_HAS_DSMINI=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE LegacyDeEsserW2.cpp LegacyDeEsserV174.cpp)
+    target_sources(fancy-tests PRIVATE LegacyDeEsserW2.cpp LegacyDeEsserV174.cpp LegacyDeEsserV175.cpp DsRound2Tests.cpp)
 endif()
 
 if("FANCY_HAS_SATURE=1" IN_LIST fancy_screen_defs)

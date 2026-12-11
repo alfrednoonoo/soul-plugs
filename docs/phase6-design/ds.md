@@ -135,3 +135,17 @@ Lookahead's choices gain "10 ms" and "15 ms", appended after "5 ms" so saved ind
 ## 9. Order of work and release
 
 One push: revision 2 (S1 and its variant behind a build switch until the A/B, S2, DSMINI-S1, DSMINI-2), DS-7, the DS-9 measurement, tests, manual and checklist. Then the A/Bs on your clips, which set the offset, the reference and S4. Auto release follows in a second push, after S1's A/B.
+
+## As built (11 December 2026, branch `p6-ds-rev`)
+
+One push, as section 9 says. Code: `fancy-core/include/fancy/dsp/DeEsser.h`, `fancy-core/src/DeEsser.cpp`, `plugins/ds/src/DsProcessor.cpp` (DS-7), `plugins/dsmini/src/DsMiniProcessor.*`. Tests: `tests/DsRound2Tests.cpp`, with `tests/LegacyDeEsserV175.*` (the engine before round 2, for revisions 0 to 2). A/B files: `docs/research/phase6/ab/ds-round2.json` and `dsmini-round2.json` (`"old": 2`).
+
+- **Revision 3, not 2.** Step 4 had already used revision 2 for Linear phase on `LinearCrossover2`, so S1, S2, DSMINI-S1 and DSMINI-2 are revision 3 of the engine, for both plugins.
+- **S1** replaces the held peak with the band's mean square through a 5 ms one-pole, plus `DeEsser::bandOffsetDb` (-16), for the High and Low bands. The variant is `DeEsser::shortFullReference` (off): on, the full-band reference is over 5 ms too and the offset is -18 (the model's gap mid-point on the test voice for that reference: -9.8 dB, against -11.7 with 50 ms). Hiss keeps its 15 ms envelope; the peak's `log10` isn't computed at revision 3.
+- **S2** is `LP + sqrt(g) k BP + g HP` written as `x + (sqrt(g) - 1) k BP + (g - 1) HP`, so a gain of exactly 1 is the input to the bit, as the bell's. Its coefficients (`shelfFor`) are cached as the bell's.
+- **DSMINI-S1**: `mapProfile` takes the revision; at 3, Threshold is `(-8 + bandOffsetDb) - Amount`. "Save as Soul DS preset" writes the instance's mapping.
+- **DSMINI-2**: the engine sums the detector's band and full-band energy per sample (revision 3 only), and DS-Mini reads them after each block, averaging over 2 s one block at a time; so Auto Amount follows one block later than before. The fading-out engine's sums are dropped.
+- **DS-7**: the delay lines are sized for 15 ms at every revision; the choices are appended, so saved indices keep their meaning.
+- **Tests pinned to revision 2**, since a new instance now runs 3: DS-Mini's "the default cuts the bursts by 6 dB" (revision 3 cuts them 5.4 dB full band, 5.9 dB at 4-9 kHz: the new test checks the latter), the revision 0 equivalence and Auto Amount's smoothing tests in `DsMiniP6Tests.cpp`, the v1.7.0 profiles test in `DsMiniW2bTests.cpp`, and P6-DS-11's settled gain in `DsP6Tests.cpp`.
+- **Test figures** (round 2's port with S1 and the offset, measured as the tests do): the 6 dB cut on the bursts' 4-9 kHz at Threshold -31.0, the vowels' 4-9 kHz -0.24 dB; Release 5 ms at the defaults, the cut under 1 dB 17.8 ms after a burst at worst; S2 at Freq 6.2 kHz, -12 dB: 1 kHz -0.01, 5 kHz -3.66, 6.2 kHz -6.00, 16 kHz -11.94; DS-Mini Female voice, the bursts' 4-9 kHz -1.4 to -9.2 dB at Amount 1 to 10, the vowels' -0.21 dB at 5.
+- **DS-9** is the `ds round 2 DS-9 wide aliasing measurement`: the gain's power above 9 kHz, folded with a -6 dBFS 15 kHz tone, against -90 dBFS.

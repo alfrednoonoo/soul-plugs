@@ -20,7 +20,8 @@ class DeEsser
 {
 public:
     enum Detector { mainLR, mainMid, mainSide, mainL, mainR, sideLR, sideL, sideR };
-    enum Lookahead { lookaheadOff, lookahead1, lookahead2, lookahead5 };
+    // Phase 6 round 2 (DS-7): 10 and 15 ms appended, so saved indices keep their meaning.
+    enum Lookahead { lookaheadOff, lookahead1, lookahead2, lookahead5, lookahead10, lookahead15 };
     enum Reduce { reduceBoth, reduceMid, reduceSide };   // Phase 4 Wave 2, item 32
 
     static constexpr double minHz = 2000.0, maxHz = 16000.0;
@@ -61,11 +62,32 @@ public:
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
         // engine (projects saved before Phase 6); 1 adds P6-DS-11 (Threshold and Range smoothed);
-        // 2 runs Linear phase on LinearCrossover2 (Phase 6 step 4).
+        // 2 runs Linear phase on LinearCrossover2 (Phase 6 step 4); 3 is Phase 6 round 2
+        // (docs/phase6-design/ds.md): the band's level is its energy over 5 ms (DS-S1), and the
+        // minimum-phase Shelf is an SVF high shelf (DS-S2).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 2;
+    static constexpr int latestDspRevision = 3;
+
+    // DS-S1 (revision 3): the band's mean square through a 5 ms one-pole, in dB, plus this offset,
+    // so a Threshold means about what it meant with the held peak (provisional: the A/B sets it).
+    static constexpr double bandEnergyMs = 5.0;
+
+    // The variant to A/B (decision D2): the full-band reference over 5 ms as well, not 50 ms. A
+    // build switch until the A/B picks one; each has its offset, from the model's gap on the test voice.
+    static constexpr bool shortFullReference = false;
+    static constexpr double bandOffsetDb = shortFullReference ? -18.0 : -16.0;
+
+    // DSMINI-2 (revision 3): the detector band's energy and the full band's, summed over every
+    // detector sample since the last call. Audio thread only, after process.
+    struct BandEnergy
+    {
+        double band = 0.0, full = 0.0;
+        int samples = 0;
+    };
+
+    BandEnergy takeBandEnergy() noexcept { const auto taken = bandEnergy; bandEnergy = {}; return taken; }
 
     static double lookaheadMs (int choice) noexcept;
 
@@ -150,6 +172,10 @@ private:
 
     static const fancy::dsp::SvfCoefficients& bellFor (BellCache& cache, double gain, double warped, double q) noexcept;
 
+    // DS-S2 (revision 3): the high shelf's SVF, its corner moved by the gain's fourth root so half
+    // the cut in dB lands at Freq; built again only when its inputs move, as the bell's.
+    static const fancy::dsp::SvfCoefficients& shelfFor (BellCache& cache, double gain, double warped, double q) noexcept;
+
     double rate = 48000.0;
     Targets current;
 
@@ -178,6 +204,7 @@ private:
     std::array<double, 2> lowPeakDb { -200.0, -200.0 };
     std::array<int, 2> lowHoldLeft { 0, 0 };
     std::array<fancy::dsp::EnvelopeFollower, 2> lowFollowers;
+    std::array<double, 2> lowBandSquare { 0.0, 0.0 };   // DS-S1 (revision 3)
     bool lowRunning = false;
     int filterCountdown = 0;
 
@@ -185,6 +212,11 @@ private:
     std::array<double, 2> peakDb { -200.0, -200.0 }, meanSquare { 0.0, 0.0 };
     std::array<int, 2> holdLeft { 0, 0 };
     double holdSamples = 48.0, fallPerSample = 0.0004, rmsCoefficient = 0.0004;
+
+    // DS-S1 (revision 3): the band's mean square over 5 ms, and the full band's reference coefficient.
+    std::array<double, 2> bandSquare { 0.0, 0.0 };
+    double bandCoefficient = 0.004, fullCoefficient = 0.0004;
+    BandEnergy bandEnergy;
 
     fancy::dsp::Ballistics ballistics, hissBallistics;
     std::array<double, 2> hissEnvelope { 0.0, 0.0 };
@@ -198,7 +230,7 @@ private:
     // P6-DS-3: the filter design's inputs when it was last made; it's made again only when they move.
     double designedLogFreq = -1.0, designedWidth = -1.0, designedLowLogFreq = -1.0, designedLowWidth = -1.0;
     bool designedShelf = false;
-    std::array<BellCache, 2> bells, lowBells;
+    std::array<BellCache, 2> bells, lowBells, shelves;
 
     // P6-DS-6: while the two detectors have heard the same (L+R on a mono bus, or a mono or missing
     // sidechain) since the last reset, the left one runs and the right one's state is the left's,

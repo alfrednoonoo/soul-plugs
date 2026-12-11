@@ -54,6 +54,22 @@ Stereo render (fancy::FancyProcessor& processor, const Stereo& input, int blockS
     return output;
 }
 
+// The processor as a project saved at `revision` loads it (Phase 6 round 2: the tests of
+// revisions 1 and 2 behaviour pin it, since a new instance runs revision 3).
+void loadAtRevision (fancy::FancyProcessor& processor, int revision)
+{
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    xml->setAttribute (fancy::FancyProcessor::dspRevisionProperty, revision);
+
+    juce::MemoryBlock saved;
+    juce::AudioProcessor::copyXmlToBinary (*xml, saved);
+    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+    REQUIRE (processor.getDspRevision() == revision);
+}
+
 bool identical (const Stereo& a, const Stereo& b)
 {
     return a.left == b.left && a.right == b.right;
@@ -115,12 +131,14 @@ TEST_CASE ("DS-Mini: each profile sounds exactly like Fancy DS at the mapped set
 }
 #endif
 
+// Revision 2's mapping; revision 3's default is in tests/DsRound2Tests.cpp.
 TEST_CASE ("DS-Mini: the default cuts the test vocal's bursts by 6 dB or more and its vowels by under 0.5 dB", "[dsmini]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
     const Voice voice (-18.0);
 
     DsMiniProcessor mini;
+    loadAtRevision (mini, 2);
     const auto output = render (mini, voice.audio);
 
     const auto bursts = changeDb (voice.audio, output, voice.bursts);

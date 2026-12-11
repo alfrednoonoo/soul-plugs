@@ -40,8 +40,9 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (toggle ("link", "Link channels", true));
 
     // These change the latency, so they're deliberate settings, not something automation flips.
+    // Phase 6 round 2 (DS-7): "10 ms" and "15 ms" appended, so saved indices keep their meaning.
     layout.add (std::make_unique<Choice> (juce::ParameterID { "lookahead", 1 }, "Lookahead",
-                                          juce::StringArray { "Off", "1 ms", "2 ms", "5 ms" }, 0, ChoiceAttributes {}.withAutomatable (false)));
+                                          juce::StringArray { "Off", "1 ms", "2 ms", "5 ms", "10 ms", "15 ms" }, 0, ChoiceAttributes {}.withAutomatable (false)));
     layout.add (std::make_unique<Choice> (juce::ParameterID { "splitPhase", 1 }, "Split filter",
                                           juce::StringArray { "Minimum phase", "Linear phase" }, 0, ChoiceAttributes {}.withAutomatable (false)));
 
