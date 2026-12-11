@@ -1,0 +1,50 @@
+{
+  "name": "EQ revision 2 (EQ-S1 Character adds only its harmonics, EQ-S2 the dynamic hold, EQ-S4 spectral levels over 1/6 octave, Hann for Linear phase)",
+  "notes": "Revision 1 (what step 4 saves) against 2. s1: a full mix and a vocal with air, Subtle and Warm at Oversampling Off (revision 1 is darker; new-matched.wav evens the level). s2: an 808 or a bass guitar with band 2 a dynamic bell at its fundamental, Attack 1 ms, Release 20 ms, Range -6, Threshold 3-6 dB under the notes; and band 1's dynamic low shelf on a kick at its defaults. s4: a spectral bell on a cymbal-heavy drum bus and on a breathy vocal, Threshold just under the bed; if the ABX can't hear it, EqDsp::spectralSixthOctave goes off before release. s3: Auto gain on, a mix and a vocal, toggling a +6 dB low shelf at 100 Hz and a +6 dB high shelf at 8 kHz (judged in REAPER, since the trim settles over the first seconds). Bell shape and the long FIR lengths are new choices, compared in REAPER.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul EQ",
+      "path": "%FANCY_VST3%/Soul EQ.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-subtle": {
+          "Character": "Subtle"
+        },
+        "s1-warm": {
+          "Character": "Warm"
+        },
+        "s2-bass-bell": {
+          "Band 2 Type": "Band",
+          "Band 2 Freq": "80",
+          "Band 2 Gain": "0",
+          "Band 2 Q": "1",
+          "Band 2 Dynamic": "On",
+          "Band 2 Threshold": "-24",
+          "Band 2 Range": "-6",
+          "Band 2 Attack": "1",
+          "Band 2 Release": "20"
+        },
+        "s2-kick-shelf": {
+          "Band 1 Dynamic": "On"
+        },
+        "s4-spectral": {
+          "Band 3 Type": "Band",
+          "Band 3 Freq": "6000",
+          "Band 3 Gain": "0",
+          "Band 3 Q": "0.7",
+          "Band 3 Dynamic": "On",
+          "Band 3 Spectral": "On",
+          "Band 3 Threshold": "-40",
+          "Band 3 Range": "-6"
+        }
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <iostream>
+#include <memory>
 #include <random>
 #include <thread>
 #include <vector>
@@ -84,55 +85,55 @@ template <typename Callback>
 void forEachPlugin (Callback&& callback)
 {
    #if FANCY_HAS_KICKER
-    { KickerProcessor p; callback (p); }
+    { const auto p = std::make_unique<KickerProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_EXCITER
-    { ExciterProcessor p; callback (p); }
+    { const auto p = std::make_unique<ExciterProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_COMP
-    { CompProcessor p; callback (p); }
+    { const auto p = std::make_unique<CompProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_EQ
-    { EqProcessor p; callback (p); }
+    { const auto p = std::make_unique<EqProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_VERB
-    { VerbProcessor p; callback (p); }
+    { const auto p = std::make_unique<VerbProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_DELAY
-    { DelayProcessor p; callback (p); }
+    { const auto p = std::make_unique<DelayProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_MULTICOMP
-    { MultiCompProcessor p; callback (p); }
+    { const auto p = std::make_unique<MultiCompProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_FIR
-    { FirProcessor p; callback (p); }
+    { const auto p = std::make_unique<FirProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_GATE
-    { GateProcessor p; callback (p); }
+    { const auto p = std::make_unique<GateProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_LIMIT
-    { LimitProcessor p; callback (p); }
+    { const auto p = std::make_unique<LimitProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_DS
-    { DsProcessor p; callback (p); }
+    { const auto p = std::make_unique<DsProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_DSMINI
-    { DsMiniProcessor p; callback (p); }
+    { const auto p = std::make_unique<DsMiniProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_SATURE
-    { SatureProcessor p; callback (p); }
+    { const auto p = std::make_unique<SatureProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_TS
-    { TsProcessor p; callback (p); }
+    { const auto p = std::make_unique<TsProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_CHORUS
-    { ChorusProcessor p; callback (p); }
+    { const auto p = std::make_unique<ChorusProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_HARMONY
-    { HarmonyProcessor p; callback (p); }
+    { const auto p = std::make_unique<HarmonyProcessor>(); callback (*p); }
    #endif
    #if FANCY_HAS_ROOM
-    { RoomProcessor p; callback (p); }
+    { const auto p = std::make_unique<RoomProcessor>(); callback (*p); }
    #endif
 }
 
@@ -646,7 +647,9 @@ TEST_CASE ("A/B: a version 1 state loads with B as a copy of A, and renders bit-
         };
 
         // A fresh instance of the same plugin.
-       #define FANCY_CHECK_FRESH(Type) if (dynamic_cast<Type*> (&original) != nullptr) { Type fresh, current; check (fresh, current); return; }
+        // On the heap: every plugin's two instances on the stack of one function overflowed
+        // Windows' 1 MB (Phase 6 round 2, when EQ's adaptive Auto gain grew it).
+       #define FANCY_CHECK_FRESH(Type) if (dynamic_cast<Type*> (&original) != nullptr) { const auto fresh = std::make_unique<Type>(), current = std::make_unique<Type>(); check (*fresh, *current); return; }
        #if FANCY_HAS_KICKER
         FANCY_CHECK_FRESH (KickerProcessor)
        #endif

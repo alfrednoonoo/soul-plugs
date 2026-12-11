@@ -55,6 +55,11 @@ public:
     // In place: the output is the input delayed by the latency. sidechain may be null.
     void process (float* const* channels, int numChannels, int numSamples, const float* const* sidechain, int numSidechain) noexcept;
 
+    // Phase 6 round 2 (EQ-S4, EQ's revision 2): each bin's level is the power over 1/6 octave round
+    // it (at least three bins), calibrated on a sine, instead of the three bins round it. Off is
+    // the stage as it was, to the bit.
+    void setSixthOctave (bool shouldUse) noexcept { sixthOctave = shouldUse; }
+
     // The band's change at its deepest bin now, in dB (signed), for the graph's "now".
     double getDeepest (int band) const noexcept { return bandStates[(size_t) band].deepest; }
 
@@ -80,6 +85,11 @@ private:
     double rate = 48000.0;
     int bins = 513, hop = 256;
     double calibration = 1.0;
+
+    // EQ-S4: each bin's half-width in bins, the calibration for each half-width, and the running sum.
+    bool sixthOctave = false;
+    std::vector<int> halfWidth;
+    std::vector<double> widthCalibration, prefix;
 
     std::array<BandSpec, maxBands> bandSpecs {};
     std::array<DynamicSpec, maxBands> bandDynamics {};
