@@ -394,10 +394,15 @@ TEST_CASE ("release time doesn't depend on the FFT size", "[fir]")
 
 TEST_CASE ("a 1 kHz sidechain reduces only the bins near 1 kHz", "[fir]")
 {
+    // Phase 6 round 2: at revision 2 too, with the summed detector (FIR-S1).
+    const auto revision = GENERATE (0, 2);
+
     fir::Shared shared;
     setCurve (shared, fir::compressor, -40.0f);
 
-    SpectralEngine engine ({ 4096, false, false }, rate, shared);
+    SpectralEngine::Config config { 4096, false, false };
+    config.revision = revision;
+    SpectralEngine engine (config, rate, shared);
 
     fir::FrameSettings settings;
     settings.mode = fir::compressor;

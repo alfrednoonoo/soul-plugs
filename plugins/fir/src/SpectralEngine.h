@@ -53,7 +53,7 @@ public:
         bool midSide = false;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision. 0 is the engine as it was; 1 is step
-        // 4's (P6-FIR-1, 2 and 3). A change builds a new engine.
+        // 4's (P6-FIR-1, 2 and 3); 2 is round 2's (FIR-S1 to S4). A change builds a new engine.
         int revision = 0;
 
         bool operator== (const Config&) const = default;
@@ -124,6 +124,14 @@ public:
     // does. NaN when no power reaches it.
     static float smallestLoudestAt (float thresholdDb, double scale) noexcept;
 
+    // FIR-S5 (Phase 6 round 2): what EQ mode applies for a curve (dB at curveHz (i), curvePoints
+    // values) at this size, as a magnitude in dB at curveHz (i): the curve sampled at the bins as
+    // the engine does, Reduce artifacts' smoothing where the revision still uses it, and the
+    // analysis-synthesis kernel (the mask's impulse response times the windows' cross-correlation,
+    // the steady part of the overlap-add). Allocates; for the message thread and tests.
+    static void realisedCurve (int fftSize, bool lowLatency, int revision, double sampleRate, const float* curveDbAtPoints,
+                               bool reduceArtifacts, std::vector<float>& out);
+
 private:
 
     double perHop (double milliseconds) const noexcept;
@@ -140,6 +148,10 @@ private:
     // Phase 4 Wave 3: the framing, in fancy-core (docs/eq.md, decision 5 A).
     fancy::dsp::StftFrames framing;
     double levelScale = 1.0, powerScale = 1.0;
+
+    // FIR-S1 (revision 2): the five bins' summed power times this reads a sine's peak-bin power
+    // wherever it falls between bins (a sine on a bin and one half-way, averaged).
+    double loudestCalibration = 1.0;
 
     // The frame in progress.
     int frameChannels = 2;

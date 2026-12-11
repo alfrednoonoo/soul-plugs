@@ -1,0 +1,43 @@
+{
+  "name": "FIR revision 2 (FIR-S1 summed detector, FIR-S2 Subtract's SNR over 7 frames to 200 ms, FIR-S3 Resonance's detector 20 ms up and 40 ms down, FIR-S4 EQ mode without the smoothing)",
+  "notes": "Revision 1 (what step 4 saves) against 2. Threshold curves aren't parameters: in REAPER, set them with Learn or by hand on the old instance and copy the curve to the new one (the same project's state carries it). s1: a sung vocal with vibrato and a sustained violin, Compressor 4:1 with Threshold 6 dB under the held notes, then Gate a few dB under them with Floor -40; listen for tremolo and chopping. s2: a hissy recording in Subtract at 4096 and 8192 with a learned profile, the defaults; listen for chirps and whether the tone of the music changes. s3: a ringing snare or a whistling voice in Resonance, the defaults; S3's broadband check (Q2.7's test 3) is in CI. s4: an EQ curve with a narrow cut at 60 to 120 Hz at 4096; the heard line shows the difference.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul FIR",
+      "path": "%FANCY_VST3%/Soul FIR.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-compressor-4-1": {
+          "Mode": "Compressor",
+          "Compressor ratio": "4"
+        },
+        "s1-gate": {
+          "Mode": "Gate",
+          "Gate floor": "-40"
+        },
+        "s2-subtract-4096": {
+          "Mode": "Subtract",
+          "FFT size": "4096"
+        },
+        "s2-subtract-8192": {
+          "Mode": "Subtract",
+          "FFT size": "8192"
+        },
+        "s3-resonance": {
+          "Mode": "Resonance"
+        },
+        "s4-eq-4096": {
+          "Mode": "EQ",
+          "FFT size": "4096"
+        }
+      }
+    }
+  }
+}
