@@ -423,3 +423,15 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged. No parameter, latency or layout change.
 - **Tests:** `tests/FirP6Tests.cpp` against `tests/LegacyFirV174Engine.*`, a frozen v1.7.4 engine.
 - **CPU** (`fir p6 cpu`, run 46561627384, 4096, v1.7.4 against today in the same run), Windows / Mac: EQ −19 % / −25 %, Gate −11 % / −6 %, Compressor −4 % / −6 %, Subtract −14 % / −37 %, Resonance unchanged.
+
+## Phase 6 round 2 (revision 2)
+
+Design: `docs/phase6-design/fir.md` (approved 8 December 2026), with its *As built*. New instances run revision 2; revisions 0 and 1 render as before.
+
+- **S1:** Gate's and Compressor's detector is the five bins' summed power times a calibration (`loudestCalibration`, worked out at construction from the analysis window: a sine on a bin and half-way, averaged), so a sine reads its level within 0.01 dB wherever it falls. Gate's thresholds compare as before.
+- **S2:** Subtract's a priori SNR constant is `max(10 + 190 Smoothing, min(7 hops, 200 ms))`.
+- **S3:** Resonance's detector rises with a 20 ms constant and falls with 40 ms.
+- **S4:** EQ mode skips Reduce artifacts' smoothing; the checkbox is greyed there with a tooltip, and its value is kept.
+- **S5:** `SpectralEngine::realisedCurve` gives the response EQ mode applies, which FirGraph draws dashed in #DEC4EC, labelled "heard".
+- **State:** unchanged; no parameter, latency or layout change.
+- **Tests:** `tests/FirRound2Tests.cpp` and S3's in `tests/FirQ27Tests.cpp`, against `tests/LegacyFirV175Engine.*`.

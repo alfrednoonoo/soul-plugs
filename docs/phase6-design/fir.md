@@ -110,3 +110,21 @@ Both are parameter items deferred to step 6, waiting to be chosen. Two findings 
 ## 8. Order of work and release
 
 One push: revision 1 (S1, S2, S3, S4), the realised curve and the greyed checkbox, tests (a legacy render per mode at revision 0, the parameter count unchanged), manual and checklist. Then the A/Bs on your clips, S3's test 3 first. Nothing here needs `core.md`'s engine.
+
+## As built (11 December 2026, branch `p6-fir-rev`)
+
+One push, as section 8 says. Code: `plugins/fir/src/SpectralEngine.*`, `FirShared.h` (`latestDspRevision = 2`), `FirGraph.*` (S5), `FirEditor.*` (S4's checkbox), `fancy-core/include/fancy/dsp/StftFrames.h` (the windows exposed, read-only). Tests: `tests/FirRound2Tests.cpp` and S3's test in `tests/FirQ27Tests.cpp`, against `tests/LegacyFirV175Engine.*` (the engine before round 2). A/B file: `docs/research/phase6/ab/fir-round2.json` (`"old": 1`).
+
+- **Revision 2, not 1.** Step 4 had already used revision 1 (P6-FIR-1, 2 and 3), so this note's "revision 1" is revision 2; revisions 0 and 1 render as before round 2, checked to the bit in every mode at 1024 and 4096.
+- **S1:** `measureLoudest` sums the five bins' power and multiplies by `loudestCalibration`, worked out at construction from the engine's own analysis window (a sine on a bin and half-way, against its loudest bin on a bin). Model: within 0.006 dB at every offset, at every size, Low latency's window too. `smallestLoudestAt` needed no change: the summed power is in the same units, so Gate's thresholds compare as before.
+- **S2** as designed. At 4096 the 7 frames are 149 ms, so the cap of 200 ms applies from 8192. At 1024 and 2048 the default Smoothing's 76.5 ms is longer, so they render as revision 1 to the bit (tested).
+- **S3** as designed: the rise and fall constants replace the 80 ms one at revision 2. Q2.7's tests 2 to 5 run at revisions 0 and 2.
+- **S4** as designed. The checkbox is greyed (alpha 0.4, disabled) only in EQ mode at revision 2.
+- **S5:** `SpectralEngine::realisedCurve` works the response out exactly rather than by measuring: the mask's circular impulse response times the windows' cross-correlation, normalised at lag 0, transformed at 4N (at least 65536) points. It meets the model's measured response within 0.06 dB (60 Hz at 4096: -7.11 against -7.05). FirGraph recomputes it when the shown EQ curve's version, the size, the revision, Low latency, Reduce artifacts or the rate changes, and draws it after the curve, before the points.
+- **Test figures** (from the models, measured as the tests do):
+  - S1: Compressor 2:1 at -30 on a -20 dB sine gives 5.00 dB at 0, ¼ and ½ a bin (revision 1 half-way: 3.95). The vibrato note through Gate at -21: the output's 1024-sample level dips at most 1.41 dB (revision 1: 41 dB).
+  - S2: residual -17.3 dB at 4096 and -17.5 at 8192 (revision 1: -15.4, -15.0); a -50 dBFS tone loses 0.57 dB either way.
+  - S3: the tone's 5 dB of cut, timed to the frame's end and over two noise draws, 69 to 112 ms after the onset, and under 1 dB 209 to 231 ms after the end; revision 0 is 43 to 64 ms later each time. The note's 21 and 149 ms were timed from frame centres on one draw, so the test checks bounds with a hop's margin and that revision 2 is at least 20 ms sooner.
+  - S4/S5: the engine's measured response meets `realisedCurve` within 0.2 dB at 1024, 4096 and 16384, revisions 1 and 2, for cuts at 60 Hz and 1 kHz.
+- **Not built as tests:** S2's chirps per second (the residual and tone tests stand in for it) and S4's brickwall's unexplained part (no new check: S4 only removes a smoothing).
+- **Memory and CPU:** S1 adds a sum of five per bin in Gate and Compressor; the calibration's DFT runs once per engine (about 1 M operations at 32768, on the engine-building thread).

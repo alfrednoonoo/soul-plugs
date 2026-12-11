@@ -19,7 +19,7 @@ EQ, Gate and Compressor each keep their own curve, so changing mode doesn't lose
 
 The grey fill is the input's spectrum, and the orange line is the output's, read the same way as Soul EQ's analyzer. A -12 dBFS sine reads -12 dB.
 
-The coloured line is the mode's curve, or the noise profile in Subtract. In Compressor, yellow below the 0 dB line shows the gain reduction at each frequency, and the green line is the ratio curve (see Ratio curve). The legend at the top right names each line.
+The coloured line is the mode's curve, or the noise profile in Subtract. In EQ mode a light purple dashed line, **heard**, shows what the curve does at the FFT size in use: a narrow cut drawn at 60 Hz is heard at about -7 dB at 4096 and hardly at all at 1024, because a frame that short can't tell 60 Hz from its neighbours. Raise the FFT size until the heard line follows the curve. In Compressor, yellow below the 0 dB line shows the gain reduction at each frequency, and the green line is the ratio curve (see Ratio curve). The legend at the top right names each line.
 
 Double-click the top or bottom number on the left to type the graph's range.
 
@@ -56,7 +56,7 @@ Attack and Release are time constants, the time to reach about 63 % of the chang
 
 **Learn** (top row, Gate and Compressor modes): play the track and click it. Over 3 s it measures each third of an octave and places the threshold curve: the Gate's just over the steady noise (6 dB above the quietest fifth of what it heard), the Compressor's at the loud parts (where the level is 80 % of the time). The points stay editable, and Undo takes the whole curve back. Click again to stop.
 
-Each frequency is judged by the loudest level within two of its neighbours. That way a tone opens or ducks as a whole, rather than losing its edges.
+Each frequency is judged by the level of the five frequencies round it, added together. That way a tone opens or ducks as a whole, rather than losing its edges, and reads its true level wherever it falls between two of the FFT's frequencies, so a sung note's vibrato doesn't make it pump. (A Soul FIR inserted before 1.7.6 takes the loudest of the five instead, which reads a tone up to 2 dB low between frequencies.)
 
 ## Ratio curve
 
@@ -161,7 +161,7 @@ At 48 kHz, 2048 is 42.7 ms, and 4096 is 85.3 ms. The header shows the current la
 
 Changing FFT size, Low latency or Convolve L/R builds a new engine in the background, then crossfades to it. Changing between the other modes is immediate.
 
-**Reduce artifacts** smooths the gain across neighbouring frequencies, which keeps sharp curves from ringing. It's on by default.
+**Reduce artifacts** smooths the gain across neighbouring frequencies, which keeps sharp curves from ringing. It's on by default. In EQ mode it's greyed: the curve doesn't move, so there are no artifacts to reduce, and smoothing it would only make a narrow cut shallower. Its tick is kept for the other modes. (A Soul FIR inserted before 1.7.6 still smooths in EQ mode.)
 
 ## Gain
 
@@ -221,6 +221,15 @@ The header has, between the I/O pill and the output knob:
 - **≈ Compare** plays the input instead of the output, at the volume that matches the output's loudness, so you hear what the plugin does without a change in loudness fooling you. While it's on, the button is lit and shows the matching gain, such as **+2.4 dB**. The match is measured while Compare is off, over the last 3 seconds, and holds while it's on; it stays within ±24 dB, and isn't updated while either signal is quieter than -70 LUFS. Compare isn't a parameter: it can't be automated, isn't saved and turns off when you close the window. It's separate from **ON**.
 
 Drawing or editing a curve, clearing it, and learning or clearing a noise profile are undo steps too, and A and B each keep their own curves and profile.
+
+## New in 1.7.6
+
+A Soul FIR you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+- **Gate and Compressor** read a tone's level the same wherever it falls between the FFT's frequencies (see Gate and Compressor). A held note with vibrato no longer pumps in Compressor or chops in Gate. Steady noise reads about 3 dB higher than before, so a threshold set by ear for noise may want raising.
+- **Subtract** follows its noise estimate over at least seven frames (at most 200 ms) at large FFT sizes. From 4096 up the leftover noise meets Reduction within about 1 dB, where it sat 2.5 to 3 dB above it, with fewer chirps. At 1024 and 2048 nothing changes.
+- **Resonance** notices a resonance in 20 ms and lets go of it in 40 ms (80 ms both ways before), so Attack and Release set the speed: a ring is cut sooner and let go sooner after it stops.
+- **EQ mode** doesn't smooth its curve (Reduce artifacts is greyed there), so narrow cuts are deeper, and the graph draws what you hear (see The graph).
 
 ## New in 1.7.5
 

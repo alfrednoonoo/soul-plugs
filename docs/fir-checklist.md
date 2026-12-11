@@ -147,3 +147,12 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [ ] Subtract with Mid/Side on a stereo recording with hiss: one Learn captures both; the hiss comes down, and Clear removes both profiles. Adaptive works on each separately.
 - [ ] Resonance with Mid/Side: a ring panned to the centre is cut in the mid only.
 - [ ] On a mono track, Mid/Side changes nothing. Convolve L/R hides the Mid | Side switch.
+
+## Phase 6 round 2 (revision 2)
+
+- [ ] Open a project saved with 1.7.5 that uses Soul FIR in each mode: it sounds as before, and in EQ mode Reduce artifacts isn't greyed.
+- [ ] Insert a new Soul FIR. EQ mode: Reduce artifacts is greyed, with the tooltip "Not used in EQ mode: the curve doesn't move, so there are no artifacts to reduce."; its tick stays as it was, and Gate mode shows it normal again.
+- [ ] EQ mode: the legend reads heard, input, output, curve; the heard line is light purple and dashed. Draw a narrow cut at 60 Hz: at 4096 the heard line dips to about -7 dB, at 1024 hardly at all, at 16384 close to the curve. Low latency changes it a little.
+- [ ] Compressor 4:1 on a sung note with vibrato, Threshold 6 dB under it: no tremolo. Gate a few dB under it, Floor -40: it never chops.
+- [ ] Subtract at 8192 on a hissy recording: the leftover hiss is smoother (fewer chirps) than in an old instance at the same settings.
+- [ ] Resonance on a ringing snare or a voice with a whistle: the cut comes in and lets go sooner than in an old instance.

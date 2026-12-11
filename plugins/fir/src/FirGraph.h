@@ -5,6 +5,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <tuple>
 #include <vector>
 
 juce::Colour modeColour (int mode);
@@ -171,6 +172,13 @@ private:
 
     // Phase 4 Wave 2 (items 27 and 28).
     TwoWaySwitch curveSwitch { "Threshold", "Ratio" };
+
+    // Phase 6 round 2 (FIR-S5, mockup 95): what EQ mode applies at this size, at curveHz (i), worked
+    // out again when the curve, size, revision, Low latency, Reduce artifacts or rate changes.
+    std::vector<float> heardDb;
+    std::tuple<int, int, int, int, bool, bool, double> heardKey { -1, -1, 0, 0, false, false, 0.0 };
+    void updateHeard();
+    void paintHeard (juce::Graphics& g);
     bool editsRatio = false, sideShown = false;
     double knobRatio = 2.0;
     int selectedPoint = -1;

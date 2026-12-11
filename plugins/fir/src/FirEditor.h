@@ -122,7 +122,7 @@ private:
     fancy::ui::Knob learnLengthKnob, drawerOutputKnob;
     fancy::ui::ParamCheckbox midSideCheckbox;
 
-    int shownMode = -1;
+    int shownMode = -1, shownRevision = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FirEditor)
 };

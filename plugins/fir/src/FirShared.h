@@ -44,8 +44,11 @@ constexpr int firstStagedSize = 8192;
 constexpr int firstStagedSizeRevision1 = 1024;
 
 // Phase 6 (P6-CORE-1): Soul FIR's newest DSP revision. 1: the suite's own split transforms
-// (P6-FIR-1), stereo and key as pairs (P6-FIR-2) and P6-FIR-3's staging.
-constexpr int latestDspRevision = 1;
+// (P6-FIR-1), stereo and key as pairs (P6-FIR-2) and P6-FIR-3's staging. 2: Phase 6 round 2
+// (docs/phase6-design/fir.md): Gate and Compressor read the summed main lobe (FIR-S1), Subtract's
+// a priori SNR over at least 7 frames, at most 200 ms (FIR-S2), Resonance's detector rises in
+// 20 ms and falls in 40 ms (FIR-S3), and EQ mode skips Reduce artifacts' smoothing (FIR-S4).
+constexpr int latestDspRevision = 2;
 
 constexpr double curveLowHz = 20.0, curveHighHz = 24000.0;
 constexpr int curvePoints = 512;

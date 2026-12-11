@@ -3,6 +3,7 @@
 #include "Curve.h"
 
 #include <fancy/dsp/Compression.h>
+#include <fancy/dsp/RealFft.h>
 
 #include <algorithm>
 #include <bit>
@@ -89,6 +90,39 @@ SpectralEngine::SpectralEngine (const Config& config, double sampleRate, Shared&
     framing.prepare ({ frameLength, config.lowLatency, config.convolve, extra, numStages, config.revision >= 1 });
     levelScale = framing.getLevelScale();
     powerScale = framing.getPowerScale();
+
+    // FIR-S1: a unit sine's power in its loudest bin when it sits on a bin, against the five bins'
+    // sum on a bin and half-way, averaged.
+    if (config.revision >= 2)
+    {
+        const auto& window = framing.getAnalysisWindow();
+        const auto k0 = fftLength / 8;
+        auto peak = 0.0, sums = 0.0;
+
+        for (const auto offset : { 0.0, 0.5 })
+        {
+            for (int k = k0 - detectorReach; k <= k0 + detectorReach; ++k)
+            {
+                auto re = 0.0, im = 0.0;
+
+                for (int n = 0; n < frameLength; ++n)
+                {
+                    const auto x = (double) window[(size_t) n] * std::cos (2.0 * std::numbers::pi * ((double) k0 + offset) * (double) n / (double) fftLength);
+                    const auto angle = 2.0 * std::numbers::pi * (double) k * (double) n / (double) fftLength;
+                    re += x * std::cos (angle);
+                    im -= x * std::sin (angle);
+                }
+
+                const auto power = re * re + im * im;
+                sums += power;
+
+                if (offset == 0.0 && k == k0)
+                    peak = power;
+            }
+        }
+
+        loudestCalibration = peak / (0.5 * sums);
+    }
 
     for (auto& spectrum : spectra)
         spectrum.assign ((size_t) fftLength * 2, 0.0f);
@@ -189,6 +223,25 @@ void SpectralEngine::measureLoudest (const std::vector<float>& spectrum) noexcep
 {
     for (int k = 0; k < bins; ++k)
         scratch[(size_t) k] = binPower (spectrum, k);
+
+    // FIR-S1 (revision 2): the summed main lobe, calibrated, so a tone between bins or with
+    // vibrato reads steady. Steady noise reads 2.8 dB higher than its loudest bin did.
+    if (engineConfig.revision >= 2)
+    {
+        const auto calibration = (float) loudestCalibration;
+
+        for (int k = 0; k < bins; ++k)
+        {
+            auto sum = 0.0f;
+
+            for (int j = std::max (0, k - detectorReach); j <= std::min (bins - 1, k + detectorReach); ++j)
+                sum += scratch[(size_t) j];
+
+            detectorPowers[(size_t) k] = sum * calibration;
+        }
+
+        return;
+    }
 
     for (int k = 0; k < bins; ++k)
     {
@@ -958,7 +1011,14 @@ void SpectralEngine::computeMasks() noexcept
             for (int k = 0; k < bins; ++k)
                 scratch[(size_t) k] = binPower (spectrum, k) * (float) powerScale;
 
-            const auto dd = std::exp (-((double) hop / rate) / (0.001 * (10.0 + 190.0 * settings.smoothing)));
+            // FIR-S2 (revision 2): at least 7 frames, at most 200 ms, where Smoothing's own constant
+            // is shorter.
+            auto constantMs = 10.0 + 190.0 * settings.smoothing;
+
+            if (engineConfig.revision >= 2)
+                constantMs = std::max (constantMs, std::min (7000.0 * (double) hop / rate, 200.0));
+
+            const auto dd = std::exp (-((double) hop / rate) / (0.001 * constantMs));
             const auto keyCoefficient = perHop (50.0);
             const auto release = perHop (settings.subReleaseMs);
             const auto floorGain = settings.reductionGain;
@@ -1021,7 +1081,8 @@ void SpectralEngine::computeMasks() noexcept
             }
         }
 
-        if (settings.reduceArtifacts)
+        // FIR-S4 (revision 2): EQ mode's curve doesn't move, so it has no artifacts to reduce.
+        if (settings.reduceArtifacts && ! (settings.mode == eq && engineConfig.revision >= 2))
         {
             std::copy (result.begin(), result.end(), scratch.begin());
 
@@ -1051,6 +1112,7 @@ namespace
 {
 constexpr double resonanceToleranceDb = 4.0; // how far a bin must stand above its envelope
 constexpr double resonanceDetectorMs = 80.0; // the detector's own smoothing
+constexpr double resonanceRiseMs = 20.0, resonanceFallMs = 40.0; // FIR-S3, revision 2
 constexpr int resonanceCore = 2;             // bins either side left out of a bin's envelope
 constexpr int resonancePasses = 2;           // extra passes with levels clipped at envelope + tolerance
 constexpr double widestOctaves = 2.0, narrowestOctaves = 1.0 / 3.0;
@@ -1134,6 +1196,10 @@ void SpectralEngine::computeResonance (int domain, double* reductionColumns) noe
 
     const auto detector = perHop (resonanceDetectorMs);
 
+    // FIR-S3 (revision 2): rise in 20 ms and fall in 40, so Attack and Release set the speed.
+    const auto twoSpeed = engineConfig.revision >= 2;
+    const auto rise = perHop (resonanceRiseMs), fall = perHop (resonanceFallMs);
+
     if (! started)
         std::fill (reductionState.begin(), reductionState.end(), 0.0f);
 
@@ -1145,7 +1211,11 @@ void SpectralEngine::computeResonance (int domain, double* reductionColumns) noe
         const auto reach = (below + (double) scratch[(size_t) k] + above) / 3.0;
 
         auto& value = detectorState[(size_t) k];
-        value = started ? (float) ((double) value + (reach - (double) value) * detector) : (float) reach;
+
+        if (twoSpeed)
+            value = started ? (float) ((double) value + (reach - (double) value) * (reach > (double) value ? rise : fall)) : (float) reach;
+        else
+            value = started ? (float) ((double) value + (reach - (double) value) * detector) : (float) reach;
 
         resLevel[(size_t) k] = (float) (10.0 * std::log10 (std::max ((double) value, powerFloor)));
     }
@@ -1408,6 +1478,106 @@ void SpectralEngine::process (const float* inLeft, const float* inRight, const f
             outRight[i] = numChannels > 1 ? framing.read (1) : outLeft[i];
             framing.clear (1);
         }
+    }
+}
+
+// FIR-S5 (Phase 6 round 2) -------------------------------------------------------------------
+//
+// With a mask G that doesn't move, the overlap-add's steady response is a filter whose impulse
+// response is G's (circular, so taken for lags -(N - 1) to N - 1) times the cross-correlation of
+// the synthesis and analysis windows, normalised so lag 0 is 1 (the windows' product overlap-adds
+// to a constant). docs/research/phase6/sound/fir-sound-model.py section 5 measures the same thing.
+void SpectralEngine::realisedCurve (int fftSize, bool lowLatency, int revision, double sampleRate, const float* curveDbAtPoints,
+                                    bool reduceArtifacts, std::vector<float>& out)
+{
+    const auto n = fftSize;
+    const auto order = (int) std::lround (std::log2 ((double) n));
+
+    // The mask as the engine samples it.
+    std::vector<double> gain ((size_t) n / 2 + 1);
+
+    for (int k = 0; k <= n / 2; ++k)
+    {
+        const auto hz = (double) k * sampleRate / (double) n;
+        const auto position = curvePosition (std::max (hz, curveLowHz));
+        const auto index = std::min ((int) position, curvePoints - 2);
+        const auto fraction = (float) (position - (double) index);
+        const auto low = curveDbAtPoints[index], high = curveDbAtPoints[index + 1];
+
+        gain[(size_t) k] = std::pow (10.0, (double) (low + fraction * (high - low)) / 20.0);
+    }
+
+    if (reduceArtifacts && revision < 2)
+    {
+        const auto copy = gain;
+
+        for (size_t k = 1; k + 1 < copy.size(); ++k)
+            gain[k] = 0.25 * copy[k - 1] + 0.5 * copy[k] + 0.25 * copy[k + 1];
+    }
+
+    // Its impulse response, circular.
+    fancy::dsp::RealFft fft;
+    fft.prepare (order);
+
+    std::vector<fancy::dsp::RealFft::Complex> bins ((size_t) n / 2 + 1);
+    std::vector<float> response ((size_t) n);
+
+    for (size_t k = 0; k < bins.size(); ++k)
+        bins[k] = { (float) (gain[k] / (double) n), 0.0f };
+
+    fft.inverse (bins.data(), response.data());
+
+    // The windows' cross-correlation, through transforms of twice the length.
+    fancy::dsp::StftFrames framing;
+    framing.prepare ({ n, lowLatency, false, 0, 1, false });
+
+    fancy::dsp::RealFft doubled;
+    doubled.prepare (order + 1);
+
+    std::vector<float> padded ((size_t) n * 2, 0.0f);
+    std::vector<fancy::dsp::RealFft::Complex> analysis ((size_t) n + 1), synthesis ((size_t) n + 1);
+
+    std::copy (framing.getAnalysisWindow().begin(), framing.getAnalysisWindow().end(), padded.begin());
+    doubled.forward (padded.data(), analysis.data());
+    std::copy (framing.getSynthesisWindow().begin(), framing.getSynthesisWindow().end(), padded.begin());
+    doubled.forward (padded.data(), synthesis.data());
+
+    for (size_t k = 0; k < analysis.size(); ++k)
+        synthesis[k] = synthesis[k] * std::conj (analysis[k]);
+
+    std::vector<float> correlation ((size_t) n * 2);
+    doubled.inverse (synthesis.data(), correlation.data());
+
+    // The realised impulse response, laid out circularly in a longer transform for a fine grid.
+    const auto longOrder = std::max (order + 2, 16);
+    const auto longSize = 1 << longOrder;
+
+    std::vector<float> kernel ((size_t) longSize, 0.0f);
+    const auto zeroLag = (double) correlation[0];
+
+    for (int lag = -(n - 1); lag <= n - 1; ++lag)
+    {
+        const auto g = (double) response[(size_t) ((lag + n) % n)];
+        const auto r = (double) correlation[(size_t) ((lag + 2 * n) % (2 * n))];
+        kernel[(size_t) ((lag + longSize) % longSize)] = (float) (g * r / zeroLag);
+    }
+
+    fancy::dsp::RealFft longFft;
+    longFft.prepare (longOrder);
+
+    std::vector<fancy::dsp::RealFft::Complex> spectrum ((size_t) longSize / 2 + 1);
+    longFft.forward (kernel.data(), spectrum.data());
+
+    out.resize ((size_t) curvePoints);
+
+    for (int i = 0; i < curvePoints; ++i)
+    {
+        const auto position = std::min (curveHz (i) * (double) longSize / sampleRate, (double) longSize / 2 - 1.0);
+        const auto index = (int) position;
+        const auto fraction = position - (double) index;
+        const auto magnitude = (1.0 - fraction) * (double) std::abs (spectrum[(size_t) index]) + fraction * (double) std::abs (spectrum[(size_t) index + 1]);
+
+        out[(size_t) i] = (float) (20.0 * std::log10 (std::max (magnitude, 1.0e-6)));
     }
 }
 
