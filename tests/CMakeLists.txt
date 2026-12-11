@@ -47,7 +47,7 @@ if("FANCY_HAS_FIR=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_GATE=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE GateTests.cpp GateW1Tests.cpp GateW2Tests.cpp GateW2bTests.cpp GateW3Tests.cpp GateP6Tests.cpp LegacyGateDsp.cpp LegacyGateW2bDsp.cpp LegacyGateV174Dsp.cpp)
+    target_sources(fancy-tests PRIVATE GateTests.cpp GateW1Tests.cpp GateW2Tests.cpp GateW2bTests.cpp GateW3Tests.cpp GateP6Tests.cpp GateRound2Tests.cpp LegacyGateDsp.cpp LegacyGateW2bDsp.cpp LegacyGateV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_LIMIT=1" IN_LIST fancy_screen_defs)

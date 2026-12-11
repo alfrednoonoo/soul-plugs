@@ -815,7 +815,11 @@ GateEditor::GateEditor (GateProcessor& processor)
       riseKnob (parameter ("rise"), "Rise", gateYellow, Knob::tightStyle),
       boostKnob (parameter ("boost"), "Boost", gateYellow, Knob::tightStyle),
       upRatioKnob (parameter ("upRatio"), "Up ratio", gateYellow, Knob::smallStyle),
-      ceilingDropdown (parameter ("ceiling"))
+      ceilingDropdown (parameter ("ceiling")),
+      slopeDropdown (parameter ("detSlope")),
+      lengthDropdown (parameter ("lookLength")),
+      kneeKnob (parameter ("knee"), "Knee", gateYellow, Knob::smallStyle),
+      hitDecayKnob (parameter ("hitDecay"), "Hit decay", gateYellow, Knob::smallStyle)
 {
     auto& body = getBody();
 
@@ -912,10 +916,23 @@ GateEditor::GateEditor (GateProcessor& processor)
     latencyLabel.setBounds (294, 9, 86, 24);
     editLink.setBounds (382, 9, 60, 24);
     modeLabel.setBounds (450, 9, 36, 24);
-    editLink.onClick = [this] { drawer.setVisible (! drawer.isVisible()); };
+    editLink.onClick = [this]
+    {
+        if (! drawer.isVisible())
+            showDrawerPage (0);
+
+        drawer.setVisible (! drawer.isVisible());
+    };
     body.addAndMakeVisible (editLink);
 
     drawer.setBounds (centreX, envelopeY - 4, centreWidth, lowerY + lowerHeight - envelopeY + 4);
+
+    // Phase 6 round 2: the pages fill the drawer and pass clicks between their controls through.
+    for (auto* page : { &generalPage, &extraPage })
+    {
+        page->setBounds (drawer.getLocalBounds());
+        page->setInterceptsMouseClicks (false, true);
+    }
 
     midiInCheckbox.setBounds (18, 50, 140, 20);
     midiInCheckbox.setLabelHeight (12.0f);
@@ -954,9 +971,9 @@ GateEditor::GateEditor (GateProcessor& processor)
 
     for (juce::Component* item : std::initializer_list<juce::Component*> { &midiInCheckbox, &midiInNote, &learnButton, &learnNote, &ratioKnob, &deBleedKnob, &drawerNote,
                                                                            &ceilingLabel, &ceilingDropdown })
-        drawer.addAndMakeVisible (item);
+        generalPage.addAndMakeVisible (item);
 
-    drawer.addChildComponent (upRatioKnob);
+    generalPage.addChildComponent (upRatioKnob);
 
     body.addChildComponent (drawer);
 
@@ -972,7 +989,40 @@ GateEditor::GateEditor (GateProcessor& processor)
     syncShapeKnob.setTooltip ("How long each opening lasts, as a share of the step, whatever Threshold is.");
 
     for (juce::Component* item : std::initializer_list<juce::Component*> { &syncCaption, &syncRateLabel, &syncRateDropdown, &syncShapeKnob })
-        drawer.addChildComponent (item);
+        generalPage.addChildComponent (item);
+
+    // Phase 6 round 2 (mockup 91): the Extra page, in drawer coordinates.
+    styleLabel (slopeLabel, "Filter slope", colours::textSecondary, juce::Justification::centredLeft, 13.0f);
+    slopeLabel.setBounds (18, 50, 90, 24);
+    slopeDropdown.setBounds (108, 50, 120, 24);
+    slopeDropdown.setTooltip ("How steeply Lowpass and Highpass cut what the detector hears.");
+    styleLabel (lengthLabel, "Lookahead", colours::textSecondary, juce::Justification::centredLeft, 13.0f);
+    lengthLabel.setBounds (18, 86, 90, 24);
+    lengthDropdown.setBounds (108, 86, 120, 24);
+    lengthDropdown.setTooltip ("How far ahead the gate looks when Lookahead is on. This is the latency it adds.");
+    addLatencyNote (lengthDropdown);
+    styleLabel (extraNote, "Filter slope steepens Lowpass and Highpass. Lookahead sets the latency when it's on: 10 ms suits drums.",
+                colours::textSecondary, juce::Justification::topLeft, 11.0f);
+    extraNote.setBounds (18, 122, 220, 44);
+
+    kneeKnob.setBounds (ratioKnob.getBounds());
+    kneeKnob.setTooltip ("Rounds the expander's corner over this many dB around Threshold, so it starts to turn the sound down gently. No effect at inf:1.");
+    hitDecayKnob.setBounds (deBleedKnob.getBounds());
+    hitDecayKnob.setTooltip ("Louder hits release longer and softer hits sooner, around Release for a typical hit. At 100 %, a hit 6 dB louder releases twice as long.");
+    styleLabel (extraKnobNote, "Knee rounds the expander's corner (Ratio under inf:1). Hit decay gives louder hits a longer release.",
+                colours::textSecondary, juce::Justification::topLeft, 11.0f);
+    extraKnobNote.setBounds (300, 160, 190, 44);
+
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &slopeLabel, &slopeDropdown, &lengthLabel, &lengthDropdown, &extraNote,
+                                                                           &kneeKnob, &hitDecayKnob, &extraKnobNote })
+        extraPage.addAndMakeVisible (item);
+
+    drawer.addAndMakeVisible (generalPage);
+    drawer.addChildComponent (extraPage);
+
+    drawerTabs.setBounds (90, 13, 150, 22);
+    drawerTabs.onChange = [this] (int page) { showDrawerPage (page); };
+    drawer.addAndMakeVisible (drawerTabs);
 
     history.onColumns = [this] (const GateDsp::HistoryColumn* columns, int count) { learnFrom (columns, count); };
 
@@ -1068,6 +1118,20 @@ void GateEditor::updateLocks()
     lowpassKnob.setTooltip (multiband ? juce::String (bandsFilterNote) : juce::String {});
     highpassKnob.setTooltip (multiband ? juce::String (bandsFilterNote) : juce::String {});
     deBleedKnob.setTooltip (multiband ? bandsFilterNote : deBleedTip);
+
+    // Phase 6 round 2: Knee is the expander's (Ratio under inf:1, not Upward); Filter slope is out
+    // with bands, as the cuts are; the top row's latency is the length chosen.
+    const auto expanderOn = targets.ratio < GateDsp::infiniteRatio && ! targets.upward && ! targets.duck && ! transient;
+    kneeKnob.setAlpha (expanderOn ? 1.0f : 0.4f);
+    slopeDropdown.setAlpha (multiband ? 0.4f : 1.0f);
+    latencyLabel.setText (targets.lookaheadLengthMs < GateDsp::lookaheadMs ? "(+10 ms latency)" : "(+50 ms latency)", juce::dontSendNotification);
+}
+
+void GateEditor::showDrawerPage (int page)
+{
+    drawerTabs.setSelected (page);
+    generalPage.setVisible (page == 0);
+    extraPage.setVisible (page == 1);
 }
 
 void GateEditor::updateSyncGroup()
@@ -1221,6 +1285,19 @@ void GateEditor::showUpwardDrawerPreview()
     drawer.setVisible (true);
     updateLocks();
     updateSyncGroup();
+}
+
+void GateEditor::showExtraPagePreview()
+{
+    // mockup 91: a tom with spill, the steeper filters and the 10 ms lookahead, Hit decay at 50 %.
+    showPreview (false);
+    setValue (parameter ("detSlope"), 1.0f);
+    setValue (parameter ("lookLength"), 1.0f);
+    setValue (parameter ("hitDecay"), 50.0f);
+    setValue (parameter ("knee"), 6.0f);
+    drawer.setVisible (true);
+    showDrawerPage (1);
+    updateLocks();
 }
 
 void GateEditor::showBandsPreview()

@@ -91,6 +91,13 @@ Turning MIDI off, or changing Lookahead, ends a sounding note.
 - **Ceiling**, under Learn: Off, or -12 to 0 dBTP. It holds the output's true peak under that level, in every mode; Upward is what needs it, since its boost can push peaks over 0 dBFS. Pick a value from the list, or choose **Type a value...** (or Ctrl-click it) to type one. Off is out of the path and adds no latency; on adds a little, which the host compensates.
 - **Up ratio** takes Ratio's place while Mode is Upward (see Upward mode). Gate's Ratio keeps its own value.
 
+The drawer has two pages, picked by **General** and **Extra** at its top; it opens on General, which holds everything above. **Extra** holds:
+
+- **Filter slope:** 12, 24 or 48 dB/oct, how steeply Lowpass and Highpass cut what the detector hears. 12 is as before. 48 keeps a kick out of a snare's gate with Highpass only a little above it. Out with Bands 2 or 3, as the cuts are.
+- **Lookahead:** 50 or 10 ms, how far ahead the gate looks while Lookahead is ticked, which is the latency it adds. 10 ms suits drums. Pre-open can't be longer than this: past 10 ms it acts as 10 ms. The top row's note shows the latency chosen.
+- **Knee:** 0 to 20 dB. Rounds the expander's corner (Ratio under inf:1) over this many dB around Threshold, so it starts to turn the sound down gently. 0 is the hard corner. Dimmed at inf:1, in Duck and Upward, and with the Transient detector, where it has no effect.
+- **Hit decay:** 0 to 100 %. Louder hits release longer and softer ones sooner, around Release for a typical hit: at 100 %, a hit 6 dB louder than usual releases twice as long, one 6 dB softer half as long, never under a quarter or over four times Release. The typical hit follows what you play. Each hit is measured over the Velocity window; with MIDI trigger, the note's velocity is its level. 0 % is as before.
+
 ## Transient detector
 
 The **Detector** switch in the Range card's title row picks how the gate decides to open. **Level** is the gate as it always was: it opens when the level reaches Threshold (peak, or RMS with RMS size). **Transient** opens on a sudden rise in level instead: a drum hit rises in about a millisecond, while a bass note, a pad or a held chord swells in over tens of milliseconds, so those don't count, however loud they are.
@@ -220,3 +227,16 @@ These come from a review of every plugin's sound engine. A project saved before 
 **Every project** (the sound doesn't change):
 
 - Less CPU: about 24 % less in stereo, 31 % less on a mono track, 17 % less with three bands.
+
+## New in 1.7.6
+
+A Soul Gate you insert from 1.7.6 on gets these; a project saved before keeps the sound it was made with.
+
+**New instances only:**
+
+- The gate **opens** in even steps of gain rather than in dB, so a hit comes through sooner and clicks less at any Attack; it still **closes** in dB, as before. A hit during the release opens on from where the gain is, with no jump.
+- **Noise** fades with the gate's own gain, so it no longer hisses on after the audio has gone.
+- **Range** at -inf releases as -79 dB does (one knob step no longer shortens the release by a fifth) and still ends in silence.
+- **De-bleed** no longer counts a wanted sound just past Highpass or Lowpass as bleed.
+
+**Every project, as new settings** (each starts where the sound doesn't change): **Filter slope**, **Lookahead** length, **Knee** and **Hit decay**, on the EDIT drawer's Extra page (see *More in the EDIT drawer*).

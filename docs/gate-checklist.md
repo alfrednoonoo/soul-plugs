@@ -122,3 +122,16 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [x] MIDI out with 2 bands: one note per hit even when both bands open; the light and the Gain meter follow whichever band is open.
 - [x] Wet and Dry both up with 3 bands: no thin or hollow sound (no comb).
 - [x] Render offline twice at 3 bands: the renders match.
+
+## Phase 6 round 2 (v1.7.6)
+
+- [ ] A project saved with v1.7.5 opens and sounds as before (same renders); a new Soul Gate gets revision 2.
+- [ ] A close-miked kick, Lookahead off, Attack 0.5, 2 and 5 ms, Range -inf: the front of each hit comes through sooner than in the old project, with less click.
+- [ ] A snare with Noise at -20 dB, Release 100 and 300 ms: the hiss ends with the snare, not after it; at Range -20 dB it still stops when the gate shuts.
+- [ ] Toms with cymbal spill, Release 100 ms: Range -79 dB and -inf sound the same length.
+- [ ] A fast retrigger (a roll) during the release: no click on the second hit, in Gate, Duck and Transient.
+- [ ] EDIT opens on General, which looks as before; Extra shows Filter slope, Lookahead, Knee and Hit decay as in mockup 91, and nothing overlaps.
+- [ ] Filter slope 48 dB/oct, Highpass 150 Hz on a snare with kick spill: the kick no longer opens it. De-bleed at 100 % with a tone just above Highpass still opens.
+- [ ] Lookahead 10 ms with Lookahead ticked: REAPER's PDC shows 480 samples at 48 kHz (2400 at 50 ms); the top row says "+10 ms latency". Changing it while playing fades out and in without a click.
+- [ ] Ratio 2:1, Knee 0 and 10 dB on a vocal with breaths: 10 dB turns the breaths down more gently. Knee dims at inf:1, in Duck and Upward.
+- [ ] Toms at mixed strength, Release 150 ms, Hit decay 0, 50 and 100 %: louder hits ring longer, softer ones shorter.

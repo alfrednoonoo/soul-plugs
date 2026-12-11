@@ -843,6 +843,22 @@ int main (int argc, char** argv)
             ok = false;
         }
     }
+
+    // Phase 6 round 2 (mockup 91): the EDIT drawer's Extra page.
+    {
+        GateProcessor processor;
+        const std::unique_ptr<juce::AudioProcessorEditor> base (processor.createEditorAndMakeActive());
+
+        if (auto* editor = dynamic_cast<GateEditor*> (base.get()))
+        {
+            editor->showExtraPagePreview();
+            ok = writeBothScales (*editor, "gate-drawer-extra", outputDir) && ok;
+        }
+        else
+        {
+            ok = false;
+        }
+    }
    #endif
 
    #if FANCY_HAS_LIMIT

@@ -77,11 +77,18 @@ public:
         std::array<double, maxBands> bandDepth { 1.0, 1.0, 1.0 };
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-GATE-2 and 3 and P6-CORE-8.
+        // engine (projects saved before Phase 6); 1 adds P6-GATE-2 and 3 and P6-CORE-8; 2 (Phase 6
+        // round 2, docs/phase6-design/gate.md) adds GATE-S1, S2, S3 and GATE-8.
         int dspRevision = 0;
+
+        // Phase 6 round 2, appended. The defaults are the gate as it was, to the bit, in any revision.
+        double kneeDb = 0.0;                       // GATE-S5: the expander's soft knee
+        double hitDecay = 0.0;                     // GATE-10: 0 to 1
+        int detectorSlope = 12;                    // GATE-11: 12, 24 or 48 dB/oct
+        double lookaheadLengthMs = lookaheadMs;    // GATE-14: 50 or 10 ms
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
 
     // P6-GATE-2 (revision 1): the machine and the expander hear the largest mean square of this
     // long, which bridges the zero crossings of |x|^2 down to 20 Hz. Hold is shortened by as much.
@@ -104,6 +111,7 @@ public:
     {
         int offset;
         bool on;
+        float velocity = 1.0f;   // Phase 6 round 2 (GATE-10): 0 to 1, Hit decay's level for the MIDI trigger
     };
 
     // Call before process(), each block. Copies at most maxIncomingNotes.
@@ -149,7 +157,7 @@ public:
     // midi may be null. Events land on the samples where they're heard.
     void process (float* const* main, int numMain, const float* const* sidechain, int numSidechain, int numSamples, juce::MidiBuffer* midi) noexcept;
 
-    int getLatencySamples() const noexcept { return activeLookahead ? lookaheadSamples : 0; }
+    int getLatencySamples() const noexcept { return activeLookahead ? activeLength : 0; }
 
     // For the editor, all lock-free.
     int getLight() const noexcept { return light.load (std::memory_order_relaxed); }
@@ -185,7 +193,18 @@ private:
 
     void clearRings() noexcept;
     void updateFilters() noexcept;
-    double gainFor (double position, int band) noexcept;
+    double gainFor (double position, int band, bool rising) noexcept;
+
+    // Phase 6 round 2 (GATE-S1, S3): a band's curve in revision 2, its Range in dB and what is taken
+    // off it so -inf shuts to exact 0; and its floor, the gain when shut.
+    void revisedCurve (int band, double& rangeDb, double& subtract) const noexcept;
+    double revisedFloor (int band) const noexcept;
+    void reopenFromRelease (Machine& machine, int band) noexcept;
+
+    // GATE-11: the detector's Highpass and Lowpass as Butterworth cascades, and GATE-8's
+    // complementary outputs (what lies below the Highpass and above the Lowpass).
+    double filterSteep (int ch, double in, double highBlend, double lowBlend, bool complement, double& below, double& above) noexcept;
+    int lengthFor (const Targets& targets) const noexcept;
     void resetBands() noexcept;
     void configureCrossovers (const Targets& targets, int bands, bool snap) noexcept;
     void schedule (std::int64_t time, bool on, int velocity) noexcept;
@@ -217,7 +236,8 @@ private:
     int boostHoldLeft[maxBands][2] {};
     fancy::dsp::Smoother upBlend;
 
-    int lookaheadSamples = 2400;
+    int lookaheadSamples = 2400;   // the ring's 50 ms
+    int activeLength = 2400;       // Phase 6 round 2 (GATE-14): the lookahead in use
     bool activeLookahead = false;
     int ringSize = 1, ringMask = 0;
     std::vector<float> audioRing[2], filteredRing[2], gainRing[maxBands][2], openRing;
@@ -248,6 +268,25 @@ private:
     fancy::dsp::Smoother curveRange, duckBlend;
     double curveRangeDb = curveFloorDb;
     void updateCurveRangeDb() noexcept;
+
+    // Phase 6 round 2 (GATE-S3): revision 2's Range in dB, floored at -80, and what comes off the
+    // curve below -80 dB so that -inf shuts to exact 0.
+    double revisedRangeDb = rangeFloorDb, revisedSubtract = 0.0;
+
+    // GATE-11: the cascades' sections (1, 2 or 4) and their coefficients; GATE-8's complementary
+    // cascades and the level above the Lowpass.
+    static constexpr int maxSections = 4;
+    int sections = 1, activeSlope = 12;
+    std::array<fancy::dsp::SvfCoefficients, maxSections> steepHighCoefficients, steepLowCoefficients;
+    std::array<fancy::dsp::Svf, maxSections> steepHigh[2], steepLow[2], bleedBelow[2], bleedAbove[2];
+    fancy::dsp::DetectorFilter bleedAboveLevels[2];
+    void resetSteep() noexcept;
+
+    // GATE-10: the hit being measured, the typical hit in dB and the release's multiplier.
+    bool hitPending = false, hitSeen = false;
+    std::int64_t hitDue = 0;
+    double hitPeak = 0.0, hitTypicalDb = 0.0, hitMultiplier = 1.0;
+    float lastNoteVelocity = 1.0f;
 
     fancy::dsp::Smoother wet, dry, noise, output, bypass, switchGain, preOpen;
     std::uint32_t noiseState[2] { 0x12345678u, 0x9abcdef1u };

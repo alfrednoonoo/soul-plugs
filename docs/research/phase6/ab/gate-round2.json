@@ -1,0 +1,52 @@
+{
+  "name": "Gate revision 2 (GATE-S1 linear opening, S2 Noise follows the gain, S3 -inf as -79 dB, GATE-8 complementary De-bleed)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2. Set Threshold to suit your clips (a close-miked kick, a snare with spill, toms with cymbal spill). s1: Lookahead off, Range -inf, Attack 0.5, 2 and 5 ms. s2: Noise -20 dB, Release 100 and 300 ms, Range -inf and -20 dB. s3: Release 100 ms, Range -inf. gate8: De-bleed 100 %, Highpass 150 Hz on a snare. Knee, Hit decay, Filter slope and Lookahead length are settings: judge them in REAPER (gate checklist, Phase 6 round 2).",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Gate",
+      "path": "%FANCY_VST3%/Soul Gate.vst3",
+      "params": {
+        "Threshold": "-30",
+        "Hysteresis": "-6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-attack-0.5": {
+          "Attack": "0.5"
+        },
+        "s1-attack-2": {
+          "Attack": "2"
+        },
+        "s1-attack-5": {
+          "Attack": "5"
+        },
+        "s2-noise-inf": {
+          "Noise": "-20",
+          "Release": "100"
+        },
+        "s2-noise-inf-300": {
+          "Noise": "-20",
+          "Release": "300"
+        },
+        "s2-noise-range-20": {
+          "Noise": "-20",
+          "Release": "100",
+          "Range": "-20"
+        },
+        "s3": {
+          "Release": "100"
+        },
+        "gate8": {
+          "De-bleed": "100",
+          "Highpass": "150"
+        }
+      }
+    }
+  }
+}

@@ -642,3 +642,18 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/GateP6Tests.cpp` against `tests/LegacyGateV174Dsp.*`, a frozen v1.7.4 copy on the frozen v1.7.4 crossover; model `docs/research/phase6/gate-model.py`.
 - **CPU** (`gate p6 cpu`, run 46515685414, Windows, Range −40 dB, v1.7.4 against a new instance in the same run): stereo −24 %, a mono bus −31 %, three bands −17 %.
+
+## Phase 6 round 2 (docs/phase6-design/gate.md)
+
+- **DSP revision 2** (new instances; revisions 0 and 1 keep their code):
+  - GATE-S1: the machine's opening (and Duck's ducking edge) is linear in gain, `floor + (1 - floor) x shaped`; closing keeps the dB curve. A retrigger during the release moves the position to the one whose opening gain is the gain it has (`GateDsp::reopenFromRelease`, one `acos`).
+  - GATE-S2: the Noise fader's amount is the gate's own gain normalised, `(g - floor) / (1 - floor)` (Duck: `(1 - g) / (1 - floor)`), the most open band's; the expander and Upward keep the old open amount.
+  - GATE-S3: at -inf the release runs on the -80 dB curve less its floor, `10^(-80(1-s)/20) - 10^-4 (1-s)`; in general the curve runs to max(-80, Range) less max(0, 10^-4 - Range's gain), so the floor is always the Range's own gain. A band whose share is under 100 % gets the plain curve.
+  - GATE-8: De-bleed's "outside" is the level of the complementary outputs (a low-pass at the Highpass corner and a high-pass at the Lowpass corner, of the same order), not the input less the filtered.
+- **Appended parameters** (every revision; each default is bit-identical): `knee` (Knee, 0 to 20 dB, 0), `hitDecay` (Hit decay, 0 to 100 %, 0), `detSlope` (Filter slope, 12/24/48 dB/oct, 12, not automatable), `lookLength` (Lookahead length, 50/10 ms, 50, not automatable).
+  - Knee: the expander's quadratic knee, `-(R - 1)(x - W/2)^2 / (2W)` for |x| < W/2.
+  - Hit decay: each opening's peak over the Velocity window (the full-band detector; with the MIDI trigger, the note's velocity, now passed in `IncomingNote`), the release scaled by `2^(amount x (hit - typical) / 6 dB)`, clamped to 1/4..4; the typical hit is a running mean in dB, 1/8 a hit, from the first hit.
+  - Filter slope: the cuts become Butterworth cascades of 2 or 4 SVF sections (Q from the Butterworth table); 12 dB/oct is the single SVF as before. The complementary cascades for GATE-8 run only with De-bleed on.
+  - Lookahead length: the ring stays 50 ms; the read point, the latency and Pre-open's limit follow the length, which changes through the switch fade as Lookahead does.
+- **Layout:** the EDIT drawer gets General and Extra pages (mockup 91); the window doesn't change.
+- **Tests:** `tests/GateRound2Tests.cpp`; the revision-1 tests in `GateP6Tests.cpp` are pinned to revision 1.
