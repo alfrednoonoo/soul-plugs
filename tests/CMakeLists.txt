@@ -35,7 +35,7 @@ if("FANCY_HAS_VERB=1" IN_LIST fancy_screen_defs)
 endif()
 
 if("FANCY_HAS_DELAY=1" IN_LIST fancy_screen_defs)
-    target_sources(fancy-tests PRIVATE DelayTests.cpp DelayQ23Tests.cpp DelayW1Tests.cpp DelayW2Tests.cpp DelayW3Tests.cpp DelayP6Tests.cpp LegacyDelayDsp.cpp LegacyDelayW1Dsp.cpp LegacyDelayW2Dsp.cpp LegacyDelayV174Dsp.cpp)
+    target_sources(fancy-tests PRIVATE DelayTests.cpp DelayQ23Tests.cpp DelayW1Tests.cpp DelayW2Tests.cpp DelayW3Tests.cpp DelayP6Tests.cpp DelayRound2Tests.cpp LegacyDelayDsp.cpp LegacyDelayW1Dsp.cpp LegacyDelayW2Dsp.cpp LegacyDelayV174Dsp.cpp)
 endif()
 
 if("FANCY_HAS_MULTICOMP=1" IN_LIST fancy_screen_defs)

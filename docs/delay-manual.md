@@ -78,6 +78,7 @@ The **Tone | Motion** switch at the right of the tab row swaps the selected tap'
 |---|---|---|
 | Character | Clean, Tape, BBD | Clean is the plain delay. Tape adds a soft saturation, a low bump around 90 Hz and a top end that dulls with every pass through the loop. BBD is a dark, band-limited bucket-brigade sound whose top falls as the time gets longer, with a faint noise that follows the signal |
 | Amount | 0-100 % | How strong the character is. Unused on Clean |
+| Flutter (right of Amount) | 0-100 % | Fast tape speed flutter, 5 to 15 times a second, on top of the wow that Rate, Depth and Random set. At 100 % it is about 3 cents. It moves both sides together, as a tape's capstan does, and works with any Character. 0 is off |
 | Rate | 0.1-10 Hz | Speed of the wow and flutter |
 | Shape (the wave switch under Rate) | Sine, Triangle | The wobble's shape, drawn as a sine wave and a triangle wave; hover over either for its name. **Sine** sweeps the pitch smoothly up and down, lingering at the ends. **Triangle** holds the pitch at +Depth, then at -Depth, flipping each half cycle: a steady detune, with a tape-like warble at slow rates. Its flips are rounded so they don't jump |
 | Depth | 0-50 cents | The peak pitch change. 0 is no modulation |
@@ -93,6 +94,7 @@ The `EDIT` link in the footer holds the note multiplier for the selected tap, Ou
 
 - **Swing (50-75 %):** moves Note-mode taps that land on an odd eighth note later. 50 % is straight; at 60 % and 120 BPM a 1/8 tap moves from 250 to 300 ms. Quarter notes and other even eighths don't move.
 - **Ducking:** turns all the repeats down while the input is above **Threshold** (-60 to 0 dB). **Amount** (0-24 dB, 0 is off) is how far they dip, and **Release** (20-2000 ms) how quickly they come back after you stop.
+- **Nudge repeats off the grid** (under Ducking, off by default): moves each tap's time by a fraction of a millisecond, never more than 1 ms, so the repeats of different taps never land on exactly the same sample. Several taps on the beat grid then blend into a smoother wash instead of stacking into one loud, flanged click. The drift stays under 3 ms after 4 seconds of repeats, which still sounds on the beat.
 - **Saturate curve** (Exact or Fast) isn't on screen and isn't automatable: new instances use a fast curve, and projects saved before v1.5.0 keep the exact one so they render as before.
 
 ## Latency
@@ -141,6 +143,19 @@ The header has, between the I/O pill and the output knob:
 - **≈ Compare** plays the input instead of the output, at the volume that matches the output's loudness, so you hear what the plugin does without a change in loudness fooling you. While it's on, the button is lit and shows the matching gain, such as **+2.4 dB**. The match is measured while Compare is off, over the last 3 seconds, and holds while it's on; it stays within ±24 dB, and isn't updated while either signal is quieter than -70 LUFS. Compare isn't a parameter: it can't be automated, isn't saved and turns off when you close the window. It's separate from **ON**.
 
 Adding and deleting taps, and dragging them on the map, are undo steps too.
+
+## New in 1.7.6
+
+From the second review of the sound engine. A project saved before 1.7.6 keeps the engine it was made with, so it sounds exactly as it did.
+
+**New instances only:**
+
+- **Random** on the Motion card wanders smoothly: before, its pitch jumped a little each time it picked a new direction, which could sound like a faint tick on sustained notes. At Random 100 % the drift now never goes past Depth, so it is a little calmer on average than before.
+
+**New controls** (every project; off by default, so nothing changes until you turn them on):
+
+- **Flutter** on the Motion card, beside Amount.
+- **Nudge repeats off the grid** in the EDIT drawer.
 
 ## New in 1.7.5
 

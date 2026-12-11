@@ -83,6 +83,9 @@ private:
 
         // Phase 4 Wave 3.
         std::atomic<float>* reverse, *pitch;
+
+        // Phase 6 round 2 (P6-DELAY-8).
+        std::atomic<float>* flutter;
     };
 
     float read (const char* parameterId) const;

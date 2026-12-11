@@ -222,6 +222,47 @@ void DelayDsp::prepare (double sampleRate)
         tap.lastCharacterAmount = tap.lastCutoff = -1.0;
     }
 
+    // Phase 6 round 2 (P6-DELAY-8): Flutter runs about 3000 times a second, its band-pass (RBJ,
+    // 0 dB peak, b1 = 0, b2 = -b0) designed at that rate, and the noise scaled so its rms through
+    // both is flutterRmsCents at 100 %.
+    flutterStep = std::max (1, (int) std::lround (16.0 * rate / 48000.0));
+    {
+        const auto stepRate = rate / flutterStep;
+        const auto w = 2.0 * std::numbers::pi * flutterHz / stepRate;
+        const auto alpha = std::sin (w) / (2.0 * flutterQ);
+        const auto a0 = 1.0 + alpha;
+        flutterB0 = alpha / a0;
+        flutterA1 = -2.0 * std::cos (w) / a0;
+        flutterA2 = (1.0 - alpha) / a0;
+
+        double x1[2] {}, x2[2] {}, y1[2] {}, y2[2] {};
+        auto energy = 0.0;
+
+        for (int k = 0; k < (int) (8.0 * stepRate); ++k)
+        {
+            auto value = k == 0 ? 1.0 : 0.0;
+
+            for (int s = 0; s < 2; ++s)
+            {
+                const auto y = flutterB0 * value - flutterB0 * x2[s] - flutterA1 * y1[s] - flutterA2 * y2[s];
+                x2[s] = x1[s]; x1[s] = value; y2[s] = y1[s]; y1[s] = y;
+                value = y;
+            }
+
+            energy += value * value;
+        }
+
+        flutterScale = flutterRmsCents / (std::sqrt (energy) / std::sqrt (3.0)); // uniform noise in [-1, 1): sigma 1 / sqrt 3
+        flutterLead = flutterLeadMs * 0.001 * rate;
+        flutterLeak = 1.0 - 1.0 / stepRate;                                          // a 1 s leak on the displacement
+    }
+
+    for (size_t i = 0; i < taps.size(); ++i)
+    {
+        taps[i].index = (int) i;
+        taps[i].flutterAmount.setTime (parameterMs, rate);
+    }
+
     pitchLead = std::max (1, (int) std::lround (taps[0].shifter.getAverageDelaySamples()));
     reverseFade = std::max (1, (int) std::lround (reverseFadeMs * 0.001 * rate));
     shifterWarm = std::max (1, (int) std::lround (shifterWarmMs * 0.001 * rate));
@@ -271,6 +312,8 @@ void DelayDsp::reset()
             std::fill (std::begin (channel), std::end (channel), 0);
 
         tap.modPhase = tap.walk = tap.walkTarget = 0.0;
+        tap.walk2 = 0.0;   // Phase 6 round 2
+        resetFlutter (tap);
         tap.modSin = 0.0;
         tap.modCos = 1.0;
         tap.walkCountdown = 0;
@@ -380,6 +423,21 @@ void DelayDsp::setTapTargets (Tap& tap, const TapSpec& spec, bool anySolo, doubl
     tap.smoothTime = smoothTime;
     tap.targetDelay = std::clamp ((int) std::lround (tapMs (spec, bpm, swing) * 0.001 * rate), 1, maxDelaySamples);
 
+    // Phase 6 round 2 (P6-DELAY-S2): the nearest prime within 1 ms, worked out when the time moves.
+    if (offGrid)
+    {
+        if (tap.targetDelay != tap.offGridFor)
+        {
+            tap.offGridFor = tap.targetDelay;
+            tap.offGridResult = std::clamp (nearestPrime (tap.targetDelay, (int) (0.001 * rate)), 1, maxDelaySamples);
+        }
+
+        tap.targetDelay = tap.offGridResult;
+    }
+
+    // Phase 6 round 2 (P6-DELAY-8).
+    tap.flutterAmount.setTarget (spec.used ? std::clamp (spec.flutter, 0.0, 1.0) : 0.0);
+
     // P6-DELAY-4: a tap wakes only with a ring; one asleep and out of use gives its ring back.
     const auto hasRingNow = tap.ringState.load (std::memory_order_acquire) == ringReady;
 
@@ -458,6 +516,7 @@ void DelayDsp::snapTap (Tap& tap) noexcept
     tap.logModRate.snapToTarget();
     tap.modRandomGlide.snapToTarget();
     tap.characterGlide.snapToTarget();
+    tap.flutterAmount.snapToTarget();   // Phase 6 round 2
     tap.modRate = tap.modRateWanted;
     tap.modRandom = tap.modRandomWanted;
     tap.characterAmount = tap.characterWanted;
@@ -526,6 +585,7 @@ void DelayDsp::setTargets (const Targets& targets, bool isMono) noexcept
                                       [] (const TapSpec& spec) { return spec.used && spec.on && spec.solo; });
 
     dspRevision = targets.dspRevision;
+    offGrid = targets.offGrid;   // Phase 6 round 2 (P6-DELAY-S2)
 
     for (size_t i = 0; i < taps.size(); ++i)
         setTapTargets (taps[i], targets.taps[i], anySolo, targets.bpm, targets.swing, targets.smoothTime, isMono);
@@ -707,6 +767,70 @@ void DelayDsp::updateCoefficients (Tap& tap) noexcept
         tap.crushScale = std::exp2 (tap.bits.next() - 1.0);
 }
 
+// Phase 6 round 2 (P6-DELAY-S2): trial division; called only when a tap's time moves.
+int DelayDsp::nearestPrime (int n, int limit) noexcept
+{
+    const auto isPrime = [] (int k)
+    {
+        if (k < 2)
+            return false;
+
+        if (k % 2 == 0)
+            return k == 2;
+
+        for (int d = 3; d <= k / d; d += 2)
+            if (k % d == 0)
+                return false;
+
+        return true;
+    };
+
+    for (int d = 0; d <= limit; ++d)
+        for (const auto candidate : { n + d, n - d })
+            if (isPrime (candidate))
+                return candidate;
+
+    return n;
+}
+
+// Phase 6 round 2 (P6-DELAY-8): each tap's own seeded noise, so renders repeat.
+void DelayDsp::resetFlutter (Tap& tap) noexcept
+{
+    tap.flutterNoise = 0x2545F491u + 0x9E3779B9u * (std::uint32_t) tap.index;
+
+    for (int s = 0; s < 2; ++s)
+        tap.flutterX1[s] = tap.flutterX2[s] = tap.flutterY1[s] = tap.flutterY2[s] = 0.0;
+
+    tap.flutterFrom = tap.flutterTo = tap.flutterNowSamples = 0.0;
+    tap.flutterCountdown = 0;
+}
+
+// One step: a noise sample through both band-passes is the pitch in cents, soft-limited; the
+// read's displacement follows its integral (a playback speed 2^(p/1200) moves the read back by
+// that less 1 a sample, taken to first order so it has no bias), with a 1 s leak.
+void DelayDsp::stepFlutter (Tap& tap) noexcept
+{
+    tap.flutterNoise = tap.flutterNoise * 1664525u + 1013904223u;
+    auto value = (double) (tap.flutterNoise >> 8) / 8388608.0 - 1.0;
+
+    for (int s = 0; s < 2; ++s)
+    {
+        const auto y = flutterB0 * (value - tap.flutterX2[s]) - flutterA1 * tap.flutterY1[s] - flutterA2 * tap.flutterY2[s];
+        tap.flutterX2[s] = tap.flutterX1[s];
+        tap.flutterX1[s] = value;
+        tap.flutterY2[s] = tap.flutterY1[s];
+        tap.flutterY1[s] = y;
+        value = y;
+    }
+
+    const auto cents = flutterLimitCents * std::tanh (flutterScale * value / flutterLimitCents);
+    const auto next = (tap.flutterTo - (double) flutterStep * cents * (std::numbers::ln2 / 1200.0)) * flutterLeak;
+
+    tap.flutterFrom = tap.flutterTo;
+    tap.flutterTo = std::clamp (next, -flutterLead, flutterLead);
+    tap.flutterCountdown = flutterStep;
+}
+
 bool DelayDsp::isPlain (const Tap& tap) const noexcept
 {
     // Every value processTap reads with next() must be settled, so skipping next() changes nothing.
@@ -718,6 +842,10 @@ bool DelayDsp::isPlain (const Tap& tap) const noexcept
             return false;
 
     if (dspRevision >= 1 && ! (tap.logModRate.isSettled() && tap.modRandomGlide.isSettled() && tap.characterGlide.isSettled()))
+        return false;
+
+    // Phase 6 round 2 (P6-DELAY-8): no flutter, and none left running.
+    if (! tap.flutterAmount.isSettled() || tap.flutterAmount.getCurrent() > 0.0 || tap.flutterRunning)
         return false;
 
     // No modulation, character, diffusion, pitch or reverse, and nothing of them left to clear.
@@ -993,7 +1121,22 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
                 tap.walkCountdown = std::max (1, (int) (rate / (tap.modRate * 4.0)));
             }
 
-            tap.walk += (tap.walkTarget - tap.walk) * (tap.modRate * 6.0 / rate);
+            // Phase 6 round 2 (P6-DELAY-S1): from revision 2 the same targets pass two one-poles at
+            // twice the corner, so the pitch never jumps when a target is drawn.
+            auto walkValue = 0.0;
+
+            if (dspRevision >= 2)
+            {
+                const auto coefficient = tap.modRate * 12.0 / rate;
+                tap.walk += (tap.walkTarget - tap.walk) * coefficient;
+                tap.walk2 += (tap.walk - tap.walk2) * coefficient;
+                walkValue = walkGain * tap.walk2;
+            }
+            else
+            {
+                tap.walk += (tap.walkTarget - tap.walk) * (tap.modRate * 6.0 / rate);
+                walkValue = tap.walk;
+            }
 
             // The phasor's angle in cycles, kept for the triangle (Phase 4 Wave 2).
             tap.modPhase += tap.modRate / rate;
@@ -1005,7 +1148,7 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
                 for (int ch = 0; ch < 2; ++ch)
                 {
                     const auto wave = ch == 0 ? tap.modSin : tap.modCos; // the right channel a quarter cycle ahead
-                    const auto motion = (1.0 - tap.modRandom) * wave + tap.modRandom * tap.walk;
+                    const auto motion = (1.0 - tap.modRandom) * wave + tap.modRandom * walkValue;
                     offset[ch] = amplitude * (1.0 + motion);
                 }
             }
@@ -1036,7 +1179,7 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
                         shaped += shapeMix * (triangleScale * triangleValue - shaped);
                     }
 
-                    const auto motion = (1.0 - tap.modRandom) * shaped + tap.modRandom * tap.walk;
+                    const auto motion = (1.0 - tap.modRandom) * shaped + tap.modRandom * walkValue;
                     offset[ch] = amplitude * (centre + motion);
                 }
             }
@@ -1051,7 +1194,36 @@ void DelayDsp::processTap (Tap& tap, const float* inLeft, const float* inRight, 
         }
 
         double read[2];
-        const auto modulated = depthCents > 0.0;
+        tap.motionNowSamples = offset[0];   // for tests
+
+        // Phase 6 round 2 (P6-DELAY-8): Flutter moves both channels' reads together, on top of
+        // Motion, from 0.5 ms x Flutter later than the tap's time.
+        const auto flutterNow = tap.flutterAmount.next();
+        const auto fluttering = flutterNow > 0.0 || ! tap.flutterAmount.isSettled();
+
+        if (fluttering)
+        {
+            if (! tap.flutterRunning)
+            {
+                resetFlutter (tap);
+                tap.flutterRunning = true;
+            }
+
+            if (--tap.flutterCountdown <= 0)
+                stepFlutter (tap);
+
+            const auto position = 1.0 - (double) tap.flutterCountdown / (double) flutterStep;
+            tap.flutterNowSamples = flutterNow * (flutterLead + tap.flutterFrom + (tap.flutterTo - tap.flutterFrom) * position);
+            offset[0] += tap.flutterNowSamples;
+            offset[1] += tap.flutterNowSamples;
+        }
+        else if (tap.flutterRunning)
+        {
+            tap.flutterRunning = false;
+            tap.flutterNowSamples = 0.0;
+        }
+
+        const auto modulated = depthCents > 0.0 || fluttering;
 
         // Phase 4 Wave 3: a pitched tap reads the ring the shifter's average delay sooner, so its
         // repeats still land on the tap time. Read beside today's heads, which stay as they were.

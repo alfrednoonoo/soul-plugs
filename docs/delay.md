@@ -451,3 +451,13 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Not yet:** P6-DELAY-4 and 12 (bit-exact, a later session), P6-DELAY-5, 7 and 9 (step 5), P6-DELAY-8 and 11 (step 6).
 - **State:** unchanged apart from the suite's `dspRevision` attribute. **Tests:** `tests/DelayP6Tests.cpp` against `tests/LegacyDelayV174Dsp.*`; model `docs/research/phase6/delay-model.py`; `tests/CoreCeilingTests.cpp`.
 - **CPU** (`delay p6 cpu`, run 46568724860 (Windows) and 46564865704 (the Mac runner), four saturated taps), Windows / Mac: 1.218 % to 1.065 % (−13 %) / 1.035 % to 0.894 % (−14 %). With P6-DELAY-3 (run 46609509655), v1.7.4 to today, Windows / Mac: 16 plain taps 3.458 to 1.635 % (−53 %) / 2.802 to 1.076 % (−62 %); 4 plain taps −51 % / −53 %; 1 plain tap −42 % / −45 %; four saturated taps −48 % / −49 %.
+
+## Phase 6 round 2
+
+Design note: `docs/phase6-design/delay.md` (approved 8 December 2026); its *As built* has the details.
+
+- **DSP revision 2** (new instances only): P6-DELAY-S1, Motion's random targets through two one-poles at 12 x Rate / fs, gain 0.81, so the pitch never jumps and peaks within 10 % of Depth.
+- **Appended parameters:** `t1flutter` to `t16flutter` ("Tap n Flutter", 0-100 %, default 0) and `offGrid` ("Nudge repeats off the grid", default off). Defaults are the old sound, to the bit; no state migration.
+- **Flutter (P6-DELAY-8):** per-tap seeded noise through two band-passes (8 Hz, Q 0.7) every 16 samples at 48 kHz (scaled with the rate), 3 cents rms at 100 % before a `12 tanh (p / 12)` limit, integrated into a read displacement with a 1 s leak, held within ±0.5 ms; the read sits 0.5 ms x Flutter later so it never comes ahead of the write. Both channels move together.
+- **Off the grid (P6-DELAY-S2):** each tap's time in samples moves to the nearest prime within 1 ms (`DelayDsp::nearestPrime`), worked out when the time changes.
+- **Tests:** `tests/DelayRound2Tests.cpp`.

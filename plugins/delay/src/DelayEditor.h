@@ -132,12 +132,17 @@ private:
         fancy::ui::Knob pitchKnob;
         DirectionSwitch directionSwitch;
 
+        // Phase 6 round 2 (P6-DELAY-8, reference/phase6/85__delay_p6_flutter_mockup.png): Flutter
+        // right of Amount, on the Motion page.
+        fancy::ui::Knob flutterKnob;
+
     public:
         void showMotion (bool motion) { showPage (motion); }
         fancy::ui::Knob& getStereoKnob() noexcept { return stereoKnob; }
         WaveSwitch& getShapeSwitch() noexcept { return shapeSwitch; }
         fancy::ui::Knob& getPitchKnob() noexcept { return pitchKnob; }
         DirectionSwitch& getDirectionSwitch() noexcept { return directionSwitch; }
+        fancy::ui::Knob& getFlutterKnob() noexcept { return flutterKnob; }
     };
 
     void onTick (float seconds) override;
@@ -175,6 +180,9 @@ private:
     // Phase 4 Wave 1: Freeze on the tap graph, Ceiling in the drawer.
     fancy::ui::ParamTextToggle freezeToggle;
     fancy::ui::Knob ceilingKnob;
+
+    // Phase 6 round 2 (P6-DELAY-S2, reference/phase6/86__delay_p6_off_grid_mockup.png).
+    fancy::ui::ParamCheckbox offGridCheckbox;
 
     int selectedTap = 0;
 

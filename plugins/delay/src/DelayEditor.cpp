@@ -225,7 +225,8 @@ DelayEditor::TapEditor::TapEditor (DelayProcessor& processor, int tapIndex, Dela
       shapeSwitch (tapParameter (processor, tapIndex, "modShape"), tapColour (tapIndex), colours::bgWell),
       stereoKnob (tapParameter (processor, tapIndex, "modStereo"), "Stereo", tapColour (tapIndex), tapKnobStyle),
       pitchKnob (tapParameter (processor, tapIndex, "pitch"), "Pitch", tapColour (tapIndex), tapKnobStyle, true),
-      directionSwitch (tapParameter (processor, tapIndex, "reverse"), tapColour (tapIndex), colours::bgWell)
+      directionSwitch (tapParameter (processor, tapIndex, "reverse"), tapColour (tapIndex), colours::bgWell),
+      flutterKnob (tapParameter (processor, tapIndex, "flutter"), "Flutter", tapColour (tapIndex), amountStyle)
 {
     setInterceptsMouseClicks (false, true);
 
@@ -315,6 +316,8 @@ DelayEditor::TapEditor::TapEditor (DelayProcessor& processor, int tapIndex, Dela
     characterSegments.setBounds (controlsCardX + 12, cardY + 28, 124, 22);
     characterSegments.setTextHeight (11.0f);
     amountKnob.setBounds (controlsCardX + 10, cardY + 58, 70, 78);
+    flutterKnob.setBounds (controlsCardX + 78, cardY + 58, 62, 78);   // Phase 6 round 2 (mockup 85)
+    flutterKnob.setTooltip ("Fast tape speed flutter, 5 to 15 times a second, on top of the wow set by Rate and Depth.");
 
     {
         constexpr int knobWidth = 66, knobHeight = 99, knobTop = cardY + 9, firstX = controlsCardX + 144;
@@ -331,7 +334,7 @@ DelayEditor::TapEditor::TapEditor (DelayProcessor& processor, int tapIndex, Dela
 
     for (juce::Component* item : std::initializer_list<juce::Component*> {
              &pageSwitch, &characterLabel, &characterSegments, &amountKnob, &modRateKnob, &modDepthKnob, &randomKnob, &diffusionKnob,
-             &shapeSwitch, &stereoKnob })
+             &shapeSwitch, &stereoKnob, &flutterKnob })
         addChildComponent (item);
 
     pageSwitch.setVisible (true);
@@ -360,7 +363,7 @@ void DelayEditor::TapEditor::showPage (bool motion)
         item->setVisible (! motion);
 
     for (juce::Component* item : std::initializer_list<juce::Component*> { &characterLabel, &characterSegments, &amountKnob, &modRateKnob, &modDepthKnob,
-                                                                           &randomKnob, &diffusionKnob, &shapeSwitch, &stereoKnob })
+                                                                           &randomKnob, &diffusionKnob, &shapeSwitch, &stereoKnob, &flutterKnob })
         item->setVisible (motion);
 }
 
@@ -469,7 +472,8 @@ DelayEditor::DelayEditor (DelayProcessor& processor)
       duckThresholdKnob (parameter ("duckThr"), "Threshold", colours::uiTeal, Knob::tightStyle),
       duckReleaseKnob (parameter ("duckRel"), "Release", colours::uiTeal, Knob::tightStyle),
       freezeToggle (parameter ("freeze"), "Freeze", colours::accentYellow),
-      ceilingKnob (parameter ("ceiling"), "Ceiling", colours::uiTeal, Knob::tightStyle)
+      ceilingKnob (parameter ("ceiling"), "Ceiling", colours::uiTeal, Knob::tightStyle),
+      offGridCheckbox (parameter ("offGrid"), "Nudge repeats off the grid")
 {
     auto& body = getBody();
 
@@ -555,7 +559,13 @@ DelayEditor::DelayEditor (DelayProcessor& processor)
     ceilingKnob.setBounds (560, 56, 72, 99);
     ceilingKnob.setTooltip ("Holds the output's true peak under this level, so feedback at 100 % and over can't clip the bus. Off at the bottom.");
 
-    for (juce::Component* item : std::initializer_list<juce::Component*> { &swingKnob, &duckingLabel, &duckAmountKnob, &duckThresholdKnob, &duckReleaseKnob, &ceilingKnob })
+    // Phase 6 round 2 (P6-DELAY-S2, mockup 86): under the Ducking group.
+    offGridCheckbox.setBounds (340, 178, 240, 20);
+    offGridCheckbox.setTooltip ("Moves each tap a fraction of a millisecond so the repeats of different taps never land together: "
+                                "a smoother wash when several taps sit on the grid.");
+
+    for (juce::Component* item : std::initializer_list<juce::Component*> { &swingKnob, &duckingLabel, &duckAmountKnob, &duckThresholdKnob, &duckReleaseKnob, &ceilingKnob,
+                                                                           &offGridCheckbox })
         drawer.addAndMakeVisible (item);
     drawer.addAndMakeVisible (drawerOutputKnob);
 

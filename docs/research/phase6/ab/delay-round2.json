@@ -1,0 +1,32 @@
+{
+  "name": "Delay revision 2 (P6-DELAY-S1 Motion's random drift through two one-poles)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2. Only Motion's random part changes. Tape Echo's Motion (Tape 60 %, Depth 12 cents, Rate 0.6 Hz, Feedback 45 %) at Random 30 % (the preset) and 100 %, on a sustained synth pad and a vocal. Not here: Flutter (0, 30 and 100 % through Tape Echo, a piano and a vocal) and Nudge repeats off the grid (a snare through four taps at 1/8, 1/4, 3/8, 1/2 with Feedback 50 %, and a 30 ms tap at Feedback 80 %) are settings: judge them in REAPER.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Delay",
+      "path": "%FANCY_VST3%/Soul Delay.vst3",
+      "params": {
+        "Tap 1 Feedback": "45",
+        "Tap 1 Character": "Tape",
+        "Tap 1 Amount": "60",
+        "Tap 1 Mod depth": "12",
+        "Tap 1 Mod rate": "0.6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-random30": {
+          "Tap 1 Random": "30"
+        },
+        "s1-random100": {
+          "Tap 1 Random": "100"
+        }
+      }
+    }
+  }
+}
