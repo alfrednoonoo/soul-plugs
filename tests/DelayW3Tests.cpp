@@ -648,9 +648,11 @@ TEST_CASE ("Reverse and Pitch are per tap, appended, and load as off from older 
         REQUIRE (apvts.getParameter (DelayProcessor::id (tap, "pitch")) != nullptr);
     }
 
-    // The last two parameters are tap 16's.
+    // Wave 3's last two parameters are tap 16's; Phase 6 round 2 appends 16 Flutters and Nudge
+    // after them (checked in DelayRound2Tests.cpp).
     const auto& all = processor.getParameters();
-    const auto idOf = [&] (int fromEnd) { return dynamic_cast<juce::RangedAudioParameter*> (all[all.size() - fromEnd])->getParameterID(); };
+    constexpr int laterParameters = delay::maxTaps + 1;
+    const auto idOf = [&] (int fromEnd) { return dynamic_cast<juce::RangedAudioParameter*> (all[all.size() - laterParameters - fromEnd])->getParameterID(); };
     CHECK (idOf (2) == "t16reverse");
     CHECK (idOf (1) == "t16pitch");
 
