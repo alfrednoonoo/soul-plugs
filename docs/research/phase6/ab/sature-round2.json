@@ -25,7 +25,7 @@
         },
         "s1-tape-drive24-neutral": {
           "Drive": "24",
-          "Character": "0"
+          "Character": "neutral"
         }
       }
     }
