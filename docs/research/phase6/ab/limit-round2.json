@@ -1,0 +1,29 @@
+{
+  "name": "Limit revision 2 (LIMIT-S1 latched Auto release weight, S3 12 ms hold)",
+  "notes": "Revision 1 (what v1.7.5 saves) against 2, level-matched by the A/B tool. A drum loop, a full mix and a bass-heavy track at 6 to 10 dB of reduction, Clean, Auto release on. Not here: S2 (needs a build with LimitDsp::crestAutoRelease true), Safe (a solo piano and a string quartet at 3-4 dB, Clean against Safe), Clip shape (a drum bus, Clip 3 dB, Shape 0 against 100 %) and Coupled (a kick and pad loop and a full master, 3 bands, 6 dB) are settings: judge them in REAPER.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul Limit",
+      "path": "%FANCY_VST3%/Soul Limit.vst3",
+      "params": {
+        "Threshold": "-8",
+        "Ceiling": "-1",
+        "Style": "Clean",
+        "Auto release": "On"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "auto-on": {},
+        "auto-off": {
+          "Auto release": "Off"
+        }
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@
 class LimitDsp
 {
 public:
-    enum Style { clean, punchy, dense };
+    enum Style { clean, punchy, dense, safe };   // Phase 6 round 2: Safe appended (LIMIT-S5)
     enum Oversampling { osOff, os2, os4, os8 };
     enum Dither { ditherOff, dither16, dither16Shaped, dither24, dither24Shaped };
 
@@ -30,6 +30,12 @@ public:
     // limited 3 dB under Ceiling with a fixed 5 ms of lookahead delay, before the final stage.
     static constexpr int maxBands = 4;
     static constexpr double bandHeadroomDb = 3.0, bandLookaheadMs = 5.0;
+
+    // Phase 6 round 2 (docs/phase6-design/limit.md). LIMIT-S3: revision 2's hold before any
+    // release. LIMIT-S5: Safe's hold and the shortest release it allows. LIMIT-S2 (the crest
+    // weight for Auto release) waits for its A/B (D2): until then only Safe uses it.
+    static constexpr double revisedHoldMs = 12.0, safeHoldMs = 25.0, safeReleaseFloorMs = 200.0;
+    static constexpr bool crestAutoRelease = false;
 
     struct Targets
     {
@@ -61,15 +67,31 @@ public:
         std::array<double, maxBands> bandReleaseMs { 120.0, 80.0, 50.0, 40.0 };
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
-        // engine (projects saved before Phase 6); 1 adds P6-LIMIT-1, 4 and 7.
+        // engine (projects saved before Phase 6); 1 adds P6-LIMIT-1, 4 and 7; 2 (Phase 6 round 2)
+        // latches Auto release's weight (LIMIT-S1) and holds 12 ms before any release (S3).
         int dspRevision = 0;
+
+        // Phase 6 round 2, appended parameters. LIMIT-S6: the clipper's knee, 0 (today's, from
+        // 6 dB under) to 1 (a hard clip). LIMIT-10: the bands share the reduction the sum needs.
+        // 0 and off are the old sound, to the bit.
+        double clipShape = 0.0;
+        bool coupled = false;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
 
     // The clip curve, in the limiter's scale: linear to 6 dB under the ceiling, then a knee that
     // meets the ceiling flat (docs/research/limit-clip-model.py).
     static double softClip (double x, double ceiling) noexcept;
+
+    // Phase 6 round 2 (LIMIT-S6): the knee starts 6 x (1 - shape) dB under the ceiling, so 1 is a
+    // hard clip at it. Shape 0 is softClip (x, ceiling), to the bit.
+    static double softClip (double x, double ceiling, double shape) noexcept;
+
+    // LIMIT-10: the bands' required gains for one sample. magnitudes are the bands' linked
+    // magnitudes and sum the full band's, all in the limiter's scale (ceiling 1); the cut the sum
+    // needs comes off the biggest band first (water-filling).
+    static void coupledGains (const double* magnitudes, int count, double sum, double* gains) noexcept;
 
     // Allocates. Blocks of any length are processed in pieces of 256 samples.
     void prepare (double sampleRate);
@@ -168,6 +190,7 @@ private:
 
     fancy::dsp::Smoother inputGain, ceilingGain, outputGain, bypassMix, switchGain;
     fancy::dsp::Smoother clipCeiling; // Phase 4 Wave 2, in the limiter's scale
+    fancy::dsp::Smoother clipShape;   // Phase 6 round 2 (LIMIT-S6)
     int holdOffSamples = 0;
 
     // Dither: a seeded generator, so renders repeat exactly.

@@ -32,10 +32,10 @@ Inside, it runs at 4x the sample rate by default, then a final true-peak stage c
 | Release | 1-1000 ms | 80 ms | How fast the gain recovers |
 | Lookahead | 0-5 ms | 2 ms | How early it starts to turn down before a peak. 0 ms is instant and can distort; the latency doesn't change |
 | Link | 0-100 % | 100 % | How much the two channels share their gain reduction. 100 % keeps the stereo image still; lower lets a peak on one side leave the other alone |
-| Style | Clean, Punchy, Dense | Clean | See below |
+| Style | Clean, Punchy, Dense, Safe | Clean | See below |
 | Target | Streaming -14, Podcast -16, Broadcast -23 LUFS, Custom… | Streaming | Moves the red line on the LUFS meter. It doesn't change the sound |
 | True peak | on/off | on | Holds the points between samples under Ceiling too |
-| Auto release | on/off | on | Program-dependent release |
+| Auto release | on/off | on | Program-dependent release: fast after a short peak, slow while the limiting is sustained |
 | Listen to removed | on/off | off | Plays only what the limiter takes away |
 
 **Styles** only change how the gain moves; all four knobs keep working in each:
@@ -43,6 +43,9 @@ Inside, it runs at 4x the sample rate by default, then a final true-peak stage c
 - **Clean** turns down with the smoothest curve over the whole lookahead. The least distortion; the default for mastering.
 - **Punchy** starts turning down later, so drum hits keep more of their front edge. The ceiling still holds.
 - **Dense** releases twice as fast, for a louder, more even result.
+- **Safe** is for acoustic and classical music, where no distortion is acceptable: Clean's curve, a 25 ms hold before any release and a release never faster than 200 ms (Release still works above that). It's less loud than the others at the same push, by design. With Auto release on it judges peaks by how far they stand above the music's average level.
+
+Host automation of Style written before 1.7.6 can land on a different style now that there are four: re-draw it if a project automates Style.
 
 **Custom…** in the Target dropdown asks for a value from -36 to -5 LUFS.
 
@@ -63,6 +66,7 @@ The **BANDS** card, between the history and the LIMITER card, splits the signal 
 | Control | Range | Default | What it does |
 |---|---|---|---|
 | Bands | 1, 2, 3, 4 | 1 | How many bands. 1 is the plain limiter, exactly as before. 2 to 4 add 5 ms of latency |
+| Coupled | on/off | off | The bands share the reduction the whole signal needs, taking it from the loudest band first, instead of each limiting on its own 3 dB under Ceiling. A pad under a kick is then turned down only while the kick makes the sum peak. Greyed with one band |
 | Crossover | LR 24 dB, LR 48 dB (minimum phase) | LR 24 | The crossovers' slope. Both add back up flat |
 | Crossovers | 20 Hz to 20 kHz | 150 Hz, 2.5 kHz, 8 kHz | Where the bands meet: the blue lines on the strip. Drag one, or click it to type a frequency (`2500` or `2.5k`). They stay at least a third of an octave apart. 2 bands use the first, 3 the first two |
 | Release (each band) | 1-1000 ms | 120, 80, 50, 40 ms | How fast that band recovers. Auto release, when on, works on every band from its own Release |
@@ -125,7 +129,19 @@ The preset browser, menus, tooltips, typed values and dialogs work as in the oth
 
 - **Clip** (0 to 12 dB, 3 by default): how hard it works. Its ceiling sits 12 dB minus Clip over Ceiling, so 12 clips right at Ceiling and 0 almost never touches anything. 2 to 4 dB is the usual range, for dense, drum-heavy material.
 - The curve is linear up to 6 dB under its ceiling, then bends smoothly into it, which gives fewer harsh harmonics than a hard clip. It runs at Limit's oversampled rate, so at 2x and up its harmonics fold back far less.
+- **Shape** (under Clip, 0 to 100 %, default 0): the knee. 0 is the soft curve above, from 6 dB under the clip level; 100 % is a hard clip right at it, which keeps more of the transients' snap but makes harsher harmonics, so use oversampling with it. In between, the knee starts closer to the clip level.
 - The history shows what the clipper takes in orange over the limiter's red. True peak and the final clip at Ceiling work as before.
+
+## New in 1.7.6
+
+From the second review of the sound engine. A project saved before 1.7.6 keeps the engine it was made with, so it sounds exactly as it did.
+
+**New instances only:**
+
+- **Auto release** no longer jumps: before, a lone peak left the release slow for about 375 ms and then let go in one step, up to 3.8 dB in a millisecond. Now it comes back smoothly within about 200 ms.
+- The gain **holds 12 ms** before it releases, so low bass notes no longer make the gain ripple with their own waveform: a 55 Hz sine limited by 10 dB comes out with no measurable distortion (it was at -71 dB). Drums sound fuller with Auto release on. The latency doesn't change.
+
+**New controls** (every project; off by default, so nothing changes until you choose them): the **Safe** style, **Shape** under Clip in EDIT, and **Coupled** in the BANDS card.
 
 ## New in 1.7.5
 
