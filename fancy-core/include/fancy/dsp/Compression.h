@@ -83,7 +83,14 @@ struct Ballistics
     // The hold in force: Hold, or with Auto release the longer of Hold and the auto hold.
     int holdSamples() const noexcept { return autoRelease && autoHold > hold ? autoHold : hold; }
 
-    double attack = 1.0, release = 1.0, fastRelease = 1.0, linearStep = 1.0;
+    // Phase 6 round 2 (MultiComp S1, revision 3): the hold restarts on a target this many dB under
+    // the envelope too. With an instant attack the envelope sits on a peak, and the next peak can
+    // land a rounding error or a sampling step under it (0.0001 dB at 40 Hz, 44.1 kHz); then the
+    // hold runs out mid-cycle and the release ripples (-32 dB THD). 0, the default, is the follower
+    // exactly as it was.
+    void setHoldTolerance (double decibels) noexcept { holdTolerance = decibels; }
+
+    double attack = 1.0, release = 1.0, fastRelease = 1.0, linearStep = 1.0, holdTolerance = 0.0;
     bool autoRelease = false, linearRelease = false;
     int hold = 0, autoHold = 0;
 };
@@ -105,7 +112,7 @@ struct EnvelopeFollower
         if (holdFor > 0)
         {
             // Hold: both release stages wait while the countdown runs.
-            if (target >= envelope)
+            if (target >= envelope - times.holdTolerance)
             {
                 holdCount = holdFor;
             }

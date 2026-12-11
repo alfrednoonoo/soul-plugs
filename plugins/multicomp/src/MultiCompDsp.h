@@ -49,9 +49,24 @@ public:
         // above detectorOffLpHz it's off) and a tilt in dB/oct around the band's centre.
         double lookaheadMs = -1.0;
         double detectorHpHz = 20.0, detectorLpHz = 20000.0, detectorTilt = 0.0;
+
+        // Phase 6 round 2 (docs/phase6-design/multicomp.md). S6: the detector also hears the peak
+        // less Crest dB (at crestOffDb or above, off); S7: the threshold rises by Adaptive x the band
+        // below's overshoot (0 to 1); S8: the Optical follower. Off, 0 and false are the band as it
+        // was, to the bit.
+        double crestDb = 24.0, adaptive = 0.0;
+        bool optical = false;
     };
 
     static constexpr double detectorOffHpHz = 20.0, detectorOffLpHz = 20000.0, maxTilt = 6.0;
+
+    // Phase 6 round 2. S1: the hold is half the period of the band's lower crossover (band 1:
+    // lowestHoldHz). S6: Crest's top is Off, the peak falls over crestReleaseMs. S7: the rise is
+    // capped at maxAdaptiveDb.
+    static constexpr double lowestHoldHz = 31.0, crestOffDb = 24.0, crestReleaseMs = 30.0, maxAdaptiveDb = 12.0;
+
+    // S1: the hold for band b, in ms, with these crossovers (Hz, the band's lower one at b - 1).
+    static double holdMsFor (int band, const double* crossovers) noexcept;
 
     struct Targets
     {
@@ -75,11 +90,13 @@ public:
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the v1.7.4
         // engine; 1 adds P6-MULTICOMP-9 (feedback detection before the band's Gain and make-up);
-        // 2 runs Linear phase on LinearCrossover2 (step 4: MULTICOMP-6, 7, 8 and S2).
+        // 2 runs Linear phase on LinearCrossover2 (step 4: MULTICOMP-6, 7, 8 and S2); 3 (Phase 6
+        // round 2) holds each band through its lowest cycle (S1) and adds the feed-forward term to
+        // Feedback detect (S4).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 2;
+    static constexpr int latestDspRevision = 3;
 
     // The upward part of a band's static curve, in dB, before ballistics and Depth: the lift
     // for a level, with the Up threshold clamped to the Threshold, Max lift and the Floor fade.
@@ -187,6 +204,15 @@ private:
         // P6-MULTICOMP-5: the right channel's detector EQ was skipped (a mono bus), so its state
         // is the left's to copy before it runs again.
         bool rightEqBehind = false;
+
+        // Phase 6 round 2. S1: the hold in force (ms). S4: the band's input through its own copy of
+        // the detector EQ and RMS. S6: the peak follower. S8: the Optical follower.
+        double holdMs = -1.0;
+        std::array<std::array<fancy::dsp::Svf, 2>, 2> inputHp {}, inputLp {};
+        std::array<double, 2> inputTiltX {}, inputTiltY {};
+        double inputMeanSquare[2] {};
+        double peak = 0.0;
+        fancy::dsp::OpticalFollower optical;
     };
 
     double* bandBuffer (std::vector<double>& buffer, int band, int channel) noexcept { return buffer.data() + (band * 2 + channel) * maxChunk; }
@@ -254,6 +280,11 @@ private:
     fancy::dsp::Smoother bandPath; // 0 dynamic, 1 the LR 24 bands
     std::array<double, multicomp::maxCrossovers> shelfHz {};
     int shelfCount = -1;
+
+    // Phase 6 round 2 (S7): each band's overshoot over its threshold per sample (dB, 0 under it),
+    // band * maxChunk + sample, for the band above's Adaptive. S6: Crest's peak release.
+    std::vector<double> overshoots;
+    double crestRelease = 1.0;
 
     // Phase 3 Q2.6: the bands' audio waits Lookahead behind their detectors.
     std::array<std::array<std::vector<double>, 2>, multicomp::maxBands> lookaheadRings;

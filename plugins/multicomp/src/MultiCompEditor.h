@@ -26,6 +26,9 @@ public:
     // Phase 4 Wave 2 (item 26): the graph in GR history, with mockup 58's lanes.
     void showHistoryPreview();
 
+    // Phase 6 round 2: the drawer's Band page for band 2, as mockup 88.
+    void showBandPagePreview();
+
 private:
     class Panels final : public juce::Component
     {
@@ -145,6 +148,17 @@ private:
     };
 
     void layoutSlopes();
+
+    // Phase 6 round 2 (reference/phase6/88__multicomp_p6_band_page_mockup.png): the drawer's
+    // General and Band pages. The Band page holds the selected band's Detector, Crest and
+    // Adaptive, and its detector EQ, moved from General.
+    void showDrawerPage (int page);
+
+    fancy::ui::ViewTabs drawerTabs { juce::StringArray { "General", "Band 1" } };
+    juce::Label opticalLabel;
+    std::vector<std::unique_ptr<fancy::ui::ParamDropdown>> opticalDropdowns;
+    std::vector<std::unique_ptr<fancy::ui::Knob>> crestKnobs, adaptiveKnobs;
+    int drawerPage = 0, drawerBand = -1;
 
     DrawerNotes drawerNotes { *this };
     std::vector<std::unique_ptr<fancy::ui::Knob>> detectorKnobs; // band * 3 + (HP, LP, Tilt)

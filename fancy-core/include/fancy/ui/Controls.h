@@ -267,6 +267,16 @@ public:
     void setSelected (int tab);
     int getSelected() const noexcept { return selected; }
 
+    // Phase 6 round 2: a tab's text that follows a selection (MultiComp's "Band N").
+    void setNames (juce::StringArray newNames)
+    {
+        if (newNames != names)
+        {
+            names = std::move (newNames);
+            repaint();
+        }
+    }
+
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
 

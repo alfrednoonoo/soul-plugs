@@ -32,14 +32,14 @@ The numbered tabs select a band, and `+` splits the selected band in half. On th
 | Threshold | -60 to 0 dB | Level where the band starts to act |
 | Ratio | 0.5:1 to ∞:1 | Above 1:1 compresses. Below 1:1 raises the level above the threshold, by up to +24 dB |
 | Knee | 0-24 dB | How gradually it starts |
-| Attack | 0-500 ms | How fast gain reduction arrives |
-| Release | 0-5000 ms | How fast it goes away |
+| Attack | 0-500 ms | How fast gain reduction arrives. Defaults: 20 ms on band 1, 10 on band 2, 5 on band 3, 2 above |
+| Release | 0-5000 ms | How fast it goes away. Defaults: 200 ms on band 1, 120 on band 2, 100 on band 3, 60 above |
 | RMS size | 0-250 ms | How long the detector averages. 0 is peak detection |
 | Gain | -24 to +24 dB | The band's make-up gain |
 | Look | 0-10 ms | The band's lookahead: its detector hears the audio this much early, so its gain starts moving before a transient arrives. Every band's audio waits for the largest Look, so the bands stay lined up and the latency is the largest Look. A band with sharp hits (a snare in the highs) gains most from 1 to 2 ms; a band whose notes swell in (the bass) needs none, and more than it needs turns the sound before each hit down early |
 | Auto make-up | off/on | Adds half the gain reduction a 0 dBFS level would get. It comes from Threshold, Ratio and Knee, so it can't pump. The amount shows in brackets after Gain |
 | Auto release | off/on | Recovers fast from transients and slowly from sustained compression |
-| Feedback detect | off/on | The detector listens to the band's output |
+| Feedback detect | off/on | The detector listens to the band's output, and also to its input, so the band still settles at the Ratio shown |
 | Sidechain | off/on | This band listens to the sidechain, filtered to the same range |
 
 Attack and Release are time constants: the time to reach about 63 % of the target. Attack = 90 % rise in EDIT makes Attack the time to reach 90 %.
@@ -123,11 +123,17 @@ Crossovers are drawn on the graph, so they're dragged rather than typed. The hea
 
 ## EDIT
 
-The `EDIT` link at the bottom right holds Attack = 90 % rise, Log-scale automated freq., Output, Set all bands, the selected band's detector EQ and the crossover slopes.
+The `EDIT` link at the bottom right opens a drawer with two pages, switched beside its title. It opens on **General**: Attack = 90 % rise, Log-scale automated freq., Output, Set all bands and the crossover slopes. The second page is named after the selected band (**Band 2**, say) and follows the band tab: its Detector, Crest and Adaptive, and its detector EQ.
 
 - **Set all bands** (0 to 10 ms): turning it sets every band's **Look** to its value at once, and a band you add or reset starts there. The latency in samples is shown under it. Each band's own Look, in the band row, is what counts; host automation of this knob doesn't move the bands.
 - **Detector EQ** (the selected band, named in its colour): **HP** and **LP** filter what the band's detector hears, at 24 dB/oct, never the band's audio. HP fully left and LP fully right are Off, and Off isn't run. **Tilt** (-6 to +6 dB/oct) tips the detector's hearing around the middle of the band's range: up makes its highs drive the compression more, down its lows. Example: in a low band with a kick at 50 Hz and a bass at 100 Hz, HP at 80 Hz lets the bass set the gain, so the kick passes with about half the reduction. It follows the band tab you select.
 - **Crossover slopes**: a row per crossover, named by the bands it splits and its frequency, with its slope, LR 24 or LR 48 dB/oct. The same choice as right-clicking the crossover's line. With more than four crossovers the rows go into two columns. Dimmed in Linear and Dynamic phase.
+
+On the band page:
+
+- **Detector** (Normal or Optical): **Optical** gives the band the slower, smoother release of Soul Comp's Optical style. Half the reduction lets go quickly and half slowly, and the slow half slows further the longer the band has been compressing by more than 3 dB. Attack also speeds up for bigger jumps. Release still sets the time.
+- **Crest** (0 to 24 dB, Off at the top, default Off): the band also reacts to peaks this many dB above its average level, not just to the average. It matters most with a long RMS size, which otherwise lets short hits through: with RMS size 30 ms and Crest 12 dB, a snare hit gets pulled down as well as the sustained part. Off listens to the average only.
+- **Adaptive** (0 to 100 %, default 0): raises this band's threshold while the band below is compressing, by this share of how far the band below is over its own threshold (up to 12 dB). With a loud bass driving band 1, band 2 at 100 % then stops ducking along with it, so the mids stay put. Band 1 has no band below, so its Adaptive is greyed.
 
 Projects saved before these settings existed open with every band's Look at their old Lookahead and every slope at their old Crossover type, so they sound as they did.
 
@@ -191,6 +197,18 @@ The header has, between the I/O pill and the output knob:
 - **≈ Compare** plays the input instead of the output, at the volume that matches the output's loudness, so you hear what the plugin does without a change in loudness fooling you. While it's on, the button is lit and shows the matching gain, such as **+2.4 dB**. The match is measured while Compare is off, over the last 3 seconds, and holds while it's on; it stays within ±24 dB, and isn't updated while either signal is quieter than -70 LUFS. Compare isn't a parameter: it can't be automated, isn't saved and turns off when you close the window. It's separate from **ON**.
 
 Splitting, merging, adding and deleting bands are undo steps too, and with Link bands on, one drag that moves every band is one step.
+
+## New in 1.7.6
+
+From the second review of the sound engine. A project saved before 1.7.6 keeps the engine it was made with, so it sounds exactly as it did.
+
+**New instances only:**
+
+- **Cleaner lows:** each band holds its gain for half a cycle of the lowest note it carries before it releases, so a band no longer pumps along with a bass note's own waveform. A low sine pushed 12 dB into band 1 now comes out with no audible distortion, and so does a 40 Hz sine through the Multiband Limiter preset. The release starts at most 16 ms later on band 1, and well under 5 ms later on the others.
+- **Feedback detect reaches the Ratio shown.** Before, a band in Feedback detect settled at a much gentler ratio than its knob (4:1 acted like 1.75:1). It now also listens to its input, so 4:1 is 4:1, with the feedback's smoother feel kept.
+- **Default times follow the band:** a new instance's bands start at Attack 20, 10, 5 and 2 ms and Release 200, 120, 100 and 60 ms, from band 1 up (2 and 60 ms above band 4). Your presets and projects keep their own times.
+
+**New controls** (every project; off by default, so nothing changes until you turn them on): **Detector** (Normal or Optical), **Crest** and **Adaptive** for each band, on EDIT's new band page.
 
 ## New in 1.7.5
 

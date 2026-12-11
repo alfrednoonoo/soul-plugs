@@ -419,3 +419,16 @@ Approved with the plan (`docs/phase6.md`, user, 30 November 2026); each item's e
 - **Step 3 is done for MultiComp.** P6-MULTICOMP-7 moved to step 4, inside P6-CORE-3 (user, 30 November 2026): it can't be bit-exact.
 - **State:** unchanged apart from the suite's `dspRevision` attribute. No parameter, latency or layout change.
 - **Tests:** `tests/MultiCompP6Tests.cpp` against `tests/LegacyMultiCompV174Dsp.*`, a frozen v1.7.4 copy.
+
+## Phase 6 round 2
+
+Design note: `docs/phase6-design/multicomp.md` (approved 8 December 2026); its *As built* has the details.
+
+- **DSP revision 3** (new instances only; revision 2 is step 4's linear-phase rewrite, so the note's "revision 2" is 3 here): P6-MULTICOMP-S1, each band's follower holds for `MultiCompDsp::holdMsFor`, half the period of its lower crossover (band 1: 31 Hz), using `Ballistics::setHold`; and S4, a Feedback band's target adds `computeReduction` of its input level (its own copy of the detector EQ and RMS) at the slope squared, with Upward's lift blended as Comp's S1.
+- **S5:** `b<n>att` and `b<n>rel` default to 20/200, 10/120, 5/100, then 2/60 ms. `valueForMissingParameter` gives 10 and 120 to a state without them.
+- **Appended parameters**, per band after the crossover slopes: `b<n>crest` ("Band n Crest", 0-24 dB, 24 = Off, default Off), `b<n>adapt` ("Band n Adaptive", 0-100 %, default 0), `b<n>opto` ("Band n Detector", Normal / Optical, default Normal). Their defaults are the old sound, to the bit; no migration.
+- **Crest (S6):** the detector's mean square becomes `max(ms, peak² x 10^(-Crest/10))`, the peak rising at once and falling with a 30 ms one-pole.
+- **Adaptive (S7):** each band writes its overshoot (level over its effective threshold, dB) per sample; the band above adds `min(12, Adaptive x overshoot)` to its threshold. Bands run in order in each chunk, so it reads the same sample.
+- **Optical (S8):** the band's target through `fancy::dsp::OpticalFollower` (same times, attack90 and hold); the follower not in use is kept at the other's value so a switch doesn't jump.
+- **Drawer:** General and Band pages (`ViewTabs` at (90, 12, 150, 22); `ViewTabs::setNames` added for "Band n"); the detector EQ moved to the Band page.
+- **Tests:** `tests/MultiCompRound2Tests.cpp`.

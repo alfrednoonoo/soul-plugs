@@ -18,7 +18,8 @@ const char* const linkedSuffixes[] { "thr", "ratio", "att", "rel", "gain", "uthr
 // Every parameter of a band except its top frequency, which belongs to the crossover.
 const char* const bandSuffixes[] { "on", "solo", "thr", "ratio", "knee", "att", "rel", "rms", "gain", "mk", "ar", "fb", "sc",
                                    "up", "uthr", "uratio", "lift", "floor", "chan", "mute",
-                                   "look", "dhp", "dlp", "tilt" }; // Phase 4 Wave 2
+                                   "look", "dhp", "dlp", "tilt",    // Phase 4 Wave 2
+                                   "crest", "adapt", "opto" };      // Phase 6 round 2
 
 juce::NormalisableRange<float> skewedRange (float high, float interval, float centre)
 {
@@ -76,6 +77,11 @@ fancy::FancyProcessor::Layout createLayout (const fancy::SwitchableFrequencyPara
 
     constexpr float defaultTops[] { 120.0f, 1200.0f, 6000.0f, 8000.0f, 10000.0f, 12000.0f, 15000.0f, 20000.0f };
 
+    // Phase 6 round 2 (P6-MULTICOMP-S5): default times that follow the band. Saved projects and
+    // presets keep their stored times; valueForMissingParameter keeps 10 and 120 for any without.
+    constexpr float defaultAttacks[] { 20.0f, 10.0f, 5.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f };
+    constexpr float defaultReleases[] { 200.0f, 120.0f, 100.0f, 60.0f, 60.0f, 60.0f, 60.0f, 60.0f };
+
     for (int band = 0; band < maxBands; ++band)
     {
         const auto prefix = "Band " + juce::String (band + 1) + " ";
@@ -102,8 +108,8 @@ fancy::FancyProcessor::Layout createLayout (const fancy::SwitchableFrequencyPara
                 .withStringFromValueFunction ([] (float value, int) { return fancy::formatFixed (value, 1) + " dB"; })
                 .withValueFromStringFunction ([] (const juce::String& text) { return fancy::parseNumber (text); })));
 
-        layout.add (timeParameter (id ("att"), prefix + "Attack", 500.0f, 30.0f, 10.0f));
-        layout.add (timeParameter (id ("rel"), prefix + "Release", 5000.0f, 300.0f, 120.0f));
+        layout.add (timeParameter (id ("att"), prefix + "Attack", 500.0f, 30.0f, defaultAttacks[band]));
+        layout.add (timeParameter (id ("rel"), prefix + "Release", 5000.0f, 300.0f, defaultReleases[band]));
         layout.add (timeParameter (id ("rms"), prefix + "RMS size", 250.0f, 30.0f, 5.0f));
 
         layout.add (fancy::floatParameter (
@@ -259,6 +265,25 @@ fancy::FancyProcessor::Layout createLayout (const fancy::SwitchableFrequencyPara
                                               "Crossover " + juce::String (crossover + 1) + " slope",
                                               juce::StringArray { "LR 24 dB/oct", "LR 48 dB/oct" }, 0));
 
+    // Phase 6 round 2 (docs/phase6-design/multicomp.md, S6 to S8), appended per band: Crest (Off at
+    // the top), Adaptive and the Detector. Off, 0 and Normal are the band as it was.
+    for (int band = 0; band < maxBands; ++band)
+    {
+        const auto prefix = "Band " + juce::String (band + 1) + " ";
+        const auto id = [band] (const char* suffix) { return MultiCompProcessor::id (band, suffix); };
+        const auto off = (float) MultiCompDsp::crestOffDb;
+
+        layout.add (fancy::floatParameter (
+            id ("crest"), prefix + "Crest", juce::NormalisableRange<float> (0.0f, off, 0.1f), off,
+            FloatAttributes {}
+                .withLabel ("dB")
+                .withStringFromValueFunction ([off] (float value, int) { return value >= off ? juce::String ("Off") : fancy::formatFixed (value, 1) + " dB"; })
+                .withValueFromStringFunction ([off] (const juce::String& text) { return text.trim().startsWithIgnoreCase ("off") ? off : juce::jlimit (0.0f, off, fancy::parseNumber (text)); })));
+
+        layout.add (fancy::percentParameter (id ("adapt"), prefix + "Adaptive", 0.0f));
+        layout.add (std::make_unique<Choice> (juce::ParameterID { id ("opto"), 1 }, prefix + "Detector", juce::StringArray { "Normal", "Optical" }, 0));
+    }
+
     return layout;
 }
 
@@ -355,6 +380,7 @@ MultiCompProcessor::MultiCompProcessor (SharedFlag logScaleFlag)
         channelValues[(size_t) band] = value ("chan");
         muteValues[(size_t) band] = value ("mute");
         detectorValues[(size_t) band] = { value ("look"), value ("dhp"), value ("dlp"), value ("tilt") };
+        characterValues[(size_t) band] = { value ("crest"), value ("adapt"), value ("opto") };   // Phase 6 round 2
 
         for (const auto* suffix : linkedSuffixes)
             apvts.getParameter (id (band, suffix))->addListener (this);
@@ -533,6 +559,12 @@ MultiCompDsp::BandSpec MultiCompProcessor::readBand (int band) const
     spec.detectorHpHz = (double) load (detector.hp);
     spec.detectorLpHz = (double) load (detector.lp);
     spec.detectorTilt = (double) load (detector.tilt);
+
+    // Phase 6 round 2.
+    const auto& character = characterValues[(size_t) band];
+    spec.crestDb = (double) load (character.crest);
+    spec.adaptive = (double) load (character.adaptive) * 0.01;
+    spec.optical = load (character.optical) >= 0.5f;
 
     return spec;
 }

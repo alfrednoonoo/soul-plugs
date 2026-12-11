@@ -1,0 +1,42 @@
+{
+  "name": "MultiComp revision 3 (P6-MULTICOMP-S1 hold per band, S4 Feedback detect reaches the ratio)",
+  "notes": "Revision 2 (what v1.7.5 saves) against 3. S1: a bass line 12 dB into band 1 at 2:1, and the Multiband Limiter's band settings on a bass. S4: a drum bus with bands 1 and 3 in Feedback detect at 4:1. Not here: S5's default times (a new instance's defaults against a v1.7.5 project's), Crest, Adaptive and Optical are settings: judge them in REAPER, as the note's A/B lines say.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul MultiComp",
+      "path": "%FANCY_VST3%/Soul MultiComp.vst3",
+      "params": {
+        "Band 1 Threshold": "-30",
+        "Band 1 Ratio": "2",
+        "Band 1 Attack": "10",
+        "Band 1 Release": "120"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "s1-bass": {},
+        "s1-limiter": {
+          "Band 1 Threshold": "-6",
+          "Band 1 Ratio": "100",
+          "Band 1 Knee": "0",
+          "Band 1 Attack": "0",
+          "Band 1 Release": "80",
+          "Band 1 RMS size": "0"
+        },
+        "s4-feedback": {
+          "Band 1 Threshold": "-24",
+          "Band 1 Ratio": "4",
+          "Band 1 Feedback detect": "On",
+          "Band 3 Threshold": "-24",
+          "Band 3 Ratio": "4",
+          "Band 3 Feedback detect": "On"
+        }
+      }
+    }
+  }
+}

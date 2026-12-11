@@ -36,6 +36,19 @@ public:
 
     void migrateParameters (juce::ValueTree& parameters) const override;
 
+    // Phase 6 round 2 (P6-MULTICOMP-S5): a state without a band's Attack or Release keeps the
+    // times every band had before the defaults followed the band.
+    float valueForMissingParameter (const juce::String& parameterId, float defaultValue) const override
+    {
+        if (parameterId.startsWith ("b") && parameterId.endsWith ("att"))
+            return 10.0f;
+
+        if (parameterId.startsWith ("b") && parameterId.endsWith ("rel"))
+            return 120.0f;
+
+        return defaultValue;
+    }
+
     MultiCompDsp::BandSpec readBand (int band) const;
     MultiCompDsp::Targets readTargets() const;
     int getNumBands() const;
@@ -125,6 +138,14 @@ private:
     };
 
     std::array<DetectorValues, multicomp::maxBands> detectorValues {};
+
+    // Phase 6 round 2: each band's Crest, Adaptive and Detector (S6 to S8).
+    struct CharacterValues
+    {
+        std::atomic<float>* crest, *adaptive, *optical;
+    };
+
+    std::array<CharacterValues, multicomp::maxBands> characterValues {};
     std::array<std::atomic<float>*, multicomp::maxCrossovers> slopeValues {};
 
     // Phase 4 Wave 1: Learn crossovers.

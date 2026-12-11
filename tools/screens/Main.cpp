@@ -789,6 +789,18 @@ int main (int argc, char** argv)
             ok = writeBothScales (*editor, "multicomp-history", outputDir) && ok;
         }
     }
+
+    {
+        // Phase 6 round 2 (reference/phase6/88__multicomp_p6_band_page_mockup.png): the drawer's Band page.
+        MultiCompProcessor processor;
+        const std::unique_ptr<juce::AudioProcessorEditor> base (processor.createEditorAndMakeActive());
+
+        if (auto* editor = dynamic_cast<MultiCompEditor*> (base.get()))
+        {
+            editor->showBandPagePreview();
+            ok = writeBothScales (*editor, "multicomp-band-page", outputDir) && ok;
+        }
+    }
    #endif
 
    #if FANCY_HAS_FIR

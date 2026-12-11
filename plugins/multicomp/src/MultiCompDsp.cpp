@@ -35,6 +35,10 @@ double gainOf (double db) noexcept
     return std::pow (10.0, db / 20.0);
 }
 
+// S1's hold restarts on peaks within this of the envelope (Compression.h, setHoldTolerance): the
+// model gives -114 to -126 dB THD at 40-55 Hz, 44.1 and 48 kHz, Attack 0; 0.01 dB lets ripple back.
+constexpr double holdToleranceDb = 0.001;
+
 // P6-MULTICOMP-1: the smallest mean square, from silenceFloor up, whose level the static curve
 // compresses (a reduction above 0), found by bisection over the doubles themselves (positive
 // doubles sort as their bit patterns do). The curve never falls as the level rises, so below it
@@ -99,6 +103,8 @@ void MultiCompDsp::prepare (double newSampleRate)
     limiter.prepare (sampleRate);
 
     bands.assign ((size_t) (maxBands * 2 * maxChunk), 0.0);
+    overshoots.assign ((size_t) (maxBands * maxChunk), 0.0);   // Phase 6 round 2 (S7)
+    crestRelease = fancy::dsp::timeCoefficient (crestReleaseMs, sampleRate);
     keyBands.assign ((size_t) (maxBands * 2 * maxChunk), 0.0);
 
     for (auto& buffer : inputs)
@@ -188,7 +194,21 @@ void MultiCompDsp::resetCore() noexcept
 
         state.tiltX = {};
         state.tiltY = {};
+
+        // Phase 6 round 2.
+        for (auto* filters : { &state.inputHp, &state.inputLp })
+            for (auto& channel : *filters)
+                for (auto& section : channel)
+                    section.reset();
+
+        state.inputTiltX = {};
+        state.inputTiltY = {};
+        state.inputMeanSquare[0] = state.inputMeanSquare[1] = 0.0;
+        state.peak = 0.0;
+        state.optical.reset();
     }
+
+    std::fill (overshoots.begin(), overshoots.end(), 0.0);
 
     for (auto& line : bypassDelay)
         std::fill (line.begin(), line.end(), 0.0f);
@@ -315,6 +335,19 @@ void MultiCompDsp::setTargets (const Targets& targets) noexcept
             state.lastRelease = band.releaseMs;
             state.lastAuto = band.autoRelease;
             state.lastAttack90 = targets.attack90;
+            state.holdMs = -1.0;   // so the Optical follower's times are set again below
+        }
+
+        // Phase 6 round 2 (S1, revision 3): the release waits half the period of the band's lower
+        // crossover, worked out again only when it moves. Before revision 3, no hold.
+        const auto holdMs = targets.dspRevision >= 3 && b < activeConfig.bands ? holdMsFor (b, crossoverHz.data()) : 0.0;
+
+        if (holdMs != state.holdMs)
+        {
+            state.ballistics.setHold (holdMs, sampleRate);
+            state.ballistics.setHoldTolerance (holdMs > 0.0 ? holdToleranceDb : 0.0);
+            state.optical.set (band.attackMs * targets.time, band.releaseMs * targets.time, targets.attack90, holdMs, sampleRate);
+            state.holdMs = holdMs;
         }
     }
 
@@ -515,6 +548,11 @@ double MultiCompDsp::staticChangeDb (double levelDb, const BandSpec& band, doubl
     return depth * (lift - reduction);
 }
 
+double MultiCompDsp::holdMsFor (int band, const double* crossovers) noexcept
+{
+    return 500.0 / (band == 0 ? lowestHoldHz : std::max (lowestHoldHz, crossovers[band - 1]));
+}
+
 int MultiCompDsp::bandLookahead (int b) const noexcept
 {
     const auto& band = current.bands[(size_t) b];
@@ -570,6 +608,10 @@ void MultiCompDsp::updateDetectorEq (int b, bool force) noexcept
         for (auto& channel : state.hpFilters)
             for (auto& section : channel)
                 section.reset();
+
+        for (auto& channel : state.inputHp)   // Phase 6 round 2 (S4)
+            for (auto& section : channel)
+                section.reset();
     }
 
     if (lpOn)
@@ -581,6 +623,10 @@ void MultiCompDsp::updateDetectorEq (int b, bool force) noexcept
     else if (state.lpOn || force)
     {
         for (auto& channel : state.lpFilters)
+            for (auto& section : channel)
+                section.reset();
+
+        for (auto& channel : state.inputLp)   // Phase 6 round 2 (S4)
             for (auto& section : channel)
                 section.reset();
     }
@@ -604,6 +650,8 @@ void MultiCompDsp::updateDetectorEq (int b, bool force) noexcept
     {
         state.tiltX = {};
         state.tiltY = {};
+        state.inputTiltX = {};   // Phase 6 round 2 (S4)
+        state.inputTiltY = {};
     }
 
     state.tiltOn = tiltOn;
@@ -663,6 +711,12 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable, bool 
         state.lpFilters[1] = state.lpFilters[0];
         state.tiltX[1] = state.tiltX[0];
         state.tiltY[1] = state.tiltY[0];
+
+        // Phase 6 round 2 (S4): the input path's copy likewise.
+        state.inputHp[1] = state.inputHp[0];
+        state.inputLp[1] = state.inputLp[0];
+        state.inputTiltX[1] = state.inputTiltX[0];
+        state.inputTiltY[1] = state.inputTiltY[0];
     }
 
     state.rightEqBehind = rightEqSkipped;
@@ -683,6 +737,19 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable, bool 
 
     // Phase 6 (P6-CORE-1): revision 1's change, P6-MULTICOMP-9.
     const auto revised = current.dspRevision >= 1;
+
+    // Phase 6 round 2 (docs/phase6-design/multicomp.md). S4 (revision 3): Feedback detect also
+    // hears the band's own input, at the slope squared, so it settles at the ratio shown. S6:
+    // Crest; S7: Adaptive, reading the band below's overshoot; S8: Optical.
+    const auto feedForward = current.dspRevision >= 3 && spec.feedback && ! listensToKey;
+    const auto crestOn = spec.crestDb < crestOffDb;
+    const auto crestFactor = crestOn ? std::pow (10.0, -spec.crestDb / 10.0) : 0.0;   // on the mean square
+    const auto adaptiveOn = b > 0 && spec.adaptive > 0.0;
+    const auto* below = adaptiveOn ? overshoots.data() + (size_t) ((b - 1) * maxChunk) : nullptr;
+    auto* overshootOut = overshoots.data() + (size_t) (b * maxChunk);
+
+    if (! crestOn)
+        state.peak = 0.0;
 
     // P6-MULTICOMP-11: targets change only between chunks, so smoothers settled now stay so for
     // the whole chunk, and their values are read once. A settled next() returns the same value.
@@ -857,18 +924,119 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable, bool 
             loudest = std::max (state.meanSquare[0], silenceFloor);
         }
 
+        // Phase 6 round 2 (S6): the peak, rising at once and falling over 30 ms, less Crest dB.
+        if (crestOn)
+        {
+            const auto peakNow = channel == MultiCompDsp::stereo ? std::max (std::abs (detectorLeft), std::abs (detectorRight))
+                               : channel == MultiCompDsp::left   ? std::abs (detectorLeft)
+                               : channel == MultiCompDsp::right  ? std::abs (detectorRight)
+                               : channel == MultiCompDsp::mid    ? std::abs (0.5 * (detectorLeft + detectorRight))
+                                                                 : std::abs (0.5 * (detectorLeft - detectorRight));
+
+            state.peak = std::max (peakNow, state.peak * (1.0 - crestRelease));
+            loudest = std::max (loudest, state.peak * state.peak * crestFactor);
+        }
+
         // Below 1:1 the slope is negative. The follower works on the size of the change, so
         // that attack still means the change starting. P6-MULTICOMP-1: under the quiet level the
         // curve gives exactly 0, and the level (only Upward reads it otherwise) isn't needed.
         auto level = 0.0;
         auto target = 0.0;
+        auto levelKnown = false;
+
+        // Phase 6 round 2 (S7): the threshold rises by Adaptive x the band below's overshoot. A
+        // higher threshold only lowers the curve, so the quiet test still holds.
+        const auto effectiveThreshold = adaptiveOn ? thresholdDb + std::min (maxAdaptiveDb, spec.adaptive * below[i]) : thresholdDb;
 
         if (! quietTest || loudest >= state.quietBelow)
         {
             level = levelDbOf (loudest);
-            target = fancy::dsp::computeReduction (level, thresholdDb, std::abs (slope), kneeDb, false);
+            levelKnown = true;
+            target = fancy::dsp::computeReduction (level, effectiveThreshold, std::abs (slope), kneeDb, false);
         }
-        const auto change = std::min (state.follower.follow (state.ballistics, target), maxExpansionDb * 2.0);
+
+        overshootOut[i] = levelKnown && level > effectiveThreshold ? level - effectiveThreshold : 0.0;   // S7, for the band above
+
+        // Phase 6 round 2 (S4): the band's input through its own copy of the detector EQ and RMS,
+        // read where the audio is (the output the loop hears is there too).
+        auto inputLevel = 0.0;
+
+        if (feedForward)
+        {
+            auto x0 = audioLeft, x1 = audioRight;
+
+            if (state.hpOn || state.lpOn || state.tiltOn)
+            {
+                double* xs[] { &x0, &x1 };
+
+                for (int ch = 0; ch < (rightEqSkipped ? 1 : 2); ++ch)
+                {
+                    auto x = *xs[ch];
+
+                    if (state.hpOn)
+                        for (int section = 0; section < 2; ++section)
+                            x = state.inputHp[(size_t) ch][(size_t) section].tick (state.hpSections[(size_t) section], x).high;
+
+                    if (state.lpOn)
+                        for (int section = 0; section < 2; ++section)
+                            x = state.inputLp[(size_t) ch][(size_t) section].tick (state.lpSections[(size_t) section], x).low;
+
+                    if (state.tiltOn)
+                    {
+                        const auto y = state.tiltB0 * x + state.tiltB1 * state.inputTiltX[(size_t) ch] - state.tiltA1 * state.inputTiltY[(size_t) ch];
+                        state.inputTiltX[(size_t) ch] = x;
+                        state.inputTiltY[(size_t) ch] = y;
+                        x = y;
+                    }
+
+                    *xs[ch] = x;
+                }
+
+                if (rightEqSkipped)
+                    x1 = x0;
+            }
+
+            const auto inLeftDetector = channelMode == 2 ? x1 : x0;
+            const auto inRightDetector = channelMode == 1 ? x0 : x1;
+            double inputLoudest;
+
+            if (channel == MultiCompDsp::stereo)
+            {
+                state.inputMeanSquare[0] += state.rmsCoefficient * (inLeftDetector * inLeftDetector - state.inputMeanSquare[0]);
+                state.inputMeanSquare[1] += state.rmsCoefficient * (inRightDetector * inRightDetector - state.inputMeanSquare[1]);
+                inputLoudest = std::max ({ state.inputMeanSquare[0], state.inputMeanSquare[1], silenceFloor });
+            }
+            else
+            {
+                const auto x = channel == MultiCompDsp::left  ? inLeftDetector
+                             : channel == MultiCompDsp::right ? inRightDetector
+                             : channel == MultiCompDsp::mid   ? 0.5 * (inLeftDetector + inRightDetector)
+                                                              : 0.5 * (inLeftDetector - inRightDetector);
+                state.inputMeanSquare[0] += state.rmsCoefficient * (x * x - state.inputMeanSquare[0]);
+                inputLoudest = std::max (state.inputMeanSquare[0], silenceFloor);
+            }
+
+            inputLevel = levelDbOf (inputLoudest);
+
+            // Downward only: an expander's (slope below 0) loop is left as it was.
+            if (slope > 0.0)
+                target += fancy::dsp::computeReduction (inputLevel, effectiveThreshold, slope * slope, kneeDb, false);
+        }
+
+        // Phase 6 round 2 (S8): Optical's own attack, two-stage release and memory, each follower
+        // carried on from the other's value so switching doesn't jump.
+        double change;
+
+        if (spec.optical)
+        {
+            change = std::min (state.optical.follow (target), maxExpansionDb * 2.0);
+            state.follower.envelope = change;
+        }
+        else
+        {
+            change = std::min (state.follower.follow (state.ballistics, target), maxExpansionDb * 2.0);
+            state.optical.fast = state.optical.slow = 0.5 * change;
+        }
         const auto reduction = slope < 0.0 ? -std::min (change, maxExpansionDb) : change;
 
         // Phase 2.1 U: the upward part, with its own follower on the band's ballistics. With
@@ -879,7 +1047,21 @@ void MultiCompDsp::compressBand (int b, int numSamples, bool keyAvailable, bool 
         {
             auto liftTarget = 0.0;
 
-            if (spec.upward)
+            if (spec.upward && feedForward)
+            {
+                // Phase 6 round 2 (S4, as Comp's): the lift from the output at Up ratio's slope plus
+                // the lift from the input at the slope squared; Max lift caps the sum, and the
+                // Floor reads the input.
+                const auto upThreshold = std::min (upThresholdDb, thresholdDb);
+                const auto term = [upThreshold] (double levelDb, double s) { return levelDb < upThreshold ? (upThreshold - levelDb) * s : 0.0; };
+
+                if (inputLevel >= floorDb)
+                {
+                    const auto lifted = std::min (maxLiftDb, term (level, upSlope) + term (inputLevel, upSlope * upSlope));
+                    liftTarget = lifted * std::clamp ((inputLevel - floorDb) / fancy::dsp::upward::floorFadeDb, 0.0, 1.0);
+                }
+            }
+            else if (spec.upward)
             {
                 BandSpec upward;
                 upward.upThresholdDb = upThresholdDb;
