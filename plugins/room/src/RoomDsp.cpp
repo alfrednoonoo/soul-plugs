@@ -1052,20 +1052,38 @@ void RoomDsp::solveDamping (Network& network, bool now) noexcept
 
         // High's Lagrange read loses some of the top too, which the fit counts in. Swept by the
         // modulation it loses its mean; with Mod 0 (and Size settled, so the length is whole) it
-        // stays at the fraction 1 - c, which depends on the fit: two passes settle it. In between
-        // the two mix over the first sample of depth.
+        // stays at the fraction 1 - c, so its loss depends on the fit's own c. In between the two
+        // mix over the first sample of depth. A larger c assumed means more read loss, so less
+        // damping and a smaller c fitted: one crossing, found by bisection (simple passes swing
+        // either side of it and stopped dark).
         if (network.cubic)
         {
             const auto swept = std::min (1.0, depthSamples);
-
-            for (int pass = 0; pass < 2; ++pass)
+            const auto fitAssuming = [&] (double c)
             {
                 double extra[2];
 
                 for (int k = 0; k < 2; ++k)
-                    extra[k] = swept * fitLagrange[k] + (1.0 - swept) * (fit.c > 0.0 ? lagrangeLossAtDb (1.0 - fit.c, fitW[k]) : 0.0);
+                    extra[k] = swept * fitLagrange[k] + (1.0 - swept) * (c > 0.0 ? lagrangeLossAtDb (1.0 - c, fitW[k]) : 0.0);
 
-                fit = fitWith (extra);
+                return fitWith (extra);
+            };
+
+            if (swept >= 1.0)
+            {
+                fit = fitAssuming (0.0);
+            }
+            else
+            {
+                auto low = 0.0, high = 0.5;
+
+                for (int step = 0; step < 12; ++step)
+                {
+                    const auto middle = 0.5 * (low + high);
+                    (fitAssuming (middle).c > middle ? low : high) = middle;
+                }
+
+                fit = fitAssuming (0.5 * (low + high));
             }
         }
 
