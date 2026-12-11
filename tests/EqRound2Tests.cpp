@@ -398,11 +398,12 @@ TEST_CASE ("EQ round 2 S1: Subtle and Warm pass a -40 dBFS sweep flat to 20 kHz"
 }
 
 // Model: THD 0.0246 / 0.0978 / 0.3843 % (Subtle) and 0.108 / 0.4239 / 1.5997 % (Warm) at -18,
-// -12 and -6 dBFS, against EqW2Tests' 0.025 / 0.098 / 0.385 and 0.108 / 0.425 / 1.603.
+// -12 and -6 dBFS, against EqW2Tests' 0.025 / 0.098 / 0.385 and 0.108 / 0.425 / 1.603. The table
+// below is the model's: EqW2Tests' figures are rounded to two places, 0.12 dB at 0.025 %.
 TEST_CASE ("EQ round 2 S1: THD at 1 kHz stays within 0.1 dB of revision 0's table", "[eq][round2]")
 {
     struct Row { int character; double levelDb, thdPercent; };
-    const Row table[] { { 1, -18.0, 0.025 }, { 1, -12.0, 0.098 }, { 1, -6.0, 0.385 }, { 2, -18.0, 0.108 }, { 2, -12.0, 0.425 }, { 2, -6.0, 1.603 } };
+    const Row table[] { { 1, -18.0, 0.0246 }, { 1, -12.0, 0.0978 }, { 1, -6.0, 0.3843 }, { 2, -18.0, 0.108 }, { 2, -12.0, 0.4239 }, { 2, -6.0, 1.5997 } };
 
     for (const auto& row : table)
     {
@@ -739,6 +740,11 @@ TEST_CASE ("EQ round 2 S3: silence teaches nothing, and Auto gain off and on aga
 
     Stereo s { input, input };
     process (*dsp, s, 512);
+
+    // The frames that straddle the change to silence still hold the noise: half a second of it
+    // lets them pass (an 8192-point frame is 171 ms).
+    auto settle = sineOf (1000.0, 1.0e-4, (int) rate / 2);
+    process (*dsp, settle, 512);
     const auto learned = dsp->getAutoGainDb();
     CHECK (learned < -1.0f);
 
@@ -907,7 +913,8 @@ TEST_CASE ("EQ round 2 S5: Proportional widens small bells, keeps 12 dB, and mov
     CHECK (processor.readBand (1).q == Catch::Approx (1.0).margin (1.0e-6));
     setValue (processor, EqProcessor::id (1, "type"), 2.0f);
 
-    // From -3 to +3 dB in 0.05 dB steps, Q never jumps.
+    // From -3 to +3 dB, Q never jumps. Gain moves in 0.1 dB steps, so the 0.05 dB steps below land
+    // on every other one; Q's steepest slope, 0.167 per dB at the 0.75 dB floor, gives 0.0167.
     auto previous = -1.0, worstStep = 0.0;
 
     for (int i = -60; i <= 60; ++i)
@@ -922,7 +929,7 @@ TEST_CASE ("EQ round 2 S5: Proportional widens small bells, keeps 12 dB, and mov
     }
 
     CAPTURE (worstStep);
-    CHECK (worstStep < 0.01);
+    CHECK (worstStep < 0.02);
 }
 
 TEST_CASE ("EQ round 2 S5: in Proportional, Match lands on the curve it fitted", "[eq][round2]")
@@ -941,7 +948,9 @@ TEST_CASE ("EQ round 2 S5: in Proportional, Match lands on the curve it fitted",
     {
         const auto spec = processor.readBand (b);
 
-        if (processor.isBandUsed (b) && spec.type == eq::BandType::band && std::abs (spec.frequencyHz - 2000.0) < 1.0)
+        // The fitted band, not a default band that happens to sit at 2 kHz.
+        if (processor.isBandUsed (b) && spec.type == eq::BandType::band && std::abs (spec.frequencyHz - 2000.0) < 1.0
+            && std::abs (spec.gainDb - 3.0) < 0.05)
         {
             found = true;
             CHECK (spec.q == Catch::Approx (0.8).margin (0.002));
