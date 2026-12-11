@@ -73,3 +73,14 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [ ] The checks above, once, with the VST3 in Ableton Live.
 - [ ] A project saved on Windows opens on the Mac with every setting, and a render matches the Windows render by ear (CI holds them to within -100 dB).
 - [ ] The Audio Unit in Live: automation follows, an export matches playback, and the Set reopens as it was. (Logic too, if someone has it.)
+
+## Phase 6 round 2: one tone, Random mod (v1.7.6)
+
+- [ ] A project saved with v1.7.5 sounds exactly as it did.
+- [ ] New instance at the defaults on a snare: it sounds like v1.7.5's Room at the defaults. Mod 0 and Quality High now sound like the defaults too (in v1.7.5, Mod 0 was brighter); at 96 kHz it's no brighter than at 48.
+- [ ] Damping 0 % is a little darker than before (as Mod 25 % always made it); Damping 100 % is as dark as before.
+- [ ] Sweep Size while a tail rings: no clicks.
+- [ ] Freeze still holds the tail at one level.
+- [ ] Shimmer 50 %, Octave up, Decay 3 s on a pad: about as loud as v1.7.5's, smoother on held notes, and it dies away.
+- [ ] Early reflections at Size 30 % on a snare: the later echoes are a little duller; the body is the same.
+- [ ] **Random mod** sits in the EDIT drawer under Mod rate, above Auto gain, and nothing else moved. On a sustained piano at Mod 25 % and 60 %: the tail moves without a steady wobble. Switching it while a tail rings: no click. Bouncing twice gives the same file.

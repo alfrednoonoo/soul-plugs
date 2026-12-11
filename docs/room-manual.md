@@ -75,6 +75,16 @@ CPU at 48 kHz is in `docs/measurements/room.txt`.
 
 Default; Small room (Rooms); Drum room (Drums); Vocal plate and Ducked vocal (Vocals); Big hall (Halls); Ambient wash (Ambient); Send, all wet (Sends).
 
+## New in 1.7.6
+
+**Random mod** (EDIT drawer, under Mod rate; off by default): the delay lines wander at random instead of swaying in sine waves, at the same depth (Mod) and pace (Mod rate). The tail keeps moving, without the steady pitch wobble sines can leave on held notes. Bouncing gives the same result every time. It works in every project, old or new.
+
+These three change the sound, so they reach **new instances only**. A project saved before keeps its sound.
+
+- **One tone everywhere.** The tail's top end no longer depends on the sample rate, Quality or Mod. It's the tone the defaults had at 48 kHz, now also at 44.1 and 96 kHz, on Eco and High, and at Mod 0, which used to be brighter. Damping 0 % is a little darker than before, as Mod 25 % always made it.
+- **Shimmer** crossfades its pitch shifter by how alike the two halves are, so held notes don't dip in level; the overall level is as before.
+- **Early reflections** arrive a little duller the later they come, as real reflections do; below 2 kHz they're unchanged.
+
 ## New in 1.7.5
 
 These come from a review of every plugin's sound engine. None of them changes the sound, so every project gets them, old or new.
@@ -82,3 +92,4 @@ These come from a review of every plugin's sound engine. None of them changes th
 - A broken input (values that aren't numbers, or are infinite) on the track or the ducking key is read as silence, so it can't stay in the reverb.
 - Less CPU: 4 to 12 % less, depending on Quality.
 - While **Freeze** is on, Room tells the host its tail never ends (now 60 s in Audio Unit hosts, as Delay and Verb).
+

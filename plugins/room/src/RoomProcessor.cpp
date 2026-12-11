@@ -169,6 +169,9 @@ fancy::FancyProcessor::Layout createLayout()
     layout.add (fancy::percentParameter ("shimmer", "Shimmer", 0.0f));
     layout.add (std::make_unique<Choice> (juce::ParameterID { "shimmerPitch", 1 }, "Shimmer interval",
                                           juce::StringArray { "Octave up", "Fifth up", "Fourth up", "Octave and fifth up", "Two octaves up", "Octave down" }, 0));
+
+    // Phase 6 round 2 (docs/phase6-design/room.md, P6-ROOM-5), appended: off is the sines.
+    layout.add (toggle ("randomMod", "Random mod", false));
     return layout;
 }
 
@@ -222,7 +225,7 @@ RoomProcessor::RoomProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false), // Phase 4 Wave 2
-                      createLayout(), createPresets())
+                      createLayout(), createPresets(), RoomDsp::latestDspRevision)
 {
 }
 
@@ -313,6 +316,10 @@ RoomDsp::Targets RoomProcessor::readTargets() const
     // Phase 4 Wave 3.
     targets.shimmer = (double) read ("shimmer") / 100.0;
     targets.shimmerRatio = std::exp2 (shimmerSemitones[juce::jlimit (0, 5, juce::roundToInt (read ("shimmerPitch")))] / 12.0);
+
+    // Phase 6 (P6-CORE-1) and round 2.
+    targets.dspRevision = getDspRevision();
+    targets.randomMod = isOn ("randomMod");
     return targets;
 }
 

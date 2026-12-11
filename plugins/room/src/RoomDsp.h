@@ -67,7 +67,54 @@ public:
         // v1.7.1's, to the bit.
         double shimmer = 0.0;                               // 0 to 1
         double shimmerRatio = 2.0;                          // the interval, as a frequency ratio
+
+        // Phase 6 (P6-CORE-1): the instance's DSP revision. 0 is the v1.7.5 engine; 1 gives one
+        // tone at every rate, Quality and Mod (P6-ROOM-S1), Shimmer's correlated crossfade (S2) and
+        // softer early reflections (S3) (docs/phase6-design/room.md).
+        int dspRevision = 0;
+
+        // Phase 6 round 2, P6-ROOM-5, appended: the lines wander at random instead of in sines.
+        // Off is the sines, to the bit.
+        bool randomMod = false;
     };
+
+    static constexpr int latestDspRevision = 1;
+
+    // Phase 6 round 2 (P6-ROOM-S1): revision 1's target, the tail's T60 at frequency hz as today's
+    // 48 kHz Normal engine at Mod 25 % gives it (its damping one-pole and its linear reads' mean
+    // loss), for a Decay, Damping and Size. Closed form; for the tests too.
+    static double targetT60 (double hz, double decay, double damping, double size) noexcept;
+    static double targetT60 (double hz, double decay, double damping, double size, double readLossDb) noexcept;
+
+    // The active network's modulation of a line now (-1 to 1, before Mod's depth), for the tests.
+    double getLineModulation (int line) const noexcept;
+
+    // The loss in dB per pass of a linear read whose fraction is uniform on [0, 1), and of the
+    // 4-point Lagrange read (High's), at hz and rate. The mean is of the power gain, not of the
+    // decibels: the tail's energy is the sum over many paths, each through different fractions.
+    static double linearReadLossDb (double hz, double rate) noexcept;
+    static double lagrangeReadLossDb (double hz, double rate) noexcept;
+
+    // The 4-point Lagrange read's loss in dB at one fraction, for High with Mod 0, whose read
+    // stays at the fraction 1 - c.
+    static double lagrangeLossAtDb (double fraction, double w) noexcept;
+
+    // Revision 1's per-line damping: a two-tap blend (1 - c) + c z^-1, c in [0, 0.5], and a
+    // one-pole (1 - b) / (1 - b z^-1), so the line's gain per pass is m1 at w1 and m2 at w2
+    // (radians per sample). Returns { c, b }.
+    struct Damping
+    {
+        double c = 0.0, b = 0.0;
+    };
+
+    static Damping fitDamping (double m1, double m2, double w1, double w2) noexcept;
+
+    // Revision 1's early reflections (P6-ROOM-S3): four groups of four taps, in time order, each
+    // through a one-pole low-pass at these -3 dB frequencies.
+    static constexpr double reflectionCutHz[4] { 14000.0, 10000.0, 7000.0, 5000.0 };
+
+    // The one-pole y += (1 - p) (x - y)'s p for -3 dB at hz (held under 0.45 x rate).
+    static double onePoleForCut (double hz, double rate) noexcept;
 
     // Phase 4 Wave 3: the energy one late channel passes, for Shimmer's loop gain
     // (Shimmer x 0.9 / sqrt of it). From Auto gain's per-line energy, less the direct pass, times a
@@ -168,6 +215,19 @@ private:
 
         // Phase 4 Wave 2: Low decay's first-order low shelf per line, after its damping.
         std::array<double, maxLines> shelfB0 {}, shelfB1 {}, shelfA1 {}, shelfState {};
+
+        // Phase 6 round 2, revision 1 (P6-ROOM-S1): each line's blend c and one-pole b, moving
+        // from `from` to `to` over a solve step; the blend's last input and the all-pass read's
+        // last output. The reads are linear while Size moves, all-pass once it has settled.
+        std::array<double, maxLines> cFrom {}, cTo {}, bFrom {}, bTo {}, lastRead {}, readState {};
+        int64_t solveStart = 0;
+
+        // P6-ROOM-5: each line's random walk, four points of a Catmull-Rom curve and the position
+        // between the middle two, and how far the sines have handed over to it (0 sines, 1 random).
+        std::array<std::array<double, 4>, maxLines> points {};
+        std::array<double, maxLines> pointPosition {}, randomNow {};
+        std::array<std::uint32_t, maxLines> seed {};
+        double randomBlend = 0.0;
     };
 
     void configure (Network& network, int quality);
@@ -182,6 +242,12 @@ private:
     void switchQuality (int quality);
     void updateEq() noexcept;    // Phase 4 Wave 1
     void applyModRate() noexcept;
+
+    // Phase 6 round 2.
+    void solveDamping (Network& network, bool now) noexcept;   // P6-ROOM-S1
+    double runNetworkRevision1 (Network& network, const double* diffused, double f, double t, double depth, double& lateRight) noexcept;
+    void seedRandom (Network& network) noexcept;                // P6-ROOM-5
+    static double nextRandom (std::uint32_t& state) noexcept;
 
     double sampleRate = 48000.0;
     bool prepared = false;
@@ -282,4 +348,22 @@ private:
     double shimmerInput = 0.0, shimmerPeak = 0.0, shimmerFeedback = 0.0, shimmerGuard = 1.0;
     double shimmerLetGo = 1.0;
     int shimmerHold = 0, shimmerHoldLeft = 0;
+
+    // Phase 6 round 2 ---------------------------------------------------------------------------
+
+    int revision = 0;                       // the engine running now (Targets::dspRevision)
+    double shimmerTrim = 1.0;               // S2: -1.27 dB with the correlated crossfade
+
+    // S1: what the damping was last solved for, the target's two frequencies at this rate and
+    // their read losses, and the solve step (samples).
+    static constexpr int solveStep = 64;
+    double solvedDecay = -1.0, solvedDamping = -1.0, solvedSize = -1.0, solvedMod = -1.0;
+    double fitHz[2] {}, fitW[2] {}, fitLoss48[2] {}, fitLagrange[2] {};
+
+    // S3: each reflection group's low-pass per channel.
+    std::array<double, 4> reflectionPole {};
+    std::array<std::array<double, 4>, 2> reflectionState {};
+
+    // P6-ROOM-5: the random walk's hand-over step per knot (50 ms).
+    double randomStep = 1.0;
 };
