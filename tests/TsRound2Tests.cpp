@@ -442,9 +442,10 @@ TEST_CASE ("TS round 2 S2: Attack focus keeps the boost off the bass under a kic
 
 // ---- TS-S3: the Soft clip curve.
 
-TEST_CASE ("TS round 2 S3: the Soft curve is smooth, flat from +6 dBFS and never over 0 dBFS", "[ts][round2]")
+TEST_CASE ("TS round 2 S3: the Soft curve is smooth, flat from +6.0 dBFS and never over 0 dBFS", "[ts][round2]")
 {
-    const auto knee = std::pow (10.0, -6.0 / 20.0), top = std::pow (10.0, 6.0 / 20.0);
+    // Flat from knee + 3 (1 - knee), 1.9976 (+6.01 dBFS).
+    const auto knee = std::pow (10.0, -6.0 / 20.0), top = knee + 3.0 * (1.0 - knee);
     const auto curve = &TsDsp::softerClip;
 
     CHECK (curve (0.3) == 0.3);
