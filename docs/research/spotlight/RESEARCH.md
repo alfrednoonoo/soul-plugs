@@ -111,3 +111,5 @@ The PC: RTX 3050 Ti Laptop (4 GB of graphics memory), i7-12650H, 16 GB of RAM wi
 2. **Resolve Studio:** do you have it, so we can render the Voice Isolation reference? If not, its trial or the paid plugins' trials.
 3. **The PyTorch environment** (about 3 GB) and a 10-20 GB training subset: on C:, or on an external drive?
 4. **Scope of v1.7.7:** the live denoiser with Voice / Noise / Ambience (recommended); the offline Restore mode later.
+
+**Answers so far (user, 12 December 2026):** (2) Resolve, not Studio, so there's no Voice Isolation render to compare with; the paid plugins' trials stand in as the reference, with section 1's reports for Resolve. (3) The PyTorch environment and the training data go on an external drive. (1) and (4) explained, awaiting the user.
