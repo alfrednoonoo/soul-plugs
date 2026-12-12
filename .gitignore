@@ -33,3 +33,6 @@ content-src/video/*/.hyperframes/
 
 # The REAPER theme generator writes its images and zips here (tools/theme/build.py).
 theme/build/
+
+# FancyBench run writes its reports here when run from the repo (docs/bench.md).
+bench-results/
