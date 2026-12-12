@@ -196,3 +196,4 @@ One push: revision 2 (S1 to S3, GATE-8), the four parameters, the Extra page, te
 - Tests: `tests/GateRound2Tests.cpp` (S1 timing and retrigger, S2 against the gain to 1e-5, S3, the knee curve, the slopes and GATE-8's case, Hit decay's 4.39 ratio, the 10 ms latency, the parameters); four revision-1 tests in `GateP6Tests.cpp` pinned to 1.
 - CPU (`gate round 2 cpu`): to be filled in from the CI run.
 - A/B: `docs/research/phase6/ab/gate-round2.json`.
+- Round 2 screen (user, 12 December 2026): S3's `difference.wav` (test 24, the break) not heard at mixing volume, so S3 ships without an ABX. S1, S2 and GATE-8 were heard and go to the ABX.
