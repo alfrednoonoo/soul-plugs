@@ -186,6 +186,10 @@ public:
     int getHop() const noexcept { return hop; }
     int getLatency() const noexcept { return latency; }
     double getLevelScale() const noexcept { return levelScale; }
+
+    // The windows as prepare() made them (the synthesis one with the own FFT's 1 / N folded in).
+    const std::vector<float>& getAnalysisWindow() const noexcept { return analysisWindow; }
+    const std::vector<float>& getSynthesisWindow() const noexcept { return synthesisWindow; }
     double getPowerScale() const noexcept { return powerScale; }
     long long getFrameEnd() const noexcept { return frameEnd; }
 

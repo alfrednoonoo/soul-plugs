@@ -64,7 +64,7 @@ void LinearPhase2::setLength (int lengthIndex) noexcept
     convolver.setPartitionSize (partitionSize (lengthIndex), lengthIndex);
 }
 
-void LinearPhase2::design (const std::array<BandSpec, maxBands>& bands, int lengthIndex, bool stereoBus) noexcept
+void LinearPhase2::design (const std::array<BandSpec, maxBands>& bands, int lengthIndex, bool stereoBus, bool hann) noexcept
 {
     const auto slot = convolver.beginDesign (partitionSize (lengthIndex));
 
@@ -193,9 +193,9 @@ void LinearPhase2::design (const std::array<BandSpec, maxBands>& bands, int leng
         for (int n = 0; n < length; ++n)
         {
             const auto phase = 2.0 * std::numbers::pi * (double) n / (double) length;
-            const auto blackman = 0.42 - 0.5 * std::cos (phase) + 0.08 * std::cos (2.0 * phase);
+            const auto window = hann ? 0.5 - 0.5 * std::cos (phase) : 0.42 - 0.5 * std::cos (phase) + 0.08 * std::cos (2.0 * phase);
 
-            designImpulse[(size_t) n] = designSpectrum[(size_t) ((n + half) % length)] * (float) blackman;
+            designImpulse[(size_t) n] = designSpectrum[(size_t) ((n + half) % length)] * (float) window;
         }
 
         for (int point = 0; point < curvePoints; ++point)

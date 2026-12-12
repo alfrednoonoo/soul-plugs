@@ -53,7 +53,7 @@ public:
         int input = 0, kernel = 0;
     };
 
-    static constexpr int maxSizes = 4;
+    static constexpr int maxSizes = 6;   // EQ's six FIR lengths (Phase 6 round 2, EQ-6)
 
     // Message thread. partitionSize: the largest partition, a power of two, at least 4, and
     // sizes - 1 halvings of it (at least 4 each). partitions: the most a kernel has.

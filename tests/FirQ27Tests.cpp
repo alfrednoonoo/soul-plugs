@@ -127,12 +127,14 @@ fir::FrameSettings resonanceSettings (double depthDb, double sharpness = 0.5)
 }
 
 Run runEngine (const std::vector<float>& left, const std::vector<float>& right, const fir::FrameSettings& settings,
-               int fftSize = 4096, fir::Shared* sharedState = nullptr, std::vector<float>* columnTrack = nullptr)
+               int fftSize = 4096, fir::Shared* sharedState = nullptr, std::vector<float>* columnTrack = nullptr, int revision = 0)
 {
     fir::Shared localShared;
     auto& shared = sharedState != nullptr ? *sharedState : localShared;
 
-    SpectralEngine engine ({ fftSize, false, false }, rate, shared);
+    SpectralEngine::Config config { fftSize, false, false };
+    config.revision = revision;   // Phase 6 round 2 (FIR-S3): tests 2 to 5 run at revision 2 too
+    SpectralEngine engine (config, rate, shared);
 
     constexpr int blockSize = 512;
     const auto numSamples = (int) left.size();
@@ -226,14 +228,15 @@ constexpr double octaves[] { 31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 40
 TEST_CASE ("Resonance turns a 3 kHz resonance down by Depth and leaves its surroundings", "[fir][q27]")
 {
     const auto depth = GENERATE (3.0, 6.0);
+    const auto revision = GENERATE (0, 2);
 
     const auto input = peaking (shapedNoise (true, 1), 3000.0, 12.0, 8.0);
-    const auto run = runEngine (input, input, resonanceSettings (depth));
+    const auto run = runEngine (input, input, resonanceSettings (depth), 4096, nullptr, nullptr, revision);
 
     const auto at3k = transferDb (run.left, input, run.latency, 3000.0);
     const auto at1k5 = transferDb (run.left, input, run.latency, 1500.0);
 
-    std::printf ("fir resonance: Depth %.0f dB, 3 kHz %+.2f dB, 1.5 kHz %+.2f dB\n", depth, at3k, at1k5);
+    std::printf ("fir resonance: revision %d, Depth %.0f dB, 3 kHz %+.2f dB, 1.5 kHz %+.2f dB\n", revision, depth, at3k, at1k5);
 
     CHECK (at3k == Approx (-depth).margin (1.0));
     CHECK (std::abs (at1k5) < 0.2);
@@ -245,9 +248,10 @@ TEST_CASE ("Resonance leaves broadband noise within 0.5 dB in every octave", "[f
 {
     const auto pink = GENERATE (false, true);
     const auto sharpness = GENERATE (0.0, 0.5, 1.0);
+    const auto revision = GENERATE (0, 2);
 
     const auto input = shapedNoise (pink, 2);
-    const auto run = runEngine (input, input, resonanceSettings (24.0, sharpness));
+    const auto run = runEngine (input, input, resonanceSettings (24.0, sharpness), 4096, nullptr, nullptr, revision);
 
     auto worst = 0.0;
 
@@ -256,19 +260,20 @@ TEST_CASE ("Resonance leaves broadband noise within 0.5 dB in every octave", "[f
         const auto change = octaveChangeDb (run.left, input, run.latency, hz);
         worst = std::max (worst, std::abs (change));
 
-        INFO ((pink ? "pink" : "white") << ", Sharpness " << sharpness << ", octave " << hz << " Hz: " << change << " dB");
+        INFO ((pink ? "pink" : "white") << ", Sharpness " << sharpness << ", revision " << revision << ", octave " << hz << " Hz: " << change << " dB");
         CHECK (std::abs (change) < 0.5);
     }
 
-    std::printf ("fir resonance broadband: %s, Sharpness %.0f %%, worst octave %.3f dB\n", pink ? "pink" : "white", sharpness * 100.0, worst);
+    std::printf ("fir resonance broadband: revision %d, %s, Sharpness %.0f %%, worst octave %.3f dB\n", revision, pink ? "pink" : "white", sharpness * 100.0, worst);
 }
 
 // 4. Band edges are never peaks -----------------------------------------------------------------
 
 TEST_CASE ("Resonance doesn't take a band edge for a peak", "[fir][q27]")
 {
+    const auto revision = GENERATE (0, 2);
     const auto input = shapedNoise (true, 5, 300.0, 8000.0);
-    const auto run = runEngine (input, input, resonanceSettings (24.0));
+    const auto run = runEngine (input, input, resonanceSettings (24.0), 4096, nullptr, nullptr, revision);
 
     for (const auto hz : { 500.0, 1000.0, 2000.0, 4000.0 })
     {
@@ -285,16 +290,17 @@ TEST_CASE ("Resonance leaves a resonance outside Range alone", "[fir][q27]")
 {
     const auto input = peaking (shapedNoise (true, 1), 3000.0, 12.0, 8.0);
 
+    const auto revision = GENERATE (0, 2);
     auto settings = resonanceSettings (6.0);
     settings.resHighHz = 2000.0;
 
-    const auto outside = runEngine (input, input, settings);
+    const auto outside = runEngine (input, input, settings, 4096, nullptr, nullptr, revision);
     CHECK (std::abs (transferDb (outside.left, input, outside.latency, 3000.0)) < 0.5);
 
     settings.resLowHz = 1000.0;
     settings.resHighHz = 10000.0;
 
-    const auto inside = runEngine (input, input, settings);
+    const auto inside = runEngine (input, input, settings, 4096, nullptr, nullptr, revision);
     CHECK (transferDb (inside.left, input, inside.latency, 3000.0) < -4.0);
 }
 
@@ -403,6 +409,55 @@ TEST_CASE ("Resonance's Attack and Release are times in ms", "[fir][q27]")
     // attack reads short; the ballistics are checked at 1024, where the model gives 848 ms.
     if (size == 1024)
         CHECK (attack == Approx (attackMs * std::log (0.9 / std::exp (-1.0))).epsilon (0.1));
+}
+
+// Phase 6 round 2 (FIR-S3, docs/phase6-design/fir.md) -------------------------------------------
+
+TEST_CASE ("FIR round 2 S3: Resonance's detector rises in 20 ms and falls in 40", "[fir][round2]")
+{
+    // The model's tone (docs/research/phase6/sound/fir-sound-model.py, section 4): 3 kHz, 12 dB over
+    // the pink noise's mean bin level round it, on from 2 to 2.5 s; Depth 6 dB, 4096. Times are
+    // from the onset and the end to the first block whose 3 kHz column has 5 dB of cut, and then
+    // under 1 dB. Model (frame ends, two noise draws): revision 2 at 69 and 112 ms, and 209 and
+    // 231 ms; revision 0 43 to 64 ms later each time.
+    constexpr int blockSize = 512;
+
+    auto input = shapedNoise (true, 3);
+
+    for (int i = 2 * 48000; i < (int) (2.5 * 48000); ++i)
+        input[(size_t) i] += (float) (0.02125 * std::sin (2.0 * pi * 3000.0 * i / rate));
+
+    const auto times = [&] (int revision)
+    {
+        fir::Shared shared;
+        std::vector<float> track;
+        runEngine (input, input, resonanceSettings (6.0), 4096, &shared, &track, revision);
+
+        const auto firstBlock = [&] (double fromSeconds, auto&& condition)
+        {
+            const auto from = (int) (fromSeconds * 48000 / blockSize);
+
+            for (int i = from; i < (int) track.size(); ++i)
+                if (condition ((double) track[(size_t) i]))
+                    return (i + 1 - from) * 1000.0 * blockSize / rate;
+
+            return 1.0e9;
+        };
+
+        return std::pair { firstBlock (2.0, [] (double cut) { return cut >= 5.0; }),
+                           firstBlock (2.5, [] (double cut) { return cut < 1.0; }) };
+    };
+
+    const auto [onNow, offNow] = times (2);
+    const auto [onBefore, offBefore] = times (0);
+
+    std::printf ("fir round 2 S3: 5 dB of cut %.0f ms after the onset (revision 0: %.0f), under 1 dB %.0f ms after the end (%.0f)\n",
+                 onNow, onBefore, offNow, offBefore);
+
+    CHECK (onNow < 160.0);
+    CHECK (offNow < 280.0);
+    CHECK (onNow <= onBefore - 20.0);
+    CHECK (offNow <= offBefore - 20.0);
 }
 
 // 8. Listen ------------------------------------------------------------------------------------

@@ -894,6 +894,7 @@ EqEditor::EqEditor (EqProcessor& processor)
       smoothingKnob (parameter ("anaSmooth"), "Smoothing", colours::uiTeal, Knob::smallStyle),
       autoGainCheckbox (parameter ("autoGain"), "Auto gain"),
       characterDropdown (parameter ("character")),
+      bellShapeDropdown (parameter ("bellShape")),
       viewSwitch (parameter ("bandView"), colours::grey6, colours::textPrimary)
 {
     // The title strip keeps one colour while the accent follows the selection.
@@ -964,7 +965,7 @@ EqEditor::EqEditor (EqProcessor& processor)
     const std::pair<juce::Label*, const char*> labels[] {
         { &phaseLabel, "Phase" }, { &firLabel, "FIR length" }, { &oversamplingLabel, "Oversampling" }, { &slopeLabel, "Slope" },
         { &rangeLabel, "Graph range" }, { &analyzerLabel, "Analyzer" }, { &fftLabel, "Size" }, { &windowLabel, "Window" }, { &overlapLabel, "Overlap" },
-        { &analyzerChannelLabel, "Channel" }, { &characterLabel, "Character" }
+        { &analyzerChannelLabel, "Channel" }, { &characterLabel, "Character" }, { &bellShapeLabel, "Bell shape" }
     };
 
     for (const auto& [label, text] : labels)
@@ -985,6 +986,9 @@ EqEditor::EqEditor (EqProcessor& processor)
     oversamplingLabel.setBounds (labelX1, row (2), 96, rowHeight);
     oversamplingDropdown.setBounds (controlX1, row (2), 110, rowHeight);
     slopeLabel.setBounds (labelX1, row (3), 96, rowHeight);
+    bellShapeLabel.setBounds (labelX1, row (4), 96, rowHeight);
+    bellShapeDropdown.setBounds (controlX1, row (4), 110, rowHeight);
+    bellShapeDropdown.setTooltip ("Constant keeps a bell's width at any gain. Proportional widens small boosts and cuts and narrows large ones, as many console EQs do.");
 
     analyzerLabel.setBounds (labelX2, row (0), 66, rowHeight);
     analyzerDropdown.setBounds (controlX2, row (0), 140, rowHeight);
@@ -1011,7 +1015,7 @@ EqEditor::EqEditor (EqProcessor& processor)
     for (juce::Component* item : std::initializer_list<juce::Component*> {
              &phaseDropdown, &firDropdown, &oversamplingDropdown, &analyzerDropdown, &fftDropdown, &windowDropdown, &overlapDropdown,
              &analyzerChannelDropdown,
-             &rangeDropdown, &tiltCheckbox, &peakCheckbox, &smoothingKnob, &autoGainCheckbox, &characterDropdown })
+             &rangeDropdown, &tiltCheckbox, &peakCheckbox, &smoothingKnob, &autoGainCheckbox, &characterDropdown, &bellShapeDropdown })
         drawer.addAndMakeVisible (item);
 
     for (auto& dropdown : slopeDropdowns)

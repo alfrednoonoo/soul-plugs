@@ -6,6 +6,7 @@
 #include "LinearPhase2.h"
 
 #include <fancy/dsp/Saturation.h>
+#include <fancy/dsp/RealFft.h>
 #include <fancy/dsp/Smoother.h>
 
 #include <juce_dsp/juce_dsp.h>
@@ -48,11 +49,33 @@ public:
         int character = characterClean;
 
         // Phase 6 (P6-CORE-1): the instance's DSP revision, from the processor. 0 is the engine
-        // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5).
+        // every project saved so far uses; 1 runs Linear phase on LinearPhase2 (step 4, P6-EQ-5);
+        // 2 is Phase 6 round 2 (docs/phase6-design/eq.md): Character adds only the curve's bend
+        // (EQ-S1), dynamic bands hold through their lowest cycle (EQ-S2), Auto gain matches the
+        // loudness of the audio it hears (EQ-S3, adaptive), spectral levels over 1/6 octave (EQ-S4,
+        // behind spectralSixthOctave) and a Hann window for Linear phase (EQ-6).
         int dspRevision = 0;
     };
 
-    static constexpr int latestDspRevision = 1;
+    static constexpr int latestDspRevision = 2;
+
+    // EQ-S4 is in revision 2 only if its ABX hears it: a build switch until then.
+    static constexpr bool spectralSixthOctave = true;
+
+    // EQ-S3 (revision 2, adaptive; user, 11 December 2026): Auto gain weights each point of the
+    // curve by BS.1770's K-weighting times the input's own long-term spectrum, learned here, so the
+    // trim is the loudness change for this material. The grid is the 96 points of 20 Hz to 20 kHz
+    // carried on at the same spacing to 0.49 of the rate.
+    static constexpr int adaptivePoints = 128;
+    static constexpr double learnSeconds = 10.0;   // the spectrum's memory, once settled
+    static constexpr double priorSeconds = 1.0;    // how much audio the starting mix tilt counts as
+
+    // The learned spectrum's share at a point (the shape sums to 1 over the points in use).
+    double getLearnedShare (int point) const noexcept { return learned[(size_t) point]; }
+
+    // EQ-6: FIR lengths 32768 and 65536 (indices 4 and 5) run on LinearPhase2 at any revision,
+    // since no project from before has them.
+    static constexpr int firstNewLength = 4;
 
     // The channel count is the bus's, when it's known: Linear phase designs for it (a mono bus
     // treats every band as Stereo). process() corrects it if the host sends something else.
@@ -145,6 +168,7 @@ private:
         std::array<std::array<std::array<double, 2>, eq::maxSections>, maxChannels> state {};
         std::array<double, maxChannels> meanSquare {};
         double change = 0.0;
+        int holdLeft = 0;   // EQ-S2 (revision 2): control steps the change still holds before it may release
         eq::Channel channel = eq::Channel::stereo;
         bool designed = false;
     };
@@ -222,6 +246,26 @@ private:
     fancy::dsp::Smoother autoTrim, soloMix;
     std::array<eq::BandSpec, eq::maxBands> autoBands;
     bool autoValid = false;
+    int autoRevision = 0;
+
+    // EQ-S3 (revision 2): K-weighting's power at each point, the curve's power there (-1 above
+    // 0.49 of the rate), and the learned spectrum: each frame's power per point, as a share of the
+    // frame's, averaged (frame count first, from the mix tilt as priorSeconds of audio, then over
+    // learnSeconds). Frames under -70 dBFS are skipped.
+    std::array<double, adaptivePoints> autoWeights {}, autoCurve {}, learned {}, frameShare {}, pointHz {};
+    std::array<int, adaptivePoints> pointFirst {}, pointLast {};
+    fancy::dsp::RealFft spectrumFft;
+    std::array<std::vector<float>, maxChannels> spectrumRing;
+    std::vector<float> spectrumWindow, spectrumFrame;
+    std::vector<fancy::dsp::RealFft::Complex> spectrumBins;
+    std::vector<double> spectrumPower;
+    int spectrumWrite = 0, spectrumDue = 0, spectrumHop = 4096, learnedFrames = 0;
+    bool spectrumChanged = false, spectrumPending = false;
+    int spectrumChannels = 2;
+
+    void learnSpectrum (float* const* channels, int numChannels, int offset, int numSamples) noexcept;
+    void analyseSpectrum (int numChannels) noexcept;
+    void resetLearned() noexcept;
     std::atomic<float> autoGainDb { 0.0f };
 
     eq::BandFilter soloFilter;
@@ -235,6 +279,7 @@ private:
     {
         fancy::dsp::saturation::Adaa adaa;
         double dcInput = 0.0, dcOutput = 0.0;
+        double previousU = 0.0;   // EQ-S1 (revision 2): the curve's input a sample ago, for its linear part
     };
 
     void runCharacter (float* const* channels, int numChannels, int numSamples) noexcept;

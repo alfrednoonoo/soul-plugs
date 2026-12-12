@@ -507,11 +507,20 @@ FirProcessor& FirEditor::firProcessor() noexcept
 void FirEditor::updateMode()
 {
     const auto mode = firProcessor().getMode();
+    const auto revision = firProcessor().getDspRevision();
 
-    if (mode == shownMode)
+    if (mode == shownMode && revision == shownRevision)
         return;
 
     shownMode = mode;
+    shownRevision = revision;
+
+    // Phase 6 round 2 (FIR-S4): revision 2's EQ mode doesn't smooth its curve, so Reduce artifacts
+    // is greyed there; its value is kept and saved, and still used in the other modes.
+    const auto reduceUnused = mode == eq && revision >= 2;
+    reduceCheckbox.setEnabled (! reduceUnused);
+    reduceCheckbox.setAlpha (reduceUnused ? 0.4f : 1.0f);
+    reduceCheckbox.setTooltip (reduceUnused ? "Not used in EQ mode: the curve doesn't move, so there are no artifacts to reduce." : juce::String());
 
     modeSwitch.setSelectedColours (modeColour (mode), mode == gate ? colours::bgWell : colours::textPrimary);
 

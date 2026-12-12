@@ -434,6 +434,15 @@ TEST_CASE ("EQ: an offline render with bands on mixed channels matches playback"
                                  join ({ alternate ("b2gain", -6.0f, 6.0f), alternate ("b2freq", 300.0f, 1500.0f, 1234) }), {}, linear > 0.5f });
 }
 
+// Phase 6 round 2 (EQ-S3): Auto gain learns the input's spectrum, so its trim depends on what it
+// has heard; offline and playback hear the same from the start.
+TEST_CASE ("EQ: an offline render with Auto gain matches playback", "[host][offline]")
+{
+    checkRenders<EqProcessor> ("EQ, Auto gain",
+                               { { { "autoGain", 1.0f }, { "b1gain", 6.0f }, { "b4gain", -4.0f } },
+                                 join ({ alternate ("b2gain", -6.0f, 6.0f), alternate ("b2freq", 300.0f, 1500.0f, 1234) }), {} });
+}
+
 // Phase 2.1 D: dynamic bands, Above and Below, with their thresholds and gains automated.
 TEST_CASE ("EQ: an offline render with dynamic bands matches playback", "[host][offline]")
 {

@@ -1,4 +1,5 @@
 #include "FirGraph.h"
+#include "SpectralEngine.h"
 
 #include <fancy/plugin/ParamFormat.h>
 #include <fancy/ui/Popups.h>
@@ -16,6 +17,7 @@ namespace
 constexpr float plotLeft = 34.0f, plotRight = 10.0f, plotTop = 10.0f, plotBottom = 22.0f;
 constexpr float pointRadius = 5.0f, grabRadius = 8.0f, curveGrab = 8.0f;
 constexpr int analyzerIntervalMs = 33;
+const juce::Colour heardColour { 0xffdec4ec }; // Phase 6 round 2 (FIR-S5, mockup 95)
 
 // Converts a learned profile, power per bin over the window's energy, to the level the graph
 // shows, for the square-root Hann window at the current size.
@@ -297,7 +299,66 @@ void FirGraph::update()
         learnState.store (learnIdle);
     }
 
+    updateHeard();
     repaint();
+}
+
+void FirGraph::updateHeard()
+{
+    if (mode != eq)
+        return;
+
+    auto& apvts = processor.getApvts();
+    const auto curve = processor.shownCurve (fir::eq);
+    const auto& shared = processor.getShared();
+    const auto rate = processor.getSampleRate() > 0.0 ? processor.getSampleRate() : 48000.0;
+
+    const auto key = std::make_tuple (curve, shared.curveVersions[(size_t) curve].load(), processor.getFftSize(), processor.getDspRevision(),
+                                      apvts.getRawParameterValue ("lowLatency")->load() >= 0.5f,
+                                      apvts.getRawParameterValue ("reduce")->load() >= 0.5f, rate);
+
+    if (key == heardKey && ! heardDb.empty())
+        return;
+
+    heardKey = key;
+
+    std::array<float, fir::curvePoints> table {};
+
+    for (int i = 0; i < fir::curvePoints; ++i)
+        table[(size_t) i] = shared.curves[(size_t) curve][(size_t) i].load (std::memory_order_relaxed);
+
+    fir::SpectralEngine::realisedCurve (std::get<2> (key), std::get<4> (key), std::get<3> (key), rate, table.data(), std::get<5> (key), heardDb);
+}
+
+void FirGraph::paintHeard (juce::Graphics& g)
+{
+    if (heardDb.size() != (size_t) fir::curvePoints)
+        return;
+
+    const auto width = (float) getWidth();
+    const auto bottom = (float) getHeight() - plotBottom;
+
+    juce::Path line;
+
+    for (auto x = plotLeft; x <= width - plotRight; x += 1.0f)
+    {
+        const auto position = fir::curvePosition (std::max (hzForX (x, width), fir::curveLowHz));
+        const auto index = std::min ((int) position, fir::curvePoints - 2);
+        const auto fraction = (float) (position - (double) index);
+        const auto db = heardDb[(size_t) index] + fraction * (heardDb[(size_t) index + 1] - heardDb[(size_t) index]);
+        const auto y = juce::jlimit (plotTop, bottom, yFor (db));
+
+        if (x == plotLeft)
+            line.startNewSubPath (x, y);
+        else
+            line.lineTo (x, y);
+    }
+
+    juce::Path dashed;
+    const float dashes[] { 3.0f, 2.0f };
+    juce::PathStrokeType (1.5f).createDashedStroke (dashed, line, dashes, 2);
+    g.setColour (heardColour);
+    g.fillPath (dashed);
 }
 
 void FirGraph::setEditsRatio (bool ratio)
@@ -790,6 +851,9 @@ void FirGraph::paintModeLayer (juce::Graphics& g)
     g.setColour (colour);
     g.strokePath (line, juce::PathStrokeType (2.0f));
 
+    if (mode == eq)
+        paintHeard (g);
+
     if (! editsCurve() || editMode == fir::freehand)
         return;
 
@@ -906,6 +970,10 @@ void FirGraph::paintLegend (juce::Graphics& g)
 
     std::vector<std::pair<juce::String, juce::Colour>> items { { "input", colours::textSecondary }, { "output", colours::accentOrange } };
 
+    // Phase 6 round 2 (FIR-S5): "heard" before "input", its swatch dashed.
+    if (mode == eq && heardDb.size() == (size_t) fir::curvePoints)
+        items.insert (items.begin(), { "heard", heardColour });
+
     if (mode == eq)
         items.push_back ({ "curve", modeColour (mode) });
     else if (mode == gate || mode == compressor)
@@ -944,7 +1012,12 @@ void FirGraph::paintLegend (juce::Graphics& g)
 
         x -= 14.0f;
         g.setColour (it->second);
-        g.fillRect (x, plotTop + 5.5f, 10.0f, 3.0f);
+
+        if (it->first == "heard")
+            for (int dash = 0; dash < 3; ++dash)
+                g.fillRect (x + (float) dash * 4.0f, plotTop + 6.0f, 2.0f, 2.0f);
+        else
+            g.fillRect (x, plotTop + 5.5f, 10.0f, 3.0f);
 
         x -= 12.0f;
     }
