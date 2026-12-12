@@ -48,9 +48,16 @@ while IFS= read -r file; do
             add "$(echo "$file" | cut -d/ -f2)"
             ;;
         tests/*)
-            name=$(basename "$file" | tr '[:upper:]' '[:lower:]' | sed 's/^legacy//')
+            # A plugin's test file starts with its name, then a capital or a non-letter
+            # (DsMiniTests, KickerRound2Tests, LegacyEqV175Dsp.h); DspRevisionTests and
+            # ComplexFftTests are shared, not DS's or Comp's.
+            name=$(basename "$file" | sed 's/^Legacy//')
+            lower=$(echo "$name" | tr '[:upper:]' '[:lower:]')
             for plugin in $by_length; do
-                case "$name" in "$plugin"*) add "$plugin"; break ;; esac
+                next="${name:${#plugin}:1}"
+                if [ "${lower:0:${#plugin}}" = "$plugin" ] && ! [[ "$next" =~ [a-z] ]]; then
+                    add "$plugin"; break
+                fi
             done
             ;;
     esac
