@@ -1,0 +1,55 @@
+{
+  "name": "DS-Mini revision 3 with the 5 ms full-band reference (variant build: DeEsser::shortFullReference on, offset -18)",
+  "notes": "Run with FANCY_VST3 pointing at the variant build from branch ab-variants-ts-ds, never the main build. DS-Mini shares DS's engine, so decision D2 applies to it too; same settings as dsmini-round2.json, renders in their own folder. ABX against dsmini-round2.json's new-matched.wav.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS-Mini",
+      "path": "%FANCY_VST3%/Soul DS-Mini.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "female-3": {
+          "Profile": "Female voice",
+          "Amount": "3"
+        },
+        "female-5": {
+          "Profile": "Female voice",
+          "Amount": "5"
+        },
+        "female-7": {
+          "Profile": "Female voice",
+          "Amount": "7"
+        },
+        "male-3": {
+          "Profile": "Male voice",
+          "Amount": "3"
+        },
+        "male-5": {
+          "Profile": "Male voice",
+          "Amount": "5"
+        },
+        "male-7": {
+          "Profile": "Male voice",
+          "Amount": "7"
+        },
+        "podcast": {
+          "Profile": "Sibilance",
+          "Amount": "5",
+          "Lookahead": "2 ms"
+        },
+        "auto-amount": {
+          "Profile": "Female voice",
+          "Amount": "5",
+          "Auto amount": "On"
+        }
+      },
+      "output": "C:/dev/fancy-plugs-private/clips/renders/dsmini-round2-5ms"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "DS revision 3, S1 with the 5 ms full-band reference (variant build: DeEsser::shortFullReference on, offset -18)",
+  "notes": "Run with FANCY_VST3 pointing at the variant build from branch ab-variants-ts-ds, never the main build. Same clips and S1 settings as ds-round2.json (decision D2); its renders go to their own folder. ABX this file's new-matched.wav against ds-round2.json's (the 50 ms reference, the main build) for the same setting and clip; listen for an \"s\" next to a loud vowel onset, the variant's risk.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul DS",
+      "path": "%FANCY_VST3%/Soul DS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "s1-defaults": {},
+        "s1-strong-vocal": {
+          "Threshold": "-32",
+          "Range": "-15",
+          "Release": "40"
+        },
+        "s1-release-5": {
+          "Release": "5"
+        }
+      },
+      "output": "C:/dev/fancy-plugs-private/clips/renders/ds-round2-5ms"
+    }
+  }
+}

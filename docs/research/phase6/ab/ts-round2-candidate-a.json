@@ -1,0 +1,33 @@
+{
+  "name": "TS revision 2, S1 candidate A (variant build: TsDsp::negativeSustainHeld off)",
+  "notes": "Run with FANCY_VST3 pointing at the variant build from branch ab-variants-ts-ds, never the main build. Same clips and S1 settings as ts-round2.json; its renders go to their own folder. ABX this file's new-matched.wav against ts-round2.json's (candidate B, the main build) for the same setting and clip: both are matched to revision 1's loudness.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul TS",
+      "path": "%FANCY_VST3%/Soul TS.vst3",
+      "params": {}
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 1,
+      "settings": {
+        "s1-sustain-12-length-60": {
+          "Sustain": "-12",
+          "Length": "60"
+        },
+        "s1-sustain-12-length-180": {
+          "Sustain": "-12",
+          "Length": "180"
+        },
+        "s1-sustain-8-length-300": {
+          "Sustain": "-8",
+          "Length": "300"
+        }
+      },
+      "output": "C:/dev/fancy-plugs-private/clips/renders/ts-round2-candidate-a"
+    }
+  }
+}
