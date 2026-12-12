@@ -1,6 +1,6 @@
 {
   "name": "MultiComp revision 3 (P6-MULTICOMP-S1 hold per band, S4 Feedback detect reaches the ratio)",
-  "notes": "Revision 2 (what v1.7.5 saves) against 3. S1: a bass line 12 dB into band 1 at 2:1, and the Multiband Limiter's band settings on a bass. S4: a drum bus with bands 1 and 3 in Feedback detect at 4:1. Not here: S5's default times (a new instance's defaults against a v1.7.5 project's), Crest, Adaptive and Optical are settings: judge them in REAPER, as the note's A/B lines say.",
+  "notes": "Revision 2 (what v1.7.5 saves) against 3. S1: a bass line 12 dB into band 1 at 2:1, and the Multiband Limiter's band settings on a bass (Threshold -14, not the preset's -6: on the user's clips band 1 peaks at -5 to -8 dBFS, so -6 never compressed; -14 puts the bass, drums and breaks clips 6 to 9 dB over, as the note's -23 dB THD case). S4: a drum bus with bands 1 and 3 in Feedback detect at 4:1. Not here: S5's default times (a new instance's defaults against a v1.7.5 project's), Crest, Adaptive and Optical are settings: judge them in REAPER, as the note's A/B lines say.",
   "sampleRate": 48000,
   "plugins": [
     {
@@ -21,7 +21,7 @@
       "settings": {
         "s1-bass": {},
         "s1-limiter": {
-          "Band 1 Threshold": "-6",
+          "Band 1 Threshold": "-14",
           "Band 1 Ratio": "100",
           "Band 1 Knee": "0",
           "Band 1 Attack": "0",
