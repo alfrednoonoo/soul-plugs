@@ -76,7 +76,7 @@ public:
 
     // The variant to A/B (decision D2): the full-band reference over 5 ms as well, not 50 ms. A
     // build switch until the A/B picks one; each has its offset, from the model's gap on the test voice.
-    static constexpr bool shortFullReference = false;
+    static constexpr bool shortFullReference = true; // A/B variant build: 5 ms reference (branch ab-variants-ts-ds, never merged)
     static constexpr double bandOffsetDb = shortFullReference ? -18.0 : -16.0;
 
     // DSMINI-2 (revision 3): the detector band's energy and the full band's, summed over every

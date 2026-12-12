@@ -64,7 +64,7 @@ public:
     // Phase 6 round 2, P6-TS-S1: the build switch between the note's candidates until their ABX.
     // On, B: the cut follows the decay and is held, so the tail decays Sustain dB lower. Off, A:
     // the cut lets go no faster than the level falls.
-    static constexpr bool negativeSustainHeld = true;
+    static constexpr bool negativeSustainHeld = false; // A/B variant build: candidate A (branch ab-variants-ts-ds, never merged)
 
     enum ClipCurve { standardCurve, softCurve };
     static constexpr double envelopeHoldMs = 25.0;      // P6-TS-1
