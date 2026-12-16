@@ -176,4 +176,4 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [ ] EDIT > Character: the Follow GR knob sits right of Drive, the same size, and dims with it while Type is Off. The note under the knobs has four lines, the last "Follow GR: drive rises with the gain reduction."
 - [ ] Warm, Post, Drive 6 dB, Follow GR 100 % on a vocal at 8 to 10 dB of reduction: the loud phrases get grittier, the quiet ones stay clean, and the level stays about the same as at 0 %.
 - [ ] Follow GR types a value (click its value, or Ctrl-click it), and double-click resets it to 0 %.
-- [ ] Presets: Clean Bus and Feedback Glue are in Bus, Opto Vocal and Grit Vocal in Vocals. Load each on its kind of track: it compresses as its name says, and Grit Vocal gets grittier as the reduction grows. They play quieter than the input, since Auto make-up is off.
+- [ ] Presets: Clean Bus and Feedback Glue are in Bus, Opto Vocal and Grit Vocal in Vocals. Load each on its kind of track: it compresses as its name says, and Grit Vocal gets grittier as the reduction grows. Auto make-up is on in all four, so they play near the input's level, some a few dB louder.

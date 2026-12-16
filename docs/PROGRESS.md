@@ -101,6 +101,7 @@ Mac (`docs/mac.md`) is approved and in progress. Then Phase 4 (`docs/enhancement
 
 ## Known warnings
 
+- Run 49767030198's Mac job (16 December 2026, Comp's presets and MultiComp's default) failed two timing checks; Windows passed. FancyBench's CPU ratios for MultiComp and Delay: the bench figures matched the last green run, Catch2's had Comp at 0.83 x itself. And "Verb: an offline render matches playback" at zero latency (real time -5.6 dB), a test paced at real time, in a plugin the branch doesn't touch; the Intel pass and Windows were bit-identical.
 - Run 45632577034's Mac job failed FancyBench's CPU ratios for Comp, EQ, MultiComp and Delay at once: Catch2's figures had Comp at 0.40 x itself, so the runner stalled while timing the reference. Its re-run passed; no DSP had changed.
 
 - Run 45509105696's Windows job failed only at the demo clips: the new `windows-2025-vs2026` runner image has no ffmpeg, and the step's `choco install` hid its output. The step now shows Chocolatey's output, checks it, and puts its shims on the PATH; green from run 45514445844.

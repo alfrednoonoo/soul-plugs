@@ -547,6 +547,7 @@ TEST_CASE ("Comp round 2: the four new presets set what the design note lists", 
         CHECK (value ("attack") == Catch::Approx (attack).margin (0.05));
         CHECK (value ("release") == Catch::Approx (release).margin (0.5));
         CHECK (value ("hold") == Catch::Approx (10.0).margin (0.05)); // S3's default
+        CHECK (value ("makeup") == 1.0);
     };
 
     load ("Clean Bus", -18.0, 2.0, 10.0, 200.0);
