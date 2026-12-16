@@ -138,7 +138,10 @@ fancy::FancyProcessor::Layout createLayout (const fancy::SwitchableFrequencyPara
         juce::ParameterID { "crossover", 1 }, "Crossover",
         juce::StringArray { "LR 24 dB " + dot + " Min phase", "LR 48 dB " + dot + " Min phase", "Linear phase",
                             // Phase 4 Wave 2 (docs/multicomp.md), appended.
-                            "Dynamic phase" }, 0));
+                            "Dynamic phase" },
+        // Phase 6 round 2 (P6-MULTICOMP-S3): new instances start on Dynamic phase. Saved projects
+        // keep their stored choice; valueForMissingParameter keeps LR 24 for any without one.
+        3));
 
     layout.add (toggle ("link", "Link bands", false));
     layout.add (toggle ("limit", "Limit output", false));

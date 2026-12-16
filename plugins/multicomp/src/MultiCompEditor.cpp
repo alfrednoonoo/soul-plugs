@@ -909,6 +909,7 @@ void MultiCompEditor::showPreview (bool drawerOpen)
     if (drawerOpen)
     {
         setValue (parameter ("lookahead"), 2.0f);
+        setValue (parameter ("crossover"), 0.0f);   // the slopes act in the LR types only
         latencyLabel.setText ("latency 96 samples", juce::dontSendNotification);
     }
 
@@ -949,7 +950,13 @@ std::vector<ShellEditor::PopupOpener> MultiCompEditor::getPopupOpeners()
     openers.push_back ({ "sidechain-notice", [this] { forceSidechainNotice (true); } });
     openers.push_back ({ "delete-band", [this] { confirmThen ("Delete band " + juce::String (selectedBand + 1) + "?", "Its settings will be lost.", "Delete", true, [] {}); } });
     openers.push_back ({ "tooltip-ratio", [this] { auto& knob = bandEditors[(size_t) selectedBand]->getRatioKnob(); showTip (knob, knob.getTooltip()); } });
-    openers.push_back ({ "slope-menu", [this] { graph.showSlopeMenuFor (1); } }); // Phase 4 Wave 2, mockup 58 panel 1
     openers.push_back ({ "value-threshold", [this] { bandEditors[(size_t) selectedBand]->getThresholdFader().openValueEditor(); } });
+
+    // Phase 4 Wave 2, mockup 58 panel 1. Last, as it picks LR 24: the slopes are dimmed in Dynamic phase.
+    openers.push_back ({ "slope-menu", [this]
+                         {
+                             setValue (parameter ("crossover"), 0.0f);
+                             graph.showSlopeMenuFor (1);
+                         } });
     return openers;
 }

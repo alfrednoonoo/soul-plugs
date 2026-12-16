@@ -290,6 +290,48 @@ TEST_CASE ("MultiComp W2b: a state saved before Wave 2 gives every band its Look
     CHECK (valueOf (loaded, MultiCompProcessor::id (3, "look")) == Catch::Approx (2.0f));
 }
 
+// Phase 6 round 2 (P6-MULTICOMP-S3): Dynamic phase is the default for new instances only.
+TEST_CASE ("MultiComp: a saved state keeps its Crossover, and one without it reads LR 24", "[multicomp][p6r2]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    MultiCompProcessor fresh;
+    CHECK (valueOf (fresh, "crossover") == 3.0f);
+
+    juce::MemoryBlock state;
+    fresh.getStateInformation (state);
+
+    const auto loadedCrossover = [&state] (const std::function<void (juce::XmlElement&)>& edit)
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        REQUIRE (xml != nullptr);
+        edit (*xml);
+
+        juce::MemoryBlock edited;
+        juce::AudioProcessor::copyXmlToBinary (*xml, edited);
+
+        MultiCompProcessor loaded;
+        loaded.setStateInformation (edited.getData(), (int) edited.getSize());
+        return valueOf (loaded, "crossover");
+    };
+
+    CHECK (loadedCrossover ([] (auto& xml) { setSaved (xml, "crossover", 0.0); }) == 0.0f);
+    CHECK (loadedCrossover ([] (auto& xml) { setSaved (xml, "crossover", 1.0); }) == 1.0f);
+    CHECK (loadedCrossover ([] (auto& xml) { forget (xml, [] (const juce::String& id) { return id == "crossover"; }); }) == 0.0f);
+
+    // The Default preset and those without a Crossover follow the default; Master Linear sets its own.
+    auto& presets = fresh.getPresets();
+
+    for (const auto& [name, expected] : { std::pair { "Master Linear", 2.0f }, std::pair { "Default", 3.0f }, std::pair { "Drum Bus", 3.0f } })
+    {
+        INFO (name);
+        const auto index = presets.getNames().indexOf (name);
+        REQUIRE (index >= 0);
+        presets.load (index);
+        CHECK (valueOf (fresh, "crossover") == expected);
+    }
+}
+
 TEST_CASE ("MultiComp W2b: Set all bands and the Crossover menu move every band's Look and every slope, and automation doesn't", "[multicomp][w2b]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;

@@ -37,7 +37,8 @@ public:
     void migrateParameters (juce::ValueTree& parameters) const override;
 
     // Phase 6 round 2 (P6-MULTICOMP-S5): a state without a band's Attack or Release keeps the
-    // times every band had before the defaults followed the band.
+    // times every band had before the defaults followed the band, and one without a Crossover
+    // keeps LR 24, the default before Dynamic phase (P6-MULTICOMP-S3).
     float valueForMissingParameter (const juce::String& parameterId, float defaultValue) const override
     {
         if (parameterId.startsWith ("b") && parameterId.endsWith ("att"))
@@ -45,6 +46,9 @@ public:
 
         if (parameterId.startsWith ("b") && parameterId.endsWith ("rel"))
             return 120.0f;
+
+        if (parameterId == "crossover")
+            return 0.0f;
 
         return defaultValue;
     }

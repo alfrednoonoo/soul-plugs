@@ -256,6 +256,13 @@ std::vector<fancy::FactoryPreset> createPresets()
                             { "up", 1.0f }, { "upThr", -40.0f }, { "upRatio", 3.0f }, { "upLift", 12.0f }, { "upFloor", -70.0f } } },
         { "Level Rider", { { "threshold", -18.0f }, { "ratio", 2.0f }, { "knee", 6.0f }, { "attack", 20.0f }, { "release", 250.0f }, { "auto", 1.0f },
                            { "autoThr", 1.0f }, { "up", 1.0f }, { "upThr", -30.0f }, { "upRatio", 2.0f }, { "upLift", 9.0f } } },
+
+        // Phase 6 round 2 (P6-COMP-S6).
+        { "Clean Bus", { { "threshold", -18.0f }, { "ratio", 2.0f }, { "attack", 10.0f }, { "release", 200.0f }, { "auto", 1.0f }, { "highpass", 90.0f } } },
+        { "Feedback Glue", { { "threshold", -20.0f }, { "ratio", 3.0f }, { "knee", 12.0f }, { "attack", 10.0f }, { "release", 300.0f }, { "feedback", 1.0f } } },
+        { "Opto Vocal", { { "threshold", -22.0f }, { "ratio", 3.0f }, { "attack", 10.0f }, { "release", 300.0f }, { "optical", 1.0f } } },
+        { "Grit Vocal", { { "threshold", -24.0f }, { "ratio", 8.0f }, { "attack", 0.5f }, { "release", 60.0f },
+                          { "charType", 2.0f }, { "charPos", 1.0f }, { "charDrive", 6.0f }, { "charFollow", 100.0f } } },
     };
 
     // Phase 3 Q2.1: the preset browser's categories.
@@ -268,6 +275,10 @@ std::vector<fancy::FactoryPreset> createPresets()
         { "Warm Bus", "Bus" },
         { "Upward Vocal", "Vocals" },
         { "Level Rider", "Bus" },
+        { "Clean Bus", "Bus" },
+        { "Feedback Glue", "Bus" },
+        { "Opto Vocal", "Vocals" },
+        { "Grit Vocal", "Vocals" },
     });
 
     return presets;

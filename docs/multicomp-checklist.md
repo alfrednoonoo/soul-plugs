@@ -147,6 +147,7 @@ On a Mac (Apple silicon, and Intel if one is available), after installing with `
 - [ ] Open EDIT: it opens on General (Attack = 90 % rise, Log-scale, Output, Set all bands, the crossover slopes); the second tab reads "Band 2" with band 2 selected, and shows Detector, Crest, Adaptive and the detector EQ as mockup 88 (100 % and 200 %). Select band 3: the tab and the controls follow.
 - [ ] On band 1's page Adaptive is greyed and its tooltip says why.
 - [ ] A project saved with v1.7.5 that uses MultiComp sounds exactly as before, and keeps its Attack and Release times.
+- [ ] A new instance opens with Crossover on Dynamic phase and no latency; a project saved with v1.7.5 keeps the crossover it was saved with. Loading Master Linear switches to Linear phase; Default goes back to Dynamic phase.
 - [ ] A new instance: bands 1 to 4 show Attack 20, 10, 5, 2 ms and Release 200, 120, 100, 60 ms. A factory preset other than Default keeps its own times.
 - [ ] A bass line 12 dB into band 1 (2:1, a new instance): no grit or fuzz on the low notes. The Multiband Limiter preset on a bass: clean.
 - [ ] Band 2 in Feedback detect at 4:1 on a drum bus: as firm as feed-forward at 4:1, with a softer feel.

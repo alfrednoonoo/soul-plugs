@@ -476,10 +476,10 @@ TEST_CASE ("MultiComp: an offline render with upward compression matches playbac
 
 TEST_CASE ("MultiComp: an offline render matches playback", "[host][offline]")
 {
-    const auto crossover = GENERATE (0.0f, 1.0f, 2.0f);
+    const auto crossover = GENERATE (0.0f, 1.0f, 2.0f, 3.0f); // 3: Dynamic phase, the default
     checkRenders<MultiCompProcessor> (("MultiComp, crossover " + juce::String (crossover)).toRawUTF8(),
                                       { { { "crossover", crossover } },
-                                        join ({ alternate ("b1thr", -30.0f, -10.0f), alternate ("b1top", 150.0f, 300.0f, 4321) }), {}, crossover > 1.5f });
+                                        join ({ alternate ("b1thr", -30.0f, -10.0f), alternate ("b1top", 150.0f, 300.0f, 4321) }), {}, crossover == 2.0f });
 }
 #endif
 

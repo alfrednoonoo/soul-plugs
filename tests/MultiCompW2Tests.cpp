@@ -214,7 +214,7 @@ TEST_CASE ("MultiComp W2: a Mid band leaves the side alone", "[multicomp][w2]")
     CHECK (out.right == input.right);
 }
 
-TEST_CASE ("MultiComp W2: Dynamic phase is the fourth Crossover choice, and LR 24 stays the default", "[multicomp][w2]")
+TEST_CASE ("MultiComp W2: Dynamic phase is the fourth Crossover choice, and the default since Phase 6 round 2", "[multicomp][w2]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
@@ -223,5 +223,5 @@ TEST_CASE ("MultiComp W2: Dynamic phase is the fourth Crossover choice, and LR 2
     REQUIRE (choice != nullptr);
     CHECK (choice->choices.size() == 4);
     CHECK (choice->choices[3] == "Dynamic phase");
-    CHECK (choice->getIndex() == 0);
+    CHECK (choice->getIndex() == 3);
 }

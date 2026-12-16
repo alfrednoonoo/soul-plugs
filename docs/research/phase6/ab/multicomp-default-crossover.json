@@ -1,0 +1,65 @@
+{
+  "name": "MultiComp default crossover (P6-MULTICOMP-S3): LR 24 against Dynamic phase",
+  "notes": "The same engine in both: compare new.wav of lr24-<setting> with new.wav of dynamic-<setting>. LR 24 turns the phase round each crossover, so a difference file says little here: ABX the two, then preference. band1-3dB is about 3 dB of reduction in band 1 on the drum clips, band1-3dB-mix on the full mix.",
+  "sampleRate": 48000,
+  "plugins": [
+    {
+      "label": "Soul MultiComp",
+      "path": "%FANCY_VST3%/Soul MultiComp.vst3",
+      "params": {
+        "Band 1 Ratio": "2",
+        "Band 1 Knee": "6",
+        "Band 2 Ratio": "2",
+        "Band 2 Knee": "6",
+        "Band 3 Ratio": "2",
+        "Band 3 Knee": "6",
+        "Band 4 Ratio": "2",
+        "Band 4 Knee": "6"
+      }
+    }
+  ],
+  "tests": {
+    "revisions": {
+      "clips": "C:/dev/fancy-plugs-private/clips",
+      "old": 2,
+      "settings": {
+        "lr24-idle": {
+          "Crossover": "LR 24 dB · Min phase"
+        },
+        "lr24-band1-3dB": {
+          "Crossover": "LR 24 dB · Min phase",
+          "Band 1 Threshold": "-24"
+        },
+        "lr24-all-bands": {
+          "Crossover": "LR 24 dB · Min phase",
+          "Band 1 Threshold": "-24",
+          "Band 2 Threshold": "-26",
+          "Band 3 Threshold": "-30",
+          "Band 4 Threshold": "-34"
+        },
+        "dynamic-idle": {
+          "Crossover": "Dynamic phase"
+        },
+        "dynamic-band1-3dB": {
+          "Crossover": "Dynamic phase",
+          "Band 1 Threshold": "-24"
+        },
+        "dynamic-all-bands": {
+          "Crossover": "Dynamic phase",
+          "Band 1 Threshold": "-24",
+          "Band 2 Threshold": "-26",
+          "Band 3 Threshold": "-30",
+          "Band 4 Threshold": "-34"
+        },
+        "lr24-band1-3dB-mix": {
+          "Crossover": "LR 24 dB · Min phase",
+          "Band 1 Threshold": "-18"
+        },
+        "dynamic-band1-3dB-mix": {
+          "Crossover": "Dynamic phase",
+          "Band 1 Threshold": "-18"
+        }
+      }
+    }
+  }
+}

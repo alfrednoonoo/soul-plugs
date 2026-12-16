@@ -103,7 +103,7 @@ Global:
 |---|---|---|---|---|
 | `bands` | Bands | 1-8 | 4 | P3.2, not automatable |
 | `detector` | Detector | 6 choices | Main input L+R | P3.1 |
-| `crossover` | Crossover | LR 24, LR 48, Linear | LR 24 | P3.2 |
+| `crossover` | Crossover | LR 24, LR 48, Linear, Dynamic phase | Dynamic phase (LR 24 until v1.7.5) | P3.2 |
 | `link` | Link bands | off/on | off | P3.2 |
 | `limit` | Limit output | off/on | off | P3.2 |
 | `wet` | Wet | -inf-+12 dB | 0.0 | P3.2 |

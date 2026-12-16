@@ -6,6 +6,7 @@
 // 0.93 to 0.95 x, a sustained drop's settling 1.45 to 1.51 x, pumping 0.61 to 0.83 x.
 
 #include "CompDsp.h"
+#include "CompProcessor.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -524,6 +525,49 @@ TEST_CASE ("Comp Follow GR: the harmonics grow with the reduction", "[comp][p6r2
     }
 
     CHECK (lastRise > 3.0);
+}
+
+// S6's presets: each setting the design note lists, read back as the parameter's own text or value.
+TEST_CASE ("Comp round 2: the four new presets set what the design note lists", "[comp][p6r2]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInitialiser;
+
+    CompProcessor processor;
+    auto& presets = processor.getPresets();
+    const auto value = [&processor] (const char* id) { return (double) processor.getApvts().getRawParameterValue (id)->load(); };
+
+    const auto load = [&] (const char* name, double threshold, double ratio, double attack, double release)
+    {
+        INFO (name);
+        const auto index = presets.getNames().indexOf (name);
+        REQUIRE (index >= 0);
+        presets.load (index);
+        CHECK (value ("threshold") == Catch::Approx (threshold).margin (0.05));
+        CHECK (value ("ratio") == Catch::Approx (ratio).margin (0.02));
+        CHECK (value ("attack") == Catch::Approx (attack).margin (0.05));
+        CHECK (value ("release") == Catch::Approx (release).margin (0.5));
+        CHECK (value ("hold") == Catch::Approx (10.0).margin (0.05)); // S3's default
+    };
+
+    load ("Clean Bus", -18.0, 2.0, 10.0, 200.0);
+    CHECK (value ("auto") == 1.0);
+    CHECK (value ("highpass") == Catch::Approx (90.0).margin (0.5));
+
+    load ("Feedback Glue", -20.0, 3.0, 10.0, 300.0);
+    CHECK (value ("feedback") == 1.0);
+    CHECK (value ("knee") == Catch::Approx (12.0).margin (0.05));
+    CHECK (value ("auto") == 0.0); // nothing left from the preset before
+
+    load ("Opto Vocal", -22.0, 3.0, 10.0, 300.0);
+    CHECK (value ("optical") == 1.0);
+    CHECK (value ("feedback") == 0.0);
+
+    load ("Grit Vocal", -24.0, 8.0, 0.5, 60.0);
+    CHECK (processor.getApvts().getParameter ("charType")->getCurrentValueAsText() == "Bright");
+    CHECK (processor.getApvts().getParameter ("charPos")->getCurrentValueAsText() == "Post");
+    CHECK (value ("charDrive") == Catch::Approx (6.0).margin (0.05));
+    CHECK (value ("charFollow") == Catch::Approx (100.0).margin (0.05));
+    CHECK (value ("optical") == 0.0);
 }
 
 // CPU, revision 1 against 2 in the same run (docs/phase6-design/comp.md: S1 about +8 % in
