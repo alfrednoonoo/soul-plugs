@@ -101,6 +101,7 @@ Mac (`docs/mac.md`) is approved and in progress. Then Phase 4 (`docs/enhancement
 
 ## Known warnings
 
+- Run 49819370553 failed on both systems at the A/B click test, which loads each plugin's last preset: with Auto make-up on, Grit Vocal swells smoothly for about 25 ms after a switch (`docs/phase6-design/comp.md`, S6). The test's limit now follows the level. A preset added last in a list is the one that test loads.
 - Run 49767030198's Mac job (16 December 2026, Comp's presets and MultiComp's default) failed two timing checks; Windows passed. FancyBench's CPU ratios for MultiComp and Delay: the bench figures matched the last green run, Catch2's had Comp at 0.83 x itself. And "Verb: an offline render matches playback" at zero latency (real time -5.6 dB), a test paced at real time, in a plugin the branch doesn't touch; the Intel pass and Windows were bit-identical.
 - Run 45632577034's Mac job failed FancyBench's CPU ratios for Comp, EQ, MultiComp and Delay at once: Catch2's figures had Comp at 0.40 x itself, so the runner stalled while timing the reference. Its re-run passed; no DSP had changed.
 

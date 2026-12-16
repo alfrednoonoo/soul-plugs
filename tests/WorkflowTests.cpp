@@ -709,7 +709,10 @@ TEST_CASE ("A/B: switching mid-playback makes no step beyond the old and new sou
 {
     // A sine plays through A (the defaults); B is the last factory preset. The largest
     // sample-to-sample step in the 50 ms after the switch is held against the largest in
-    // steady playback of A and of B.
+    // steady playback of A and of B. A sine's step grows with its level, so when the glide passes
+    // through a louder moment than either, the limit is raised by that much: Comp's Auto make-up
+    // and Threshold glide together, and until Threshold is under the signal nothing holds the gain
+    // down (Grit Vocal: +6 dB for about 25 ms, smooth). A click is a step far above its level's own.
     const juce::ScopedJuceInitialiser_GUI juceInitialiser;
 
     forEachPlugin ([] (fancy::FancyProcessor& processor)
@@ -783,11 +786,16 @@ TEST_CASE ("A/B: switching mid-playback makes no step beyond the old and new sou
         const auto stepB = largestStep (steadyB, (int) rate, steadyB.getNumSamples());
         const auto stepSwitch = largestStep (afterSwitch, 0, afterSwitch.getNumSamples());
 
+        const auto peakA = steadyA.getMagnitude ((int) rate, steadyA.getNumSamples() - (int) rate);
+        const auto peakB = steadyB.getMagnitude ((int) rate, steadyB.getNumSamples() - (int) rate);
+        const auto peakSwitch = afterSwitch.getMagnitude (0, afterSwitch.getNumSamples());
+        const auto louder = juce::jmax (1.0f, peakSwitch / juce::jmax (1.0e-6f, peakA, peakB));
+
         std::cout << "A/B switch: " << processor.getName() << " to " << presets.getFactoryNames()[presets.getFactoryNames().size() - 1]
-                  << ": largest step " << stepSwitch << " after the switch, " << stepA << " in A, " << stepB << " in B" << std::endl;
+                  << ": largest step " << stepSwitch << " after the switch, " << stepA << " in A, " << stepB << " in B; peak " << peakSwitch << ", " << peakA << ", " << peakB << std::endl;
 
         // Parameter smoothing glides to the other settings (docs/phase2_1-W.md, question 2).
-        CHECK (stepSwitch <= 1.5f * juce::jmax (stepA, stepB) + 1.0e-4f);
+        CHECK (stepSwitch <= 1.5f * louder * juce::jmax (stepA, stepB) + 1.0e-4f);
 
         processor.releaseResources();
     });
