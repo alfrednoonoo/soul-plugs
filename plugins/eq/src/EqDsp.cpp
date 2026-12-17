@@ -1122,8 +1122,8 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
 {
     updateConfig (numSamples);
 
-    // EQ-S3: the input, before anything, whether Auto gain is on or not, so it's ready when it is.
-    if (current.dspRevision >= 2)
+    // EQ-S3: the input, before anything, while Auto gain is on.
+    if (learning)
         learnSpectrum (channels, numChannels, offset, numSamples);
 
     if (activeConfig.linearPhase && synchronousDesign.load (std::memory_order_relaxed))
@@ -1291,7 +1291,7 @@ void EqDsp::processChunk (float* const* channels, int numChannels, int offset, i
     autoTrim.setTarget (current.autoGain ? std::pow (10.0, (double) autoGainDb.load (std::memory_order_relaxed) / 20.0) : 1.0);
     const auto trimming = current.autoGain || ! autoTrim.isSettled();
 
-    if (spectrumPending)
+    if (learning && spectrumPending)
     {
         spectrumPending = false;
         analyseSpectrum (spectrumChannels);
@@ -1349,13 +1349,23 @@ void EqDsp::process (float* const* channels, int numChannels, int numSamples,
     if (numChannels > 0 && busChannels.exchange (numChannels) != numChannels)
         designRequested.store (true);
 
+    // EQ-S3: with Auto gain off the spectrum isn't used, so it isn't learned (two 8192-point FFTs
+    // every 4096 samples).
+    const auto shouldLearn = current.dspRevision >= 2 && current.autoGain;
+
+    // Until a frame has been learned, the guess is still the one it had.
+    if (shouldLearn && ! learning)
+        restartLearning (learnedFrames > 0 ? relearnSeconds : guessSeconds);
+
+    learning = shouldLearn;
+
     for (int done = 0; done < numSamples;)
     {
         auto chunk = std::min (numSamples - done, maxChunk);
 
         // EQ-S3: a chunk ends where a spectrum frame does, so the trim moves at the same sample
         // whatever the host's block sizes.
-        if (current.dspRevision >= 2 && spectrumDue > 0)
+        if (learning && spectrumDue > 0)
             chunk = std::min (chunk, spectrumDue);
 
         processChunk (channels, numChannels, done, chunk, sidechain, numSidechain);
@@ -1578,10 +1588,19 @@ void EqDsp::resetLearned() noexcept
         std::fill (ring.begin(), ring.end(), 0.0f);
 
     spectrumWrite = 0;
+    learning = false;
+    restartLearning (priorSeconds);
+    spectrumChanged = true;
+}
+
+// EQ-S3: the spectrum as it stands becomes the starting guess, worth this much audio. The first
+// frame waits for a full length of new audio, so the ring's old contents are never read.
+void EqDsp::restartLearning (double secondsForGuess) noexcept
+{
+    guessSeconds = secondsForGuess;
     spectrumDue = (int) spectrumRing[0].size();
     spectrumPending = false;
     learnedFrames = 0;
-    spectrumChanged = true;
 }
 
 void EqDsp::learnSpectrum (float* const* channels, int numChannels, int offset, int numSamples) noexcept
@@ -1668,7 +1687,7 @@ void EqDsp::analyseSpectrum (int numChannels) noexcept
     if (! (total > 0.0) || ! std::isfinite (total))
         return;
 
-    const auto priorFrames = priorSeconds * sampleRate / (double) spectrumHop;
+    const auto priorFrames = guessSeconds * sampleRate / (double) spectrumHop;
     const auto rate = std::max ((double) spectrumHop / (learnSeconds * sampleRate), 1.0 / ((double) learnedFrames + priorFrames));
 
     for (int point = 0; point < adaptivePoints; ++point)
