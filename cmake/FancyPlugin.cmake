@@ -32,7 +32,9 @@ function(fancy_add_plugin target)
     if(APPLE)
         set(formats VST3 AU Standalone)
     else()
-        set(formats VST3 Standalone)
+        # No standalone app on Windows (user, 17 December 2026): nothing used it, and it was 153 of
+        # the build's 1,650 or so compiles.
+        set(formats VST3)
     endif()
 
     if(ARG_AU_MUSIC_EFFECT)

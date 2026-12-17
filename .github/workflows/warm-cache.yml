@@ -1,0 +1,96 @@
+name: warm-cache
+
+# Keeps main's Windows compiler cache in step with GitHub's runner image. A new image often brings a
+# new MSVC, and then sccache misses on every file: about 95 minutes of compiling instead of 5 to 10
+# (runs 49824031951 and 50080603341). A cache saved on main serves every branch; one saved on a
+# branch serves only that branch.
+#
+# Each day this looks for the dependency cache build.yml saves for an image once a whole run has
+# passed. If main has none for today's image, it compiles everything, tests nothing, and saves both
+# caches. Otherwise it ends within a minute or so.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/warm-cache.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-cache-${{ github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 180
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Record the image version
+        shell: bash
+        run: echo "IMAGE_VERSION=$ImageVersion" >> "$GITHUB_ENV"
+
+      # The same path and key as build.yml's, or neither cache would be found there.
+      - name: Look for this image's caches
+        id: known
+        uses: actions/cache/restore@v6
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-${{ env.IMAGE_VERSION }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          lookup-only: true
+
+      - name: Say what happens next
+        shell: bash
+        run: |
+          if [ "${{ steps.known.outputs.cache-hit }}" = "true" ]; then
+            echo "Image $IMAGE_VERSION already has its caches: nothing to do"
+          else
+            echo "Image $IMAGE_VERSION is new here: compiling to fill the cache"
+          fi
+
+      - name: Set up MSVC
+        if: steps.known.outputs.cache-hit != 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Cache FetchContent dependencies
+        if: steps.known.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-${{ env.IMAGE_VERSION }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      # build.yml's key is its job's name, "build", and the system.
+      - name: Set up compiler cache
+        if: steps.known.outputs.cache-hit != 'true'
+        uses: hendrikmuhs/ccache-action@v1
+        with:
+          variant: sccache
+          key: build-${{ runner.os }}
+          max-size: 2G
+
+      # The same options as build.yml's Configure: the cache matches on the whole command line.
+      - name: Configure
+        if: steps.known.outputs.cache-hit != 'true'
+        shell: bash
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl
+          -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_C_COMPILER_LAUNCHER=sccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          -DFANCY_PLUGINS=all
+          -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/.deps"
+          -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+
+      - name: Build
+        if: steps.known.outputs.cache-hit != 'true'
+        run: cmake --build build -- -k 0

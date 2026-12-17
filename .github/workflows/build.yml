@@ -15,6 +15,7 @@ on:
       - 'tools/theme/**'
       - '.github/workflows/pages.yml'
       - '.github/workflows/theme.yml'
+      - '.github/workflows/warm-cache.yml'
   workflow_dispatch:
     inputs:
       plugin:
