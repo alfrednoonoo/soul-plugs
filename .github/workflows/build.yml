@@ -61,7 +61,9 @@ jobs:
   build:
     needs: scope
     runs-on: windows-latest
-    timeout-minutes: 120
+    # A new runner image can mean a cold compile of about 95 minutes, with 40 more of checks after
+    # it (user, 17 December 2026; it was 120).
+    timeout-minutes: 180
     env:
       SCOPE_FULL: ${{ needs.scope.outputs.full }}
       SCOPE_MEASURE: ${{ needs.scope.outputs.measure }}
