@@ -68,7 +68,8 @@ public:
     // carried on at the same spacing to 0.49 of the rate.
     static constexpr int adaptivePoints = 128;
     static constexpr double learnSeconds = 10.0;   // the spectrum's memory, once settled
-    static constexpr double priorSeconds = 1.0;    // how much audio the starting mix tilt counts as
+    static constexpr double priorSeconds = 0.25;   // how much audio the starting mix tilt counts as
+    static constexpr double relearnSeconds = 0.17; // and what it had learned, when Auto gain comes back on
 
     // The learned spectrum's share at a point (the shape sums to 1 over the points in use).
     double getLearnedShare (int point) const noexcept { return learned[(size_t) point]; }
@@ -250,8 +251,9 @@ private:
 
     // EQ-S3 (revision 2): K-weighting's power at each point, the curve's power there (-1 above
     // 0.49 of the rate), and the learned spectrum: each frame's power per point, as a share of the
-    // frame's, averaged (frame count first, from the mix tilt as priorSeconds of audio, then over
-    // learnSeconds). Frames under -70 dBFS are skipped.
+    // frame's, averaged (frame count first, from the starting guess, then over learnSeconds). Frames
+    // under -70 dBFS are skipped. It learns only while Auto gain is on. The guess is the mix tilt,
+    // worth priorSeconds, or what it had learned when Auto gain was last on, worth relearnSeconds.
     std::array<double, adaptivePoints> autoWeights {}, autoCurve {}, learned {}, frameShare {}, pointHz {};
     std::array<int, adaptivePoints> pointFirst {}, pointLast {};
     fancy::dsp::RealFft spectrumFft;
@@ -260,12 +262,14 @@ private:
     std::vector<fancy::dsp::RealFft::Complex> spectrumBins;
     std::vector<double> spectrumPower;
     int spectrumWrite = 0, spectrumDue = 0, spectrumHop = 4096, learnedFrames = 0;
-    bool spectrumChanged = false, spectrumPending = false;
+    double guessSeconds = priorSeconds;
+    bool spectrumChanged = false, spectrumPending = false, learning = false;
     int spectrumChannels = 2;
 
     void learnSpectrum (float* const* channels, int numChannels, int offset, int numSamples) noexcept;
     void analyseSpectrum (int numChannels) noexcept;
     void resetLearned() noexcept;
+    void restartLearning (double secondsForGuess) noexcept;
     std::atomic<float> autoGainDb { 0.0f };
 
     eq::BandFilter soloFilter;

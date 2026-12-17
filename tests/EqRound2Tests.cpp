@@ -765,6 +765,148 @@ TEST_CASE ("EQ round 2 S3: silence teaches nothing, and Auto gain off and on aga
     CHECK (dsp->getAutoGainDb() == learned);
 }
 
+namespace
+{
+// Processes `input` in 512-sample blocks: the trim in dB after each.
+std::vector<float> trimsOver (EqDsp& dsp, const std::vector<float>& input)
+{
+    constexpr int blockSize = 512;
+    Stereo s { input, input };
+    std::vector<float> trims;
+
+    for (int start = 0; start + blockSize <= s.size(); start += blockSize)
+    {
+        float* channels[] { s.left.data() + start, s.right.data() + start };
+        dsp.process (channels, 2, blockSize);
+        trims.push_back (dsp.getAutoGainDb());
+    }
+
+    return trims;
+}
+
+// The furthest the trim is from `goal` from this many seconds on.
+double worstFrom (const std::vector<float>& trims, double seconds, double goal)
+{
+    auto worst = 0.0;
+
+    for (auto i = (size_t) (seconds * rate / 512.0); i < trims.size(); ++i)
+        worst = std::max (worst, std::abs ((double) trims[i] - goal));
+
+    return worst;
+}
+} // namespace
+
+// Switched on (user, 17 December 2026: within 3 s, 5 at most). Model, four noise draws: 0.23 dB
+// from where the trim ends from 1 s on, 0.17 dB from 3 s on.
+TEST_CASE ("EQ round 2 S3: Auto gain settles within 3 seconds", "[eq][round2]")
+{
+    const auto spectrum = GENERATE (0, 1, 2);
+    const auto input = spectrum == 0 ? slopedNoise (3.0, 20.0, 21) : spectrum == 1 ? slopedNoise (4.5, 20.0, 22) : slopedNoise (0.0, 3000.0, 23);
+
+    for (int curve = 0; curve < 6; ++curve)
+    {
+        const auto dsp = makeEngine (autoGainCurve (curve, 2));
+        const auto trims = trimsOver (*dsp, input);
+        const auto fromOne = worstFrom (trims, 1.0, (double) trims.back()), fromThree = worstFrom (trims, 3.0, (double) trims.back());
+        INFO ("spectrum " << spectrum << ", curve " << curve << ": " << fromOne << " dB from 1 s, " << fromThree << " dB from 3 s");
+        CHECK (fromOne < 0.5);
+        CHECK (fromThree < 0.3);
+    }
+}
+
+TEST_CASE ("EQ round 2 S3: nothing is learned while Auto gain is off", "[eq][round2]")
+{
+    auto t = autoGainCurve (3, 2);
+    t.autoGain = false;
+
+    const auto dsp = makeEngine (t), fresh = makeEngine (t);
+    const auto trims = trimsOver (*dsp, slopedNoise (0.0, 3000.0, 24));
+
+    CHECK (trims.back() == 0.0f);
+
+    for (int point = 0; point < EqDsp::adaptivePoints; ++point)
+        REQUIRE (dsp->getLearnedShare (point) == fresh->getLearnedShare (point));
+}
+
+// Back on, it starts where it was, then follows what's playing now. Model, the worst pair of the
+// three spectra (from bright to mix-like, the high shelf): 0.47 dB from 3 s on, 0.31 from 5 s on;
+// the same material again moves the trim by 0.46 dB at most.
+TEST_CASE ("EQ round 2 S3: switched back on, Auto gain starts from what it learned and adapts within 3 seconds", "[eq][round2]")
+{
+    const auto curve = GENERATE (0, 3);
+    auto t = autoGainCurve (curve, 2);
+
+    auto bright = slopedNoise (0.0, 3000.0, 25);
+    bright.resize ((size_t) (5.0 * rate));
+    const auto mix = slopedNoise (4.5, 20.0, 26);
+
+    const auto goal = (double) trimsOver (*makeEngine (t), mix).back();
+
+    const auto dsp = makeEngine (t);
+    const auto learned = trimsOver (*dsp, bright).back();
+
+    t.autoGain = false;
+    dsp->setTargets (t);
+    auto between = mix;
+    between.resize ((size_t) rate);
+    CHECK (trimsOver (*dsp, between).back() == 0.0f);
+
+    t.autoGain = true;
+    dsp->setTargets (t);
+    const auto trims = trimsOver (*dsp, mix);
+
+    CAPTURE (curve, goal, learned, trims.front(), worstFrom (trims, 3.0, goal), worstFrom (trims, 5.0, goal));
+    // The last frame of the first stretch was still waiting when the trim was read.
+    CHECK (std::abs (trims.front() - learned) < 0.1f);
+    CHECK (worstFrom (trims, 3.0, goal) < 0.7);
+    CHECK (worstFrom (trims, 5.0, goal) < 0.5);
+}
+
+// What learning costs: the default four flat bands, with Auto gain off and on.
+TEST_CASE ("eq auto gain cpu measurement", "[.measure]")
+{
+    constexpr int blockSize = 128, runs = 5;
+    const auto input = programme ((int) (4.0 * rate), 5);
+
+    const auto measure = [&input] (bool autoGain)
+    {
+        EqDsp::Targets t;
+        t.dspRevision = 2;
+        t.autoGain = autoGain;
+        t.bands[0] = band (eq::BandType::lowShelf, 80.0, 0.0, 0.7071);
+        t.bands[1] = band (eq::BandType::band, 500.0, 0.0, 1.0);
+        t.bands[2] = band (eq::BandType::band, 2000.0, 0.0, 1.0);
+        t.bands[3] = band (eq::BandType::highShelf, 8000.0, 0.0, 0.7071);
+
+        const auto dsp = makeEngine (t);
+        auto s = input;
+        const auto begin = std::chrono::steady_clock::now();
+
+        for (int start = 0; start + blockSize <= s.size(); start += blockSize)
+        {
+            float* channels[] { s.left.data() + start, s.right.data() + start };
+            dsp->process (channels, 2, blockSize);
+        }
+
+        const std::chrono::duration<double> spent = std::chrono::steady_clock::now() - begin;
+        return 100.0 * spent.count() / ((double) s.size() / rate);
+    };
+
+    std::vector<double> off, on;
+
+    for (int run = 0; run < runs; ++run)
+    {
+        off.push_back (measure (false));
+        on.push_back (measure (true));
+    }
+
+    std::sort (off.begin(), off.end());
+    std::sort (on.begin(), on.end());
+    std::printf ("EQ flat, four bands (median of %d, 48 kHz, 128 samples, stereo): Auto gain off %.3f %%, on %.3f %%\n",
+                 runs, off[runs / 2], on[runs / 2]);
+    SUCCEED();
+}
+
 // 5b. EQ-S4 -------------------------------------------------------------------------------------
 
 // A sine at 8 kHz, on a bin and half-way between: the 1/6-octave level (21 bins there) is

@@ -129,10 +129,18 @@ private:
         std::atomic<float>* on, *threshold, *range, *attack, *release, *mode, *sidechain, *reach, *spectral;
     };
 
+    // What the audio thread reads every block, found once: read() looks its parameter up by name.
+    struct GlobalValues
+    {
+        std::atomic<float>* gain = nullptr, *output = nullptr, *firLength = nullptr, *oversampling = nullptr, *phase = nullptr,
+                          *bypass = nullptr, *autoGain = nullptr, *character = nullptr, *analyzer = nullptr, *analyzerChannel = nullptr;
+    };
+
     SharedFlag logScale;
     std::array<BandValues, eq::maxBands> bandValues {};
     std::array<DynamicValues, eq::maxBands> dynamicValues {};
     std::atomic<float>* bellShapeValue = nullptr;
+    GlobalValues globalValues;
     EqDsp dsp;
     DesignThread designThread;
 

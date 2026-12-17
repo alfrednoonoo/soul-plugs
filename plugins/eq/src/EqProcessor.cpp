@@ -272,6 +272,18 @@ EqProcessor::EqProcessor (SharedFlag logScaleFlag)
                                          apvts.getRawParameterValue (id (band, "spectral")) };
 
     bellShapeValue = apvts.getRawParameterValue ("bellShape");
+
+    globalValues.gain = apvts.getRawParameterValue ("gain");
+    globalValues.output = apvts.getRawParameterValue ("output");
+    globalValues.firLength = apvts.getRawParameterValue ("firLength");
+    globalValues.oversampling = apvts.getRawParameterValue ("oversampling");
+    globalValues.phase = apvts.getRawParameterValue ("phase");
+    globalValues.bypass = apvts.getRawParameterValue ("bypass");
+    globalValues.autoGain = apvts.getRawParameterValue ("autoGain");
+    globalValues.character = apvts.getRawParameterValue ("character");
+    globalValues.analyzer = apvts.getRawParameterValue ("analyzer");
+    globalValues.analyzerChannel = apvts.getRawParameterValue ("anaChan");
+
     apvts.addParameterListener ("logFreq", this);
 }
 
@@ -365,16 +377,18 @@ EqDsp::Targets EqProcessor::readTargets()
         targets.dynamics[(size_t) band] = readDynamics (band);
     }
 
-    targets.gain = fancy::levelToGain (read ("gain"), mixFloorDb);
-    targets.outputGain = fancy::dbToGain ((double) read ("output"));
-    targets.firLength = juce::roundToInt (read ("firLength"));
-    targets.oversampling = juce::roundToInt (read ("oversampling"));
-    targets.linearPhase = isOn ("phase");
-    targets.bypass = isOn ("bypass");
+    const auto load = [] (const std::atomic<float>* value) { return value->load (std::memory_order_relaxed); };
+
+    targets.gain = fancy::levelToGain (load (globalValues.gain), mixFloorDb);
+    targets.outputGain = fancy::dbToGain ((double) load (globalValues.output));
+    targets.firLength = juce::roundToInt (load (globalValues.firLength));
+    targets.oversampling = juce::roundToInt (load (globalValues.oversampling));
+    targets.linearPhase = load (globalValues.phase) >= 0.5f;
+    targets.bypass = load (globalValues.bypass) >= 0.5f;
 
     // Phase 4 Wave 1: the band solo is listen target band + 1 (FancyProcessor::setListenTarget).
-    targets.autoGain = isOn ("autoGain");
-    targets.character = juce::jlimit (0, 2, juce::roundToInt (read ("character")));
+    targets.autoGain = load (globalValues.autoGain) >= 0.5f;
+    targets.character = juce::jlimit (0, 2, juce::roundToInt (load (globalValues.character)));
     targets.dspRevision = getDspRevision();   // Phase 6 (P6-CORE-1)
     targets.soloBand = isListening() ? getListenTarget() - 1 : -1;
 
@@ -471,9 +485,9 @@ void EqProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuff
     const auto channels = mainBuffer.getArrayOfWritePointers();
     const auto numSidechain = juce::jmin (sidechainBuffer.getNumChannels(), 2);
     const auto* const* sidechain = numSidechain > 0 ? sidechainBuffer.getArrayOfReadPointers() : nullptr;
-    const auto analyzerSource = analyzerActive.load (std::memory_order_relaxed) ? juce::roundToInt (read ("analyzer")) : 0;
+    const auto analyzerSource = analyzerActive.load (std::memory_order_relaxed) ? juce::roundToInt (globalValues.analyzer->load (std::memory_order_relaxed)) : 0;
 
-    const auto analyzerChannel = numChannels >= 2 ? juce::jlimit (0, 3, juce::roundToInt (read ("anaChan"))) : 0;
+    const auto analyzerChannel = numChannels >= 2 ? juce::jlimit (0, 3, juce::roundToInt (globalValues.analyzerChannel->load (std::memory_order_relaxed))) : 0;
 
     // Mid is the plain mono sum; Side, Left and Right are a weighted pair (Phase 3 Q2.4).
     const auto feedAnalyzer = [&] (fancy::dsp::SampleFifo& fifo)
