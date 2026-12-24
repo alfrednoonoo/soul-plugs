@@ -9,7 +9,7 @@ FancyBench measures our plugins and any other VST3 the same way, at the same set
 ```
 VST3-Dev-Tools\FancyBench.exe
 VST3-Dev-Tools\examples\compressor.json, eq.json, delay.json, delay-echo.json,
-                        multiband.json, multiband-kolin.json, reverb.json, spectral.json
+                        multiband.json, multiband-kolin.json, reverb.json, room.json, spectral.json
 ```
 
 Install copies the example files only when they aren't already there, so your edits are kept. To get a fresh copy, delete the file and install again.
@@ -33,6 +33,7 @@ The report goes to `bench-results\<date>-<time>-<name>\report.md` in the folder 
    - MConvolutionEZ, from meldaproduction.com (`reverb.json`; it installs to `VST3\MeldaProduction\Reverb\`);
    - Bertom Denoiser Classic, from bertomaudio.com (`spectral.json`; its names are already checked).
    - ToneBoosters TB Compressor v4, TB Equalizer v4 and TB MBC (`compressor.json`, `eq.json`, `multiband.json`), from toneboosters.com. They replaced FabFilter Pro-C 3, Pro-Q 4 and Pro-MB on 24 December 2026, when the trials ended. Their names and level offsets were checked that day (see each file's notes).
+   - TB Reverb v4, also from toneboosters.com, and DReverb2, from Stone Voices (`room.json`, against Soul Room; names and levels checked on 24 December 2026).
 
    Their installers put them in `C:\Program Files\Common Files\VST3` (ToneBoosters in its own subfolder there), which the examples point at.
 2. **Find their parameter names.** Each plugin names its parameters its own way:

@@ -1,0 +1,86 @@
+{
+  "name": "Algorithmic reverb, 2 s decay, wet only",
+  "notes": "Soul Room against TB Reverb v4 (ToneBoosters) and DReverb2 (Stone Voices), both skipped if not installed; parameter names checked on 24 December 2026 with 4.8.8 and 2.2.5. Each is 100 % wet with Decay at 2 s as displayed (FancyBench doesn't measure the decay), no pre-delay, no modulation, and its damping, filters and EQ off or fully open. Size, density and diffusion stay at each plugin's default, since their scales don't compare. Levels are matched on the average response from 200 Hz to 5 kHz: Soul Room's Wet is -6.7 dB and DReverb2's Output Level -4.5 dB, to meet TB Reverb at 100 %. A reverb's response is a dense comb, so compare the curves' overall shape, not single frequencies. The latency test finds the strongest early reflection, not a processing delay. Distortion, aliasing and the null test are left out: a reverb's tail isn't a steady tone. Clicks come from jumps in the wet level.",
+  "sampleRate": 48000,
+  "blockSizes": [
+    128,
+    512
+  ],
+  "plugins": [
+    {
+      "label": "Soul Room",
+      "path": "%FANCY_VST3%/Soul Room.vst3",
+      "params": {
+        "Wet": "-6.7",
+        "Dry": "-inf",
+        "Decay": "2",
+        "Pre-delay": "0",
+        "Mod": "0",
+        "Damping": "0",
+        "Low cut": "20",
+        "High cut": "20000"
+      }
+    },
+    {
+      "label": "TB Reverb v4",
+      "path": "%COMMONPROGRAMFILES%/VST3/ToneBoosters/Reverb_v4/TB_Reverb_v4.vst3",
+      "params": {
+        "Dry": "0",
+        "Wet": "100",
+        "Decay": "2",
+        "Delay": "0",
+        "Compress": "0",
+        "Depth": "0",
+        "EQ HP Enable": "=0",
+        "EQ LP Enable": "=0",
+        "EQ PQ1 Enable": "=0",
+        "EQ PQ2 Enable": "=0",
+        "Decay LS Enable": "=0",
+        "Decay HS Enable": "=0",
+        "Decay PQ1 Enable": "=0"
+      },
+      "clicks": {
+        "param": "Wet",
+        "from": "6.3",
+        "to": "100"
+      }
+    },
+    {
+      "label": "DReverb2",
+      "path": "%COMMONPROGRAMFILES%/VST3/DReverb2.vst3",
+      "params": {
+        "Wet Only": "=1",
+        "Mix": "100",
+        "Output Level": "-4.5",
+        "Decay Time": "2",
+        "Predelay": "0",
+        "Modulation Depth": "=0",
+        "Low Cut": "=0",
+        "High Cut": "=1",
+        "High Damping": "=1",
+        "Width": "100"
+      },
+      "clicks": {
+        "param": "Mix",
+        "from": "6.3",
+        "to": "100"
+      }
+    }
+  ],
+  "tests": {
+    "cpu": {
+      "seconds": 20,
+      "repeats": 5
+    },
+    "latency": {},
+    "response": {
+      "level": -20
+    },
+    "clicks": {
+      "param": "Wet",
+      "from": "-30.7",
+      "to": "-6.7",
+      "period": 0.05
+    }
+  }
+}
