@@ -1,6 +1,6 @@
 {
   "name": "EQ, +6 dB bell at 1 kHz",
-  "notes": "Soul EQ against TDR Nova (free; parameter names checked on 9 November 2026) and FabFilter Pro-Q 4 (30-day trial from fabfilter.com/download; names checked on 17 November 2026 with 4.1.3; skipped if not installed). Nova's EQ Auto Gain is off, so the EQs are compared at the same level.",
+  "notes": "Soul EQ against TDR Nova (free; parameter names checked on 9 November 2026) and TB Equalizer v4 (ToneBoosters; names checked on 24 December 2026 with 4.9.0; skipped if not installed), which replaced FabFilter Pro-Q 4 when its trial ended. Nova's EQ Auto Gain is off, so the EQs are compared at the same level.",
   "sampleRate": 48000,
   "blockSizes": [
     128
@@ -27,24 +27,16 @@
       }
     },
     {
-      "label": "FabFilter Pro-Q 4",
-      "path": "%COMMONPROGRAMFILES%/VST3/FabFilter Pro-Q 4.vst3",
+      "label": "TB Equalizer v4",
+      "path": "%COMMONPROGRAMFILES%/VST3/ToneBoosters/Equalizer_v4/TB_Equalizer_v4.vst3",
       "params": {
-        "Band 1 Used": "Used",
-        "Band 1 Enabled": "Enabled",
-        "Band 1 Shape": "Bell",
-        "Band 1 Frequency": "1000",
-        "Band 1 Gain": "6",
-        "Band 1 Q": "1",
-        "Band 1 Dynamic Range": "0",
-        "Band 1 Spectral Enabled": "Disabled",
-        "Processing Mode": "Zero Latency",
-        "Character": "Clean",
-        "Gain Scale": "100",
-        "Auto Gain": "Off"
+        "Type2": "Peak",
+        "Freq2": "1000",
+        "Gain2": "6",
+        "Q2": "1"
       },
       "clicks": {
-        "param": "Band 1 Gain",
+        "param": "Gain2",
         "from": "0",
         "to": "12"
       }
