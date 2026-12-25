@@ -1,0 +1,66 @@
+{
+  "name": "Kick enhancer, +9.7 dB at 60 Hz",
+  "notes": "Soul Kicker in Boost mode against bx_boom V3 (Plugin Alliance), Slam2 (Beatskillz) and Fire Boy Bass Enhancer (Vox Samples), each skipped if not installed; parameter names checked on 25 December 2026 with 3.0.0, 1.4.0 and 3.3.0. All four are set to add about 9.7 dB at 60 Hz to a -20 dBFS sweep, because that is what bx_boom adds whenever it triggers: its Boom Amount sets how easily it triggers, not how much it adds, so it's at 100. Below its trigger level bx_boom does nothing, so its response depends on the level. Slam2's Boom has a fixed frequency near 60 Hz, and its Main Power reads Off when the plugin is working. Fire Boy distorts by design and its boost peaks near 37 Hz with Freq at 60, so its THD is the effect, not a fault; it also adds less boost as the level rises. Kicker's Sub mode isn't compared, since it generates a new sub. Clicks are left out: that test's 1 kHz sine barely reaches a 60 Hz boost and doesn't trigger bx_boom.",
+  "sampleRate": 48000,
+  "blockSizes": [
+    128
+  ],
+  "plugins": [
+    {
+      "label": "Soul Kicker",
+      "path": "%FANCY_VST3%/Soul Kicker.vst3",
+      "params": {
+        "Mode": "Boost",
+        "Freq": "60",
+        "Wet": "6.5",
+        "Dry": "0"
+      }
+    },
+    {
+      "label": "bx_boom V3",
+      "path": "%COMMONPROGRAMFILES%/VST3/bx_boom V3.vst3",
+      "params": {
+        "Frequency Mode": "Fine",
+        "Frequency - Fine": "60",
+        "Boom Amount": "100"
+      }
+    },
+    {
+      "label": "Slam2",
+      "path": "%COMMONPROGRAMFILES%/VST3/Slam2.vst3",
+      "params": {
+        "Main Power": "Off",
+        "Boom": "-0.4"
+      }
+    },
+    {
+      "label": "Fire Boy",
+      "path": "%COMMONPROGRAMFILES%/VST3/Fire Boy Bass Enhancer.vst3",
+      "params": {
+        "Freq": "60",
+        "Intensity": "10"
+      }
+    }
+  ],
+  "tests": {
+    "cpu": {
+      "seconds": 20,
+      "repeats": 5
+    },
+    "latency": {},
+    "response": {
+      "level": -20
+    },
+    "thd": {
+      "frequencies": [
+        40,
+        60,
+        100
+      ],
+      "levels": [
+        -20,
+        -12
+      ]
+    }
+  }
+}
